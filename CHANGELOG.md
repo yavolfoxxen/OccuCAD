@@ -2,6 +2,13 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- "Model geometry" shows the lines, corners, middles and centres of the model in a sketch, in violet. Push A for a short time to show or hide them. Select them for a constraint, a size or a mirror. They follow the solid. No person tested this in a headset (#641).
+- "Snap types" on the hand panel has a switch for each type of snap, for example tangent, middle or grid. The switches stay set. "Solid snap" is now in this table (#641).
+- Correction: the spoken words "snap" and "solid snap" did nothing (#641).
+- Correction: a draft beside the tip of a cone, and a fillet at a corner without a common edge, do not stop the app (#595).
+
 ## 0.28.0 (2027-01-02)
 
 - "This headset" in the table "From network": the headset can be a server with a page for a browser and with SFTP. The switches are off until you set your own user name and password, which replace the code of 6 digits. With SFTP, you can also copy parts to the PC. No person tested this in a headset.
@@ -11,6 +18,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - The spoken word "knife" in a mesh now starts "Knife". Say "slice" or "cut with plane" for the plane.
 - "Measure" in "View": set two ends to see the distance, also along X, Y and Z. An end can be a corner, the middle of an edge, a centre, a point of a surface, an edge or a face. Three points give an angle (#633). No person tested this in a headset.
 - If you select three or more edges or faces, the hand panel shows their full length or area (#633). No person tested this in a headset.
+- Correction: a pattern of rings that overlap in one plane gives the correct solid. If a join or a cut gives an impossible volume, the app shows an error and keeps the solid (#592).
 - "Add a server" in the table "From network" gets files from a server with SFTP, an SSH shell, FTP, FTP with TLS, Samba or Windows (#188). No person tested this in a headset.
 - Correction: after a change of a size, a hole on the top could move to a lower step without an error. This occurred if the step got the old height of the top.
 - Correction: after a change of a size, a fillet could move to the other end of a round pad without an error.

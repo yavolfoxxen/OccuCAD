@@ -139,7 +139,9 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.areas` | `sketch` (optional), `feature` (optional) | `areas` and `lost`. See "Selected areas of a sketch". |
 | `sketch.drag` | `geo`, `pos`, `to`, `ref` (optional). Or `refs`, `delta`. Also `live: true`. | Moves a point, a line, or the edge of a circle or an arc (its radius) to `to`. `ref` is the `ref` of a snap hit: the core then also adds the correct constraint. With `refs` (an array of `{geo, pos}`), all these points and curves move by the distance `delta`. A projected edge does not move. |
 | `sketch.middle` | `ids` | `from` (the middle of the box around these curves), `to` (the middle of the flat face below them, or the origin), `face` (bool). If more than one face is on the sketch plane, the nearest one counts. It changes nothing. |
-| `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional), `exclude` (optional), `solid` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. `exclude` is a point `{geo, pos}` that moves. The result then does not contain its curve or the curves that are connected to it. With `solid: true`, the result also contains hits on the solids before the sketch: the edges on the sketch plane, or all edges if the plane has none. Such a hit has `line` (the points of the edge), and its `ref` has `body` and `edge` with `geo: 0`. An intersection can also have `body2` and `edge2`. |
+| `sketch.snap` | `point`, `radius`, `mask`, `grid`, `anchor` (optional), `exclude` (optional), `solid` (optional), `all` (optional) | `hits`: Array of `{kind, point, ref}`. The best hit is first. `exclude` is a point `{geo, pos}` that moves. The result then does not contain its curve or the curves that are connected to it. With `all: true`, it also contains hits on all edges of the visible solids before the sketch. With `solid: true`, it contains only the edges on the sketch plane, or all edges if the plane has none. Such a hit has `line` (the points of the edge), and its `ref` has `body` and `edge` with `geo: 0`. An intersection can also have `body2` and `edge2`. |
+| `sketch.model` | `version` (optional) | `version`, `lines`: the edges of the visible solids before the sketch, on its plane. Each line has `body`, `edge`, `type` (line, circle, arc, spline or point), `line` (points), `points` (Array of `{pos, kind, p}` with the kind point, middle or center) and `radius` for a circle or an arc. An edge at a right angle to the plane is a point. If two edges give the same line, the result has one of them. It has 3000 lines or less, and `more` is true if there are others. With the `version` of the last result, `lines` is absent if nothing changed. |
+| `sketch.use` | `body`, `edge`, `pos` (optional) | `ref`: `{geo, pos}`. Makes the guide line of an element of `sketch.model`, or uses the line that the sketch already has. For the middle of a line (`pos` 3), it also makes a guide point. |
 
 Kinds for `sketch.add` and the points that they use:
 
@@ -691,6 +693,7 @@ A pad or a pocket can have a second end on the other side of the sketch. Give on
       "conflicts": [int], "redundant": [int],
       "geos": [{"id", "type": "point|line|circle|arc|spline|ellipse", "construction", "free",   # free: the geometry can move
                 "radius",               # only for a circle or an arc
+                "model",                # true: a copy of an edge or a corner of a solid
                 "line": PackedVector2Array,   # polyline for display
                 "text", "outline",      # only for a text: the words, and an Array of PackedVector2Array, one closed polyline for each contour
                 "points": [{"pos": int, "p": [x,y]}]}],

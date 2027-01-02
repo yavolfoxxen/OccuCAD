@@ -1995,10 +1995,11 @@ double farFrom(const Geometry& a, const Geometry& b) {
     return r;
 }
 std::vector<std::pair<int, Geometry>> projectEdges(const TopoDS_Shape& s, const gp_Ax3& ax, bool onPlane) {
-    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m);
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_EDGE, m); TopTools_IndexedDataMapOfShapeListOfShape near; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, near);
     std::vector<std::pair<int, Geometry>> out;
     for (int i = 1; i <= m.Extent(); ++i) {
         const TopoDS_Edge& e = TopoDS::Edge(m(i)); if (BRep_Tool::Degenerated(e)) continue;
+        if (const TopTools_ListOfShape& f = near.FindFromKey(e); !onPlane && f.Extent() == 2 && f.First().IsSame(f.Last())) continue;   // The line where a cylinder closes is not an edge for the user.
         try {
             if (onPlane) {
                 BRepAdaptor_Curve c(e); const double a = c.FirstParameter(), b = c.LastParameter(); bool on = true;

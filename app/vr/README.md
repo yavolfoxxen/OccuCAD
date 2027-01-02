@@ -10,6 +10,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | Control | Function |
 |---|---|
 | Trigger | Set a point. Select. Push a key on a panel. |
+| A, short push | In a sketch: shows or hides the geometry of the model (`model_lines.gd`). |
 | A, hold | In a sketch: snap. Thumbstick left or right: next snap point. Thumbstick up or down: all, point, tangent, line, scan (if a scan is visible), grid. The thumbstick of the second hand does the same. In a pad or a pocket: the shape stops at the flat face below the pointer. |
 | A, push | In the part: continue to the next step, for example after the selection of edges. Without a tool: start the last tool again. |
 | B, push | Go back one step. During a pull in a sketch: put the elements back. If there is nothing to stop, the wheel opens and stays. |
@@ -131,6 +132,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `hole_places.gd` | The positions of "Hole" and "Screw post" on a flat face: one, at each corner, or on a circle |
 | `next_hole.gd` | The hole for the thread in the solid below a screw hole |
 | `measure_tool.gd` | "Measure": distances and angles between points, edges and faces. `part_measure.gd` has the sizes of the selection |
+| `snap_types.gd` | "Snap types": a switch for each type of snap |
+| `model_lines.gd` | "Model geometry": shows the edges of the solids in a sketch, for selection |
 | `same_hole.gd` | "Same hole": more holes with the sizes of an earlier one |
 | `pipe_tool.gd` | The points of a pipe in space, for "Pipe" and "Change points" |
 | `pull_handle.gd` | The arrow on a finished feature or on a face (`face.handle`). It sends the next size only when the solid of the last size is ready. |

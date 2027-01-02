@@ -199,9 +199,10 @@ private:
     std::string groupName_, nameFrom_;     // The name from group.begin, and the command that gave the name of the last undo step
     std::string stepName(const std::string& cmd, const json& c, const json& r, const Document& was) const;
     // The edges of the solids before the open sketch, on its plane. The snap uses them.
-    struct SolidEdges { int sketch = 0; gp_Ax3 plane; std::map<int, TopoDS_Shape> bodies; std::vector<Geometry> geos; std::vector<std::pair<int, int>> source; };
+    struct SolidEdges { int sketch = 0; bool all = false; int version = 0; gp_Ax3 plane; std::map<int, TopoDS_Shape> bodies; std::vector<Geometry> geos; std::vector<std::pair<int, int>> source; };
     SolidEdges solidEdges_;
-    const SolidEdges& solidEdges();
+    const SolidEdges& solidEdges(bool all = false);   // all: also the edges that are not on the plane
+    json modelLines(const json& c);                    // model_lines.cpp
     bool dragging_ = false;   // A live drag keeps the last value of "closed". The test for a closed shape is slow.
     const SolveResult& solved(const Feature& f, const std::map<std::string, double>& vars);
     bool group_ = false, groupUsed_ = false;

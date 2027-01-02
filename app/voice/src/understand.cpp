@@ -89,7 +89,7 @@ bool nearCommand(const std::string& free, const Commands& commands, std::string&
 bool isAction(const std::string& id) {
     static const std::vector<std::string> v = {
         "undo", "redo", "ok", "cancel", "save", "files", "delete", "help", "history", "variables", "select", "sketch.close",
-        "finish_sketch", "view.lock", "view.unlock", "lock_view", "unlock_view", "fit_view", "auto_snap", "solid_snap"};
+        "finish_sketch", "view.lock", "view.unlock", "lock_view", "unlock_view", "fit_view", "auto_snap", "solid_snap", "snap_types", "model_lines"};
     return std::find(v.begin(), v.end(), id) != v.end();
 }
 bool takesValue(const std::string& id) {
@@ -106,6 +106,7 @@ bool takesValue(const std::string& id) {
         "picture", "picture_edges", "picture_corners", "picture_level", "picture_move", "picture_part", "picture_sizes", "section", "lessons", "magnifier", "true_size", "real_room", "in_front", "view_front", "view_back", "view_left", "view_right", "view_top",
         "view_bottom", "view_corner", "open_part", "import", "save_as", "fit_scan"};
     if (id.rfind("scan_", 0) == 0) return id == "scan_outliers" || id == "scan_thin" || id == "scan_smooth" || id == "scan_range";
+    if (id.rfind("snap_", 0) == 0) return false;
     return !isAction(id) && !no.count(id);
 }
 Understood understand(Mode mode, const Heard& h, const std::vector<std::string>& vars, const Commands& commands) {

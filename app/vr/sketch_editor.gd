@@ -11,6 +11,8 @@ const Letters := preload("letters.gd")
 const PartOffers := preload("part_offers.gd")
 const TriggerMove := preload("trigger_move.gd")
 const SketchSizes := preload("sketch_sizes.gd")
+const SnapTypes := preload("snap_types.gd")
+const ModelLines := preload("model_lines.gd")
 const AppLog := preload("res://app_log.gd")
 
 const AXIS_NAME := ["The direction is free.", "The direction is locked: horizontal.", "The direction is locked: vertical."]
@@ -105,6 +107,8 @@ var sides := 6
 var copies := 3               # For a line pattern, with the initial elements
 var auto_snap := true
 var solid_snap := true          # The snap also finds the edges, corners and hole centers of the solid.
+var snaps := SnapTypes.new()
+var model := ModelLines.new()
 var group := "All"
 
 ## The numbers of set points at which next() opens the number pad. All other tools use it after the first point, or never ([]).
@@ -238,6 +242,10 @@ func mm() -> float:
 
 func update(main: Variant, can_point: bool, dt: float) -> void:
 	_clock += dt
+	if model.tapped(main, ui.off, can_point, dt):
+		ui.tick(0.3)
+		model.toggle()
+	model.update(dt)
 	var centre := view.to_global(Vector3(cursor["p"].x, cursor["p"].y, 0))
 	_w = clampf(ui.eye().distance_to(centre), 0.2, 3.0) * 0.0024 / mm()
 	var step := U.grid_step(mm())
@@ -258,13 +266,17 @@ func update(main: Variant, can_point: bool, dt: float) -> void:
 			_swept = turn + TAU * roundf((_swept - turn) / TAU)
 			if absf(_swept) >= TAU:
 				_swept = turn
+		model.hover = null
 		if placed.is_empty() or tool == "select":
 			_find_hover(at)
+			if _selects() and (main.trigger_down or not main.trigger_held):
+				model.find(at, _radius(), hover)
 		else:
 			hover = null
 		_buttons(main, at)
 	else:
 		hover = null
+		model.hover = null
 		hits.clear()
 		if main.trigger_up:
 			_end_press()
@@ -273,6 +285,7 @@ func update(main: Variant, can_point: bool, dt: float) -> void:
 		_dirty = false
 		if wide:
 			_drawn_w = _w   # The same width lets the view keep the curves that did not change.
+		view.under = model.picture(_drawn_w)
 		view.rebuild(_drawn_w, selection, false, placed.is_empty())   # No marks while the user draws.
 	view.show_grid(_focus(), step, _w, true)
 	_draw_overlay(at)
@@ -411,13 +424,17 @@ func _photo_hits(p: Vector2, r: float) -> Array:
 			(near if h["kind"] in [1, 4] else along).append({"p": h["p"], "ref": null, "kind": PHOTO, "edge": h["curve"]})
 	return [near, along]
 
+## All snap points near the pointer that the switches in "Snap types" permit. The best one is first.
 func _find_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
+	return _all_hits(p, step, wide).filter(func(h: Dictionary) -> bool: return h.has("closes") or ON_PICTURE.has(tool) or snaps.allows(h["kind"]))
+
+func _all_hits(p: Vector2, step: float, wide: bool) -> Array[Dictionary]:
 	var r := _radius() * (3.0 if wide else 1.0)
 	var photo := _photo_hits(p, r)
 	if ON_PICTURE.has(tool) and not (tool == "picture_move" and not placed.is_empty()):   # These points are in the picture, not in the sketch.
 		return photo[0] + photo[1]
 	var a: Variant = anchor()
-	var cmd := {"cmd": "sketch.snap", "point": U.arr(p), "radius": r, "mask": 511, "grid": step, "solid": solid_snap}
+	var cmd := {"cmd": "sketch.snap", "point": U.arr(p), "radius": r, "mask": snaps.mask(), "grid": step if snaps.allows(GRID) else 0.0, "solid": solid_snap, "all": model.on}
 	if a != null:
 		cmd["anchor"] = U.arr(a)
 	if _pulls_point():
@@ -505,6 +522,10 @@ func _tangents(from: Vector2, p: Vector2, r: float) -> Array[Dictionary]:
 	return out
 
 # --- Selection ---
+
+## True if the tool selects elements that can come from the model.
+func _selects() -> bool:
+	return _dim.is_empty() and (tool in ["select", "mirror2d", "polar2d"] or FITS.has(tool))
 
 func _find_hover(p: Vector2) -> void:
 	hover = null
@@ -1196,6 +1217,10 @@ func name_dimension(start: String = "") -> void:
 # --- Buttons ---
 
 func _buttons(main: Variant, p: Vector2) -> void:
+	if main.trigger_down and model.hover != null:
+		hover = model.take()
+		if hover == null:
+			return
 	if DRAW.has(tool):
 		if not main.low:
 			if tool == "polygon" and main.step.y != 0:
@@ -2202,6 +2227,8 @@ func _draw_overlay(at: Variant) -> void:
 					r.path(PackedVector2Array(l.map(U.v2)), _w * 1.8, U.C_SNAP, 0, true)
 				else:
 					info = "No curve in this direction"
+	if at != null and model.hover != null:
+		info = model.draw(r, _w)
 	view.overlay(r)
 	var name := ""
 	if cursor["kind"] != 0 and at != null and (DRAW.has(tool) or _pulls_point()):

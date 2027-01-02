@@ -21,19 +21,22 @@ Sketch freeCopy(const Sketch& s) {
     return n;
 }
 constexpr int kSolidId = 1 << 30;   // The id of the first edge in solidEdges()
-const Session::SolidEdges& Session::solidEdges() {
+const Session::SolidEdges& Session::solidEdges(bool all) {
     auto r = result(); SolidEdges& e = solidEdges_;   // Do not wait: the snap operates for each picture on the display.
+    auto clear = [&] { const int n = e.version + 1; e = {}; e.version = n; e.sketch = active_; e.all = all; };
     auto at = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& k) { return k.first == active_; });
-    if (at == r->steps.end() || !r->planes.count(active_)) { if (e.sketch != active_) e = {}; return e; }
+    if (at == r->steps.end() || !r->planes.count(active_)) { if (e.sketch != active_ || e.all != all) clear(); return e; }
     const gp_Ax3& p = r->planes.at(active_);
+    std::map<int, TopoDS_Shape> shown; for (auto& [id, s] : at->second) if (!doc_.solids.value(std::to_string(id), json::object()).value("hidden", false)) shown[id] = s;
     auto same = [&] {
-        if (e.sketch != active_ || e.bodies.size() != at->second.size() || e.plane.Location().Distance(p.Location()) > 1e-9 || !e.plane.Direction().IsEqual(p.Direction(), 1e-12) || !e.plane.XDirection().IsEqual(p.XDirection(), 1e-12)) return false;
-        for (auto& [id, s] : at->second) if (auto it = e.bodies.find(id); it == e.bodies.end() || !it->second.IsSame(s)) return false;
+        if (e.sketch != active_ || e.all != all || e.bodies.size() != shown.size() || e.plane.Location().Distance(p.Location()) > 1e-9 || !e.plane.Direction().IsEqual(p.Direction(), 1e-12) || !e.plane.XDirection().IsEqual(p.XDirection(), 1e-12)) return false;
+        for (auto& [id, s] : shown) if (auto it = e.bodies.find(id); it == e.bodies.end() || !it->second.IsSame(s)) return false;
         return true;
     };
     if (same()) return e;
-    e = {}; e.sketch = active_; e.plane = p; e.bodies = at->second;
+    clear(); e.plane = p; e.bodies = std::move(shown);
     for (bool on : {true, false}) {   // If no edge is on the plane, use all edges.
+        if (on && all) continue;
         for (auto& [id, s] : e.bodies) for (auto& [n, g] : projectEdges(s, p, on)) { g.id = kSolidId + (int)e.geos.size(); e.geos.push_back(std::move(g)); e.source.push_back({id, n}); }
         if (!e.geos.empty()) break;
     }
@@ -98,7 +101,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             for (auto& p : same) if (p.first > 0) without.insert(p.first);
         }
         std::vector<const Geometry*> list; for (auto& g : f->sketch->geos) if (!without.count(g.id)) list.push_back(&g);
-        const SolidEdges* solid = flag(c, "solid") ? &solidEdges() : nullptr;
+        const bool all = flag(c, "all"); const SolidEdges* solid = all || flag(c, "solid") ? &solidEdges(all) : nullptr;
         if (solid) {
             std::vector<const Geometry*> copies; for (auto& g : f->sketch->geos) if (g.extBody && !g.isCorner()) copies.push_back(&g);
             for (size_t i = 0; i < solid->geos.size(); ++i) {   // The sketch can already contain a copy of the edge.
@@ -117,6 +120,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         }
         return {{"hits", h}};
     }
+    if (op == "model") return modelLines(c);
     if (op == "extension") {   // What sketch.extend adds, for the display
         const auto e = f->sketch->extension(num(c, "geo"), pt(c.at("point"))); if (!e.found) return {{"line", json::array()}};
         json l = json::array(); for (V2 q : e.part.polyline()) l.push_back(jp(q));
@@ -337,6 +341,18 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             if (made.empty()) bad("The sketch plane does not cut the solid");
         }
         if (made.empty()) bad("Select one edge or corner, or more"); out["ids"] = made;
+    }
+    else if (op == "use") {   // An element of sketch.model becomes a guide line or a guide point that follows the solid.
+        const int id = copyOf(num(c, "body"), num(c, "edge")), pos = num(c, "pos"); if (!id) bad("The solid changed. Select the line again");
+        Ref r{id, pos}; const Geometry g = *s.geo(id);
+        if (pos && g.type == Geo::Point) r.pos = Start;
+        else if (pos == Center && g.type == Geo::Line) {   // The middle of a line is a point that the constraint holds.
+            r = {0, Start};
+            for (auto& k : s.cons) if (k.type == Con::Symmetric && k.a.geo == id && k.b.geo == id) if (const Geometry* q = s.geo(k.c.geo); q && q->type == Geo::Point) r.geo = q->id;
+            if (!r.geo) { r.geo = s.addPoint(g.at(Center)); s.geo(r.geo)->construction = true; s.addConstraint(Con::Symmetric, {id, Start}, {id, End}, r); }
+        }
+        else if (pos && (pos == Center ? g.type != Geo::Circle && g.type != Geo::Arc : (pos != Start && pos != End) || g.type == Geo::Circle)) bad("Select a line or a point of the solid");
+        out["ref"] = {{"geo", r.geo}, {"pos", r.pos}};
     }
     else if (op == "constrain") {
         Con t = conFrom(text(c, "type")); std::string e = text(c, "expr");

@@ -15,6 +15,7 @@ const CONTROLS := [
 	["A, hold", "Snap. Thumbstick left or right: next point."],
 	["", "Thumbstick up or down: point, tangent, line, grid."],
 	["", "In a pad or a pocket: stop at a flat face."],
+	["A, in a sketch", "Short push: show the geometry of the model, to select it."],
 	["A, in the part", "Continue, or start the last tool again."],
 	["Thumbstick, in the part", "Left or right: select items behind other items."],
 	["B, push", "Go back one step."],
