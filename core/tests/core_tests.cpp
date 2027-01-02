@@ -4143,6 +4143,15 @@ static void middleTest() {   // The middle of letters or other shapes, and the m
     Session q; ok(q, {{"cmd", "sketch.begin"}, {"plane", "XZ"}}); const int l = ok(q, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{2, 2}, {8, 6}}}})["ids"][0]; q.wait();
     m = ok(q, {{"cmd", "sketch.middle"}, {"ids", {l}}}); CHECK(m["face"] == false); NEAR(m["from"][0], 5, 1e-9); NEAR(m["to"][0], 0, 1e-9); NEAR(m["to"][1], 0, 1e-9);
 }
+// A box with round screw posts and a different factor for each axis. Before, 8 of these 12 scales gave a solid that was not valid.
+static void scalePostsTest() {
+    Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "grid_box"}, {"kind", "box"}, {"columns", "1"}, {"rows", "1"}, {"spaces_x", "2"}, {"units", "4"}, {"magnets", false}, {"op", "new"}})["feature"];
+    noErrors(s);
+    const int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", 40}})["sketch"]; for (auto [x, y] : {std::pair{7.2, -12.6}, {4.5, 5.4}, {-3.6, 11.7}, {-6.9, 0.6}}) ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{x, y}}}});
+    ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "screw_post"}, {"body", b}, {"sketch", k}, {"height", "14.2"}, {"post_fit", "insert"}, {"screw", "M2"}}); noErrors(s);
+    const TopoDS_Shape was = s.wait()->bodies.at(b).shape; const double v = exactVolume(was);
+    for (double x : {1.1, 0.9, 1.3, 2.0}) for (double z : {0.9, 1.2, 0.7}) { const TopoDS_Shape q = stretch(was, x, 1, z, gp_Pnt(0, 0, 0)); CHECK(BRepCheck_Analyzer(q).IsValid()); NEAR(exactVolume(q) / (v * x * z), 1, 1e-4); }
+}
 // The volume of a screw thread with flat ends, each of them cut by the thread. Before, one end needed more than 60 s.
 static void threadVolumeTest() {
     Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "19.6"}, {"height", "19"}, {"op", "new"}})["feature"]; noErrors(s);
@@ -5002,7 +5011,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest},
+        {"thread volume", threadVolumeTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},

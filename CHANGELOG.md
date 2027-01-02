@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Scale" with a different factor for each axis gives a correct solid for a part with screw posts (#543). Before, the solid often had an edge with an incorrect tolerance.
 - "Measure" is quick for a solid with a screw thread. Before, it could need more than a minute (#546).
 - "Section view" puts the plane through the axis of a selected hole, or of two holes (#541). No person tested this in a headset.
 - "Move solid" and "Copy solid": with a selected solid, push A to open the table. A second movement of the same solid changes the same feature (#539). No person tested this in a headset.
