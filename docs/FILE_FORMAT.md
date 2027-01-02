@@ -15,7 +15,7 @@ The file contains the steps to make the part. It does not contain solids, becaus
 | `next` | The id for the next feature |
 | `marker` | The last visible feature. This key is not in the file if all features are visible. An old app does not read it, and shows the full part. |
 | `scan` | The link to a scan: `file` (a name without a folder), `unit` and `origin` (three numbers). This key is not in the file if there is no link. An old app does not read it, and removes it when it saves the part. |
-| `solids` | The look of the solids. The key is the id of the body. Each item can have `name`, `color` (`"#rrggbb"`), `hidden` (`true`), `material` (a name), `density` (in g/cm³) and `print`: the print side, with the face in `sig` and the movement of the body in `t`. This key is not in the file if it is empty. An old app does not read it, and removes it when it saves the part. |
+| `solids` | The look of the solids. The key is the id of the body. Each item can have `name`, `color` (`"#rrggbb"`), `hidden` (`true`), `frame` (`true` for a construction solid), `material` (a name), `density` (in g/cm³) and `print`: the print side, with the face in `sig` and the movement of the body in `t`. This key is not in the file if it is empty. An old app does not read it, and removes it when it saves the part. |
 | `plate` | The places on the print plate. The key is the id of a solid or a sculpture. The value is a list with `[x, y, angle]` for each copy: the centre in mm from the front left corner of the plate, and the turn in degrees. An empty list tells that the object is not on the plate. This key is not in the file if there are no places. An old app does not read it, and removes it when it saves the part. |
 | `joints` | Array of the joints. Each item has `id`, `body`, `to`, `kind`, `on` (the solid of the axis), `face` (`true` for a face, `false` for an edge), `sig` (the data of this element) and `t` (the movement of the solid `on`). It can have `angle`, `distance`, `flip`, `gear` and `ratio`. See [INTERFACE.md](INTERFACE.md). This key is not in the file if there is no joint. An old app does not read it, and removes it when it saves the part. |
 | `sculptures` | Array of sculptures. Each item has `id`, `name` and `data`: the clay as Base64 text (see [SCULPTING.md](SCULPTING.md)). It can have `color` (`"#rrggbb"`), `hidden` (`true`), `how` (its function in the final part: `add`, `cut` or `common`) and `replaces` (the bodies that are not in the final part, because the sculpture is a copy of them). `format` is the format of `data`, if it is 2 or more: a sculpture with an empty space or a mask has the format 2, and a very large one has the format 3. The core does not read `data`. This key is not in the file if there is no sculpture. |
@@ -27,7 +27,8 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
-| `17` | A fillet with `radius2`, a `linear` with `count2`, `both` or `full`, or a pattern with `skip` |
+| `18` | A fillet with `radius2`, a `linear` with `count2`, `both` or `full`, or a pattern with `skip` |
+| `17` | A `datum`, a feature or a sketch that uses one, or a solid with `frame` |
 | `16` | A `remove`, also in an inserted part |
 | `15` | An expression with `floor`, `ceil`, `round`, `min` or `max`, or a `gear` with `mate`, `helix`, `herringbone`, `rack` or `bevel`, or a joint with `gear` where one of the two joints is a `slide`, also in an inserted part |
 | `14` | A sketch with `faces`, also in an inserted part. A sculpture with `format` 3 or more |
@@ -86,6 +87,10 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | `now` | The newest data of the faces and edges above, with the same keys, and the `body` that the core selected. If a `transform`, a `place` or a `scale` with one factor moved a solid, `t` has the full movement of each body: the 12 numbers of a matrix with 3 rows. `t0` is the movement when the user made the sketch. `cap0` is the plane of the pad when the user made the sketch on its end. If you make a file, do not write it. |
 | `to_sig`, `to_body` | A pad or a pocket stops at this face. `to_body` is the body of the face. |
 | `to_sig2`, `to_body2` | The same for the second direction |
+| `from` | A `datum`: its items. An item is `at`, `datum`, `plane`, `axis`, or `sketch` with `geo` and `pos`. It can also be `body` with `corner`, `edge` or `face`, in the formats of "Faces and edges". `c` is the vector of an edge from its start to its end. |
+| `kind`, `along`, `solution`, `move`, `hidden` | The other fields of a `datum`, as in [INTERFACE.md](INTERFACE.md#construction-objects) |
+| `datum` | The construction plane of a sketch |
+| `axis_datum`, `to_datum`, `to_datum2` | The construction axis of a feature, and the construction planes where a pad or a pocket stops |
 | `own_sigs`, `to_sigs` | A `place`: the faces or edges of `body`, and those of `to_body`. Each pair has one item in each Array. |
 | `own_faces`, `to_faces`, `flips` | A `place`: one `true` or `false` for each pair. It is `true` for a face, `false` for an edge. `flips` turns a direction around. |
 | `frame` | The plane of a sketch on a face: `{"o": origin, "n": normal, "x": X direction}` |

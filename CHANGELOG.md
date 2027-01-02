@@ -8,6 +8,24 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Line pattern" with a second direction for rows and columns (#614). Say "rows and columns", or use the table of the pattern. The table also has copies on two sides, and the full length as the size.
 - "Leave out copies" removes single copies of a line, round or path pattern, or brings them back. Point to a copy and pull the trigger. No person tested this in a headset.
 
+## 0.29.0 (2027-01-02)
+
+- "Model geometry" shows the lines, corners, middles and centres of the model in a sketch, in violet. Push A for a short time to show or hide them. Select them for a constraint, a size or a mirror. They follow the solid. No person tested this in a headset (#641).
+- "Snap types" on the hand panel has a switch for each type of snap, for example tangent, middle or grid. The switches stay set. "Solid snap" is now in this table (#641).
+- Correction: the spoken words "snap" and "solid snap" did nothing (#641).
+- Correction: a draft beside the tip of a cone, and a fillet at a corner without a common edge, do not stop the app (#595).
+- "Measure" in "View": set two ends to see the distance, also along X, Y and Z. An end can be a corner, the middle of an edge, a centre, a point of a surface, an edge or a face. Three points give an angle (#633). No person tested this in a headset.
+- If you select three or more edges or faces, the hand panel shows their full length or area (#633). No person tested this in a headset.
+- "Construction plane", "Construction axis" and "Construction point" make objects to build on. Select elements, and the app finds the type: at a distance, at an angle, between two faces or axes, tangent, through points, and more. Use them for sketches, mirrors, patterns, turned shapes, pipes and the end of a pad. "Construction solid" makes a solid only a help. The files for a printer do not have these objects. No person tested this in a headset.
+- "Sketch on shape" is now in the group "Construction" of "Planes".
+- More mesh tools: a round "Bevel" (thumbstick up), "Spin", "Thicken", "Wire frame", "Fill with grid", "Rip", "Separate", "Bend", "Twist", "Taper", "Lean", "Make ball", "Select similar", "Select every second", "Hide elements", "Hide others" and "Show hidden". No person tested this in a headset.
+- "Find" in the history shows only the features with a word in the name or the type, or only those with an error (#634). No person tested this in a headset.
+- Joints: "Play" moves a joint between its limits. "Stop at contact" stops a solid where it touches a different one, and tells the values of the contacts (#636). No person tested this in a headset.
+- "Examine surface" in "View", "Examine" shows stripes, the curvature or the angle to a direction on solids, meshes and sculptures (#638). No person tested this in a headset.
+- "Section view" can also cut a corner with two or three planes, or show only the inside of a box. Move the thumbstick left or right while you move the cut. "Do not cut" shows selected solids complete, for example screws. "Look at cut" turns the model to you (#637). No person tested this in a headset.
+- "Apart" in "View", "Examine" moves all solids apart, so that you see how they go together. The app finds the directions from the joints, the pins and the contacts. You can pull a solid to change its direction. The part does not change (#635). No person tested this in a headset.
+- "Strength" (Data > View > Examine): calculates the stress and the movement of a solid. Select the faces that cannot move and the faces with a force, then push "Start". Colors show the stress, and the table tells how many times this force the part can hold. The calculation can be slow, so it starts only with the button, and you can stop it. The result is an estimate. No person tested this in a headset.
+
 ## 0.28.0 (2027-01-02)
 
 - "This headset" in the table "From network": the headset can be a server with a page for a browser and with SFTP. The switches are off until you set your own user name and password, which replace the code of 6 digits. With SFTP, you can also copy parts to the PC. No person tested this in a headset.

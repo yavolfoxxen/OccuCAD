@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.28.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.29.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -15,6 +15,7 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 | Trigger | Set a point, select, or push a key on a panel |
 | B, hold | Open the tool wheel. Move the hand to a tool. Release B. |
 | B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
+| A, short push | In a sketch: show or hide the geometry of the model |
 | A, hold | In a sketch: snap. In a pad or a pocket: stop at a face |
 | A, push | In the part: continue to the next step. If there is no tool, start the last tool again. |
 | Grip, hold | Slow, accurate pointer |
@@ -141,9 +142,23 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces, Screw post |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
-| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room, In front of me. |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Construction. In "Construction": Construction plane, Construction axis, Construction point, Sketch on shape, Construction solid, Show construction. In "View": Section view, Measure, Examine, Magnifier, Fit view, True size, Real room, In front of me. In "Examine": Apart, Examine surface, Strength. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
+- **Construction objects:** planes, axes, points and solids to build on. They are not part of the product, and no file for a printer has them. They follow the part when a size changes.
+  - Start "Construction plane", "Construction axis" or "Construction point". Move the thumbstick up or down to change between the three.
+  - Select the elements that give the object: points, lines, faces or planes. The app finds the type from your selection and shows the result. Push A to accept.
+  - Move the thumbstick left or right if there is more than one result, for example two tangent planes.
+  - Push the thumbstick in to type a value. The purple key selects distance, angle or position.
+  - Plane at a distance: select one face, and type the distance or pull the arrow.
+  - Plane at an angle: select a face and an edge, and type the angle.
+  - Plane between two faces or two axes: select the two.
+  - Tangent plane: select a round face, and a face, an edge, a point or a second round face.
+  - Axis of a hole: select the round face. Axis where two faces meet: select the two faces.
+  - Point: select a corner, the middle of an edge, a round edge for its centre, or a line and a face.
+  - Then draw a sketch on a construction plane, or use it for "Mirror", "Split solid" or the end of a pad. Use a construction axis for a pattern or "Revolve". A pipe can go through construction points.
+  - The table of the object changes its values. "Change elements" selects new elements.
+  - "Construction solid" makes the selected solid a frame: you can use its faces and edges, but it is not in the files.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
 - **Inclined sides:** while you pull a pad or a pocket, push "Inclined sides" on the hand panel and type an angle. With a positive angle, the shape becomes smaller away from the sketch, and its holes become larger. This is useful for a part that comes out of a mold, a funnel or a raised letter. The preview shows straight sides and the angle. The row "Angle of the sides" in the table of the feature changes it later. If the sides touch before the end, the error gives the largest possible length.
 - **Thin wall:** draw one line, or some connected lines, and type a thickness. It is not necessary to draw the two sides of the wall. While you pull, move the thumbstick left or right: the thickness goes to the two sides of the line, to one side or to the other side. Walls that touch or cross become one shape. A closed shape becomes a tube. For a groove, start "Pocket" and then push "Thin wall" on the hand panel. The table of the feature can change the thickness and the side.
@@ -261,6 +276,18 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 
 ## Measure
 
+To measure between points:
+
+1. Open the wheel. Select "Data", then "View", then "Measure". You can also say "measure".
+2. Point to a corner, the middle of an edge, a centre, an edge or a face, and pull the trigger. For a point of the surface, move the thumbstick up or down first.
+3. Set the second end. The view shows the distance, and its parts along X (red), Y (green) and Z (blue).
+4. For an angle, set a third point. The angle is at the second point.
+5. Push A to start again, or B to stop.
+
+The distance from a point to a flat face goes to the plane of the face, also outside of the face. After a change of the part, set the ends again.
+
+To measure faces and edges without a tool:
+
 1. Stop the tool with B.
 2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the size of the solid along X, Y and Z, and its volume. If the solid has a material, it shows the weight.
 3. Select a second face or edge. The hand panel shows the shortest distance and the angle. A line in the view shows the distance. If one of them is round, for example a hole, the first size is from its centre. Between two holes, this is the distance between the centres. "Make variable" uses it.
@@ -349,7 +376,8 @@ Use this to see if a mechanism operates before you print it, for example a lid o
 4. On the solid that moves, select the hole, the pin or the edge of the axis. Then select the solid that holds it. If the part has only two solids, the second selection is not necessary.
 5. A table shows the joint. To set limits, push "From" and "To", for example 0 and 110 degrees. Push "Show the solids".
 6. Point to the solid, hold the trigger and pull. It moves only on its joint. Red shows where it goes into a different solid.
-7. Push "Put back" to see the normal positions, or "Finish joints" to go back to the part.
+7. To see how far the solid can go, push "Stop at contact" on the hand panel, and then "Play". The app moves the solid and tells the values of the two contacts. Push B to stop.
+8. Push "Put back" to see the normal positions, or "Finish joints" to go back to the part.
 
 You can also select the hole, the edge or the face before "Joint". A flat face makes a slide, and the others make a hinge. "Type" in the table changes this. To set a limit quickly, pull the solid to it before you push "From" or "To".
 
@@ -398,19 +426,66 @@ Use this before you print. A 3D printer cannot make a wall that is thinner than 
 
 A sharp edge is not an error if the angle between its two faces is more than 30 degrees. Push "Stop" to stop a long calculation. If you change the part, the app examines it again. To open the list again, push "Find thin walls" on the hand panel.
 
+## Calculate the strength
+
+This tool shows if a part can hold a force, and how much it bends.
+
+**The calculation can be slow.** It starts only when you push "Start". You can continue to work, and you can push "Stop". A large or thin part needs the most time.
+
+1. Select a face of the solid. Open the wheel. Select "Data", "View", "Examine", then "Strength". You can also say "strength".
+2. Select the faces that cannot move, for example the faces at the screws. Push "Hold". They become blue.
+3. Select the faces where a force pushes or pulls. Push "Force" and type the size in newtons. 10 N is approximately the weight of 1 kg. An arrow shows the direction. Push the direction in the table to change it.
+4. Push the name of the material to select a different one. If you have the data sheet of your material, type its strength and stiffness.
+5. Push "Start". The first colors are not exact. Each subsequent step is more exact. Push "Quick" to change to "Fine". This gives a more exact result, but it needs much more time and memory.
+6. Read the result. "The part can hold approximately 3 times this force" is good. Less than 2 times is not much.
+7. Push "Largest stress" or "Largest movement" to see the place. Push "Show the movement larger" to see how the part bends.
+8. Push "Complete" to remove the colors.
+
+If you change the size of a force or the strength, the result changes immediately. For a different face or direction, push "Start" again. To open the table again, push "Strength" on the hand panel.
+
+A printed part is weaker between its layers. Set the "Print side" of the solid first. Then the calculation also examines the pull between the layers.
+
+**The result is an estimate. Do not use it as a proof that a part is safe.** The calculation uses a full solid, without the empty spaces of a print. It does not include impact, heat, or many repeated forces. A sharp inner corner always gives a high stress: add a fillet there.
+
 ## See the inside of a solid
 
 1. Open the wheel. Select "Data", then "View", then "Section view". The app cuts the part through the middle and hides the near half.
 2. Move and turn the second hand to move the plane. Near an axis of the model, the plane goes to the axis.
-3. Pull the trigger of the first hand. The plane stops, and you can select the faces and edges that you see. Push B to remove the plane.
-4. To cut through a hole, select its round face or edge before you start the tool. The plane then goes through its axis immediately. With two selected holes, it goes through the two axes.
-5. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
+3. Move the thumbstick left or right to change the cut: one plane, a corner of two or three planes, or a box. For a box, move it up or down to change the size.
+4. Pull the trigger of the first hand. The plane stops, and you can select the faces and edges that you see. Push B to remove the plane.
+5. To cut through a hole, select its round face or edge before you start the tool. The plane then goes through its axis immediately. With two selected holes, it goes through the two axes.
+6. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
+
+The hand panel then also has "Type of cut", "Move cut" and "Look at cut". To show a screw complete, select one of its faces and push "Do not cut".
 
 In a sketch, a solid can hide the lines. Push "Cut at sketch" on the hand panel. The app hides the material between you and the sketch plane. Push the button again to see the full solid. The full solid also comes back when you complete the sketch.
 
 To draw on the inner side of a solid, push "Cut lines". The app copies the lines where the sketch plane cuts the visible solids. The lines follow the solids, and "Undo" removes them in one step.
 
 The section does not change the part. The cut surface is orange, and you cannot select it. A sketch always shows the full solid.
+
+## Examine a surface
+
+Use this before you print a visible part. Small faults are easy to see in stripes.
+
+1. Open the wheel. Select "Data", "View", "Examine", then "Examine surface". You can also say "stripes".
+2. Move your head or the part, and look at the stripes. They do not stop at the edge of two faces if the faces are smooth together.
+3. Push "Type of colors" on the hand panel for the curvature. Point to a place to see its smallest radius.
+4. Push it again for the angle. Green faces have more than the given angle to the direction, and red faces have less. Blue faces look to the opposite side. To set the direction, select a flat face and push "Set direction".
+5. Start the tool again to see the normal colors.
+
+The tools of the part continue to operate, so you can see the effect of a change immediately. A sculpture shows the colors also while you change it. The section view hides the colors.
+
+## See how the solids go together
+
+"Apart" moves all solids apart, for example a case, its lid and its screws. The part and the exports do not change.
+
+1. Open the wheel. Select "Data", "View", "Examine", then "Apart". You can also say "explode".
+2. Move the thumbstick left or right to change the distance.
+3. To give a solid a different direction, point to it, hold the trigger and pull. Hold A to change only its distance.
+4. Push "Put back" to see the normal positions, or "Finish" to go back to the part.
+
+Only visible solids move. Hide the solids that you do not need first.
 
 ## Hide, name and color the solids
 
@@ -592,7 +667,18 @@ In a free view, the same thumbstick turns the model by 15 degrees. When you rele
 
 The pointer goes to near points automatically. To stop this, push "Auto snap" on the hand panel.
 
-In a sketch on a solid, the pointer also goes to the edges, corners and hole centers of the solid. If you set a point there, the app copies the edge as a guide line and connects the point to it. The guide line follows the solid. The pointer finds the edges on the sketch plane. If the plane has no edges, it finds all edges of the solids before the sketch. To stop this, push "Solid snap" on the hand panel.
+In a sketch on a solid, the pointer also goes to the edges, corners and hole centers of the solid. If you set a point there, the app copies the edge as a guide line and connects the point to it. The guide line follows the solid. The pointer finds the edges on the sketch plane. If the plane has no edges, it finds all edges of the solids before the sketch. To stop this, use the switch "Solid snap" in "Snap types".
+
+To turn one type of snap on or off, push "Snap types" on the hand panel. The switches are for points, middles, centres, quarter points, intersections, tangents, right angles, parallels, lines, level lines, the grid, the scan and the picture. The switches stay set. You can also say "tangent snap".
+
+To use all geometry of the model, push A for a short time. This shows the lines, corners, middles and centres of all visible solids before the sketch, in violet. The app shows them at a right angle to the sketch plane, also if they are above or below it. A line that is at a right angle to the plane is a point.
+
+1. Point to a violet element. The app shows its length or its diameter.
+2. Pull the trigger to select it. It becomes a guide line that follows the solid.
+3. Select a tool, for example "Dimension", "Tangent" or "Mirror". You can also start the tool first.
+4. Push A again to hide the geometry. The selected elements stay.
+
+While the geometry shows, the drawing tools also snap to it.
 
 1. Hold A to select a snap yourself. The app shows all the possible points.
 2. Move the thumbstick left or right to go to the next point.
@@ -605,6 +691,7 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 |---|---|
 | Blue line | The line can move. |
 | Green line | The line cannot move. |
+| Violet line | The line is from the model and follows it. |
 | Red constraint | The constraint is in conflict, or it is not necessary. Select it and delete it. After an error, the red constraints are those that do not agree with the last change. They stay red until the sketch changes. |
 
 - To move a point or a line, pull it with the trigger. To stop the pull and put it back, push B. To change the radius of a circle or an arc, pull its edge.
@@ -758,6 +845,7 @@ Push "History" on the hand panel. The list shows each feature of the part. It op
 - When you point to a row, the model shows this feature in pink.
 - If you selected a face or an edge in the model, the row of its feature is blue.
 - A red name shows that the feature has an error. Point to the row to read the reason on the hand panel. The table of the feature also shows it.
+- In a long list, push "Find" and type a word, for example "lid" or "fillet". The list shows only the features with this word in the name or the type. If features have an error, a red button shows only these. "Show all" shows all rows again.
 - If a change causes an error, the app tells you the reason. While nothing is selected, the hand panel also shows it. Its red button opens the table of the first feature with an error. Change the size there, or push X to undo.
 
 ## Files
@@ -1104,6 +1192,13 @@ If you know Blender:
 | S, Z, 0 | "Scale elements" for only Z, with 0 % |
 | To Circle | "Make circle" |
 | Poke Faces | "Point in face" |
+| H, Shift H, Alt H | "Hide elements", "Hide others", "Show hidden" |
+| Spin, Screw | "Spin" |
+| V | "Rip" |
+| P | "Separate" |
+| Solidify | "Thicken" |
+| Shear, To Sphere | "Lean", "Make ball" |
+| Checker Deselect | "Select every second" |
 
 A mesh must be closed, or it is not a solid. Open edges are red. "Show open edges" selects them. "Close holes" closes all holes, and "Fill" closes one hole.
 

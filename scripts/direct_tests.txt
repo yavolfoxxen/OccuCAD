@@ -9,6 +9,9 @@ tests/grid_box_tool_test
 tests/pipe_tool_test
 tests/gap_tool_test
 tests/joint_test
+tests/apart_test
+tests/section_test
+tests/surface_test
 tests/sketch_tools_test
 tests/sketch_sizes_test
 tests/solid_sizes_test
@@ -44,3 +47,7 @@ tests/steady_pull_test
 tests/slow_save_test
 tests/upload_test
 tests/servers_test
+tests/measure_tool_test
+tests/model_lines_test
+tests/datum_tool_test
+tests/strength_test

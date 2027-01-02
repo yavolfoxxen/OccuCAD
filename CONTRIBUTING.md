@@ -11,6 +11,7 @@
 | `sculpt/`, `app/sculpt/`, `docs/SCULPTING.md` | Sculptures of digital clay | `claude/project-thread-1fr3zc` |
 | `photo/`, `app/photo/`, `docs/PHOTOS.md` | Measures in photos | `claude/project-thread-5fbciz` |
 | `mesh/`, `app/mesh/`, `docs/MESH_EDITING.md` | Direct mesh editing | `claude/project-thread-2zl186` |
+| `strength/`, `app/strength/`, `docs/STRENGTH.md` | Strength calculation | `claude/project-thread-atufzy` |
 | `net/`, `app/net/`, `docs/NETWORK.md` | Files from the network | `claude/project-thread-ltnke1` |
 | `.github/`, `app/tests/part_test.gd`, `app/tests/random_hand_test.gd`, `app/tests/number_pad_test.gd` | Tests | `claude/project-thread-ixrrmc` |
 | `diagnostics/` | Diagnostics app for a Linux PC | `claude/project-thread-63w27p` |
@@ -67,6 +68,7 @@ The documentation owner writes the user guide, compares all documents with the c
 | Command of the sculptures, or the final combination | `docs/SCULPTING.md` |
 | Command of the photo library | `docs/PHOTOS.md` |
 | Command of the network library | `docs/NETWORK.md` |
+| Command of the strength calculation | `docs/STRENGTH.md` |
 | Command of the mesh tools | `docs/MESH_EDITING.md` |
 | Saved file | `docs/FILE_FORMAT.md` |
 | Tool, button or panel | `docs/TOOLS.md`, `app/vr/README.md` and `docs/USER_GUIDE.md` |

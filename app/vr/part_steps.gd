@@ -71,6 +71,10 @@ func _begin(t: String, start := {}) -> void:
 				_advance()   # The number pad opens.
 			else:
 				part.step = 1
+				for s in part._group():
+					if s.get("datum", "") == "plane":
+						_take(s)
+						break
 	elif first == "rim" and part.sel.is_empty():
 		var rim: Dictionary = part.offers.rim()
 		if not rim.is_empty():
@@ -80,6 +84,8 @@ func _begin(t: String, start := {}) -> void:
 			if s["kind"] == "face" and (part.pick._is_flat(s["body"], s["n"]) or first == "filled" and part.pick._is_round(s["body"], s["n"])):
 				_take(s)
 				break
+	elif first == "refs?":
+		part.datum.start(part.sel)
 	elif first == "own":
 		for s in part._group():
 			if s["kind"] in ["face", "edge"]:
@@ -89,12 +95,12 @@ func _begin(t: String, start := {}) -> void:
 		for s in part._group():
 			if not part.sources.is_empty() and part._made(s) in part.sources:   # A feature is not its own mirror plane.
 				continue
-			if s["kind"] == "face" and (part.tool != "mirror3d" or part.pick._is_flat(s["body"], s["n"])):
+			if s["kind"] == "datum" and s["datum"] == "plane" and part.tool != "angle_sketch" or s["kind"] == "face" and (part.tool != "mirror3d" or part.pick._is_flat(s["body"], s["n"])):
 				_take(s)
 				break
 	elif first == "axis":
 		for s in part._group():
-			if part.pick._has_axis(s) and (part.sources.is_empty() or not part._made(s) in part.sources):
+			if (part.pick._has_axis(s) or s.get("datum", "") == "axis") and (part.sources.is_empty() or not part._made(s) in part.sources):
 				_take(s)
 				break
 	part.sel.clear()
@@ -263,6 +269,8 @@ func _take(h: Dictionary) -> void:
 					return
 				part.data["feature"] = h["id"]
 			part.data["sketch"] = h["id"]
+		"line" when h["kind"] == "datum":
+			part.data["axis_datum"] = h["id"]
 		"line":
 			part.data["axis"] = {"geo": h["geo"], "pos": 0}
 		"body" when part.tool == "edit_body":
@@ -288,7 +296,9 @@ func _take(h: Dictionary) -> void:
 				return
 			part.data[part.want()] = h["body"]
 		"axis":
-			if h["kind"] == "axis":
+			if h["kind"] == "datum":
+				part.data["axis_datum"] = h["id"]
+			elif h["kind"] == "axis":
 				part.data["axis"] = h["axis"]
 			else:
 				part.data["axis_body"] = h["body"]
@@ -301,6 +311,8 @@ func _take(h: Dictionary) -> void:
 		"plane":
 			if h["kind"] == "plane":
 				part.data["plane"] = h["plane"]
+			elif h["kind"] == "datum":
+				part.data["plane_sketch" if part.tool == "mirror3d" else "datum"] = h["id"]
 			elif part.tool == "mirror3d":
 				part.data["plane_body"] = h["body"]
 				part.data["plane_face"] = h["n"]
@@ -325,6 +337,8 @@ func _take(h: Dictionary) -> void:
 			match h["kind"]:
 				"plane":
 					part.data["plane"] = h["plane"]
+				"datum":
+					part.data["plane_sketch"] = h["id"]
 				"sketch":
 					part.data["sketch"] = h["id"]
 				_:

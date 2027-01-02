@@ -325,11 +325,28 @@
     "limits"
    ]
   },
+  "joint_play": {
+   "about": "Moves the selected joint between its limits. Push again to stop.",
+   "phrases": [
+    "play",
+    "play joint",
+    "animate",
+    "stop playing"
+   ]
+  },
   "joint_slide": {
    "about": "A solid moves along an axis, an edge or at a right angle to a face.",
    "phrases": [
     "slide",
     "slider"
+   ]
+  },
+  "joint_stop": {
+   "about": "A solid stops where it touches a different one.",
+   "phrases": [
+    "stop at contact",
+    "contact",
+    "detect contact"
    ]
   },
   "joint_value": {
@@ -364,12 +381,19 @@
     "circle select"
    ]
   },
+  "mesh_bend": {
+   "about": "Bends the selection along one direction.",
+   "phrases": [
+    "bend"
+   ]
+  },
   "mesh_bevel": {
    "about": "Makes flat faces at the selected edges.",
    "phrases": [
     "bevel",
     "chamfer",
-    "round edge"
+    "round edge",
+    "round bevel"
    ]
   },
   "mesh_border": {
@@ -504,10 +528,33 @@
     "turn faces over"
    ]
   },
+  "mesh_grid": {
+   "about": "Fills a hole or a face with faces that have four corners.",
+   "phrases": [
+    "fill with grid",
+    "grid",
+    "grid fill"
+   ]
+  },
   "mesh_grow": {
    "about": "Adds the adjacent elements to the selection.",
    "phrases": [
     "select more"
+   ]
+  },
+  "mesh_hide": {
+   "about": "Hides the selected faces until you show them again.",
+   "phrases": [
+    "hide elements",
+    "hide"
+   ]
+  },
+  "mesh_hide_others": {
+   "about": "Shows only the selected faces.",
+   "phrases": [
+    "hide others",
+    "only these",
+    "isolate"
    ]
   },
   "mesh_inset": {
@@ -528,6 +575,13 @@
     "knife",
     "cut by hand",
     "cut from point to point"
+   ]
+  },
+  "mesh_lean": {
+   "about": "Moves one end of the selection to the side.",
+   "phrases": [
+    "lean",
+    "shear"
    ]
   },
   "mesh_linked": {
@@ -650,12 +704,34 @@
     "ring"
    ]
   },
+  "mesh_rip": {
+   "about": "Opens the mesh along the selected edges.",
+   "phrases": [
+    "rip",
+    "split edges"
+   ]
+  },
   "mesh_scale": {
    "about": "Makes the selected elements larger or smaller.",
    "phrases": [
     "scale elements",
     "scale",
     "resize"
+   ]
+  },
+  "mesh_second": {
+   "about": "Keeps every second element of the selection.",
+   "phrases": [
+    "select every second",
+    "every second",
+    "checker"
+   ]
+  },
+  "mesh_separate": {
+   "about": "Makes a new mesh from the selected faces.",
+   "phrases": [
+    "separate",
+    "detach"
    ]
   },
   "mesh_sharp": {
@@ -666,10 +742,25 @@
     "crease"
    ]
   },
+  "mesh_show": {
+   "about": "Shows all hidden faces again.",
+   "phrases": [
+    "show hidden",
+    "show all",
+    "unhide"
+   ]
+  },
   "mesh_shrink": {
    "about": "Removes the elements at the limit of the selection.",
    "phrases": [
     "select less"
+   ]
+  },
+  "mesh_similar": {
+   "about": "Selects all elements with a similar size.",
+   "phrases": [
+    "select similar",
+    "similar"
    ]
   },
   "mesh_slide": {
@@ -698,10 +789,42 @@
     "soft"
    ]
   },
+  "mesh_spin": {
+   "about": "Turns faces or edges about an axis and fills their way.",
+   "phrases": [
+    "spin",
+    "lathe",
+    "revolve",
+    "screw"
+   ]
+  },
   "mesh_symmetry": {
    "about": "Copies one side of the mesh to the other side.",
    "phrases": [
     "copy to other side"
+   ]
+  },
+  "mesh_taper": {
+   "about": "Makes one end of the selection smaller or larger.",
+   "phrases": [
+    "taper"
+   ]
+  },
+  "mesh_thick": {
+   "about": "Makes a plate from a surface, or walls from a closed mesh.",
+   "phrases": [
+    "thicken",
+    "make thick",
+    "make walls",
+    "solidify"
+   ]
+  },
+  "mesh_to_ball": {
+   "about": "Moves the selected points to a ball.",
+   "phrases": [
+    "make ball",
+    "to sphere",
+    "make round ball"
    ]
   },
   "mesh_triangles": {
@@ -719,11 +842,24 @@
     "rotate"
    ]
   },
+  "mesh_twist": {
+   "about": "Turns one end of the selection about its length.",
+   "phrases": [
+    "twist"
+   ]
+  },
   "mesh_weld": {
    "about": "Joins the points that are very near each other.",
    "phrases": [
     "join near points",
     "weld"
+   ]
+  },
+  "mesh_wire": {
+   "about": "Makes bars at the edges, and openings in the faces.",
+   "phrases": [
+    "wire frame",
+    "wireframe"
    ]
   }
  },
@@ -750,6 +886,16 @@
     "sketch at angle",
     "angled sketch",
     "inclined sketch"
+   ]
+  },
+  "apart": {
+   "about": "Moves all solids apart, so that you see how they go together.",
+   "phrases": [
+    "apart",
+    "explode",
+    "exploded view",
+    "take apart",
+    "move solids apart"
    ]
   },
   "arc3": {
@@ -785,6 +931,7 @@
   "auto_snap": {
    "about": "Finds points and lines near the pointer automatically.",
    "phrases": [
+    "auto snap",
     "snap"
    ]
   },
@@ -949,6 +1096,53 @@
     "make a cylinder"
    ]
   },
+  "datum_axis": {
+   "about": "Makes an axis from edges, round faces, planes or points.",
+   "phrases": [
+    "construction axis",
+    "make an axis",
+    "datum axis",
+    "work axis",
+    "reference axis",
+    "centre axis",
+    "construction line",
+    "center axis"
+   ]
+  },
+  "datum_plane": {
+   "about": "Makes a plane to build on: at a distance, an angle or tangent.",
+   "phrases": [
+    "construction plane",
+    "make a plane",
+    "datum plane",
+    "work plane",
+    "reference plane",
+    "offset plane",
+    "parallel plane",
+    "angle plane",
+    "bisector plane",
+    "three point plane"
+   ]
+  },
+  "datum_point": {
+   "about": "Makes a point on a corner, a line, a centre or an intersection.",
+   "phrases": [
+    "construction point",
+    "make a point",
+    "datum point",
+    "work point",
+    "reference point"
+   ]
+  },
+  "datum_solid": {
+   "about": "Makes a solid only a help to build on. Files do not have it.",
+   "phrases": [
+    "construction solid",
+    "construction body",
+    "reference solid",
+    "make it construction"
+   ]
+  },
   "delete": {
    "about": "Removes the selected elements.",
    "phrases": [
@@ -968,9 +1162,9 @@
    "about": "Sets a length, a distance, a diameter or an angle.",
    "phrases": [
     "dimension",
-    "measure",
     "size",
-    "constrain"
+    "constrain",
+    "measure"
    ]
   },
   "distance_x": {
@@ -1040,6 +1234,13 @@
     "change points",
     "points of the pipe",
     "move the points"
+   ]
+  },
+  "edit_refs": {
+   "about": "Selects new elements for a construction object.",
+   "phrases": [
+    "change elements",
+    "change references"
    ]
   },
   "edit_sections": {
@@ -1124,6 +1325,14 @@
     "show final part",
     "show the final part",
     "combine everything"
+   ]
+  },
+  "find_feature": {
+   "about": "Shows the features with a word in their name or type.",
+   "phrases": [
+    "find feature",
+    "search the history",
+    "search feature"
    ]
   },
   "finish_sketch": {
@@ -1361,6 +1570,16 @@
     "name dimension"
    ]
   },
+  "measure_part": {
+   "about": "Shows distances and angles between points, edges and faces.",
+   "phrases": [
+    "measure",
+    "measure distance",
+    "tape measure",
+    "how far",
+    "measure the part"
+   ]
+  },
   "midpoint": {
    "about": "Puts a point at the middle of a line.",
    "phrases": [
@@ -1377,6 +1596,16 @@
    "about": "Copies to the other side of a plane.",
    "phrases": [
     "mirror"
+   ]
+  },
+  "model_lines": {
+   "about": "Shows lines, corners and centres of the model, so that you can select them.",
+   "phrases": [
+    "model geometry",
+    "show model",
+    "show the model",
+    "hide model",
+    "show model geometry"
    ]
   },
   "model_plane": {
@@ -1815,6 +2044,37 @@
     "cut view"
    ]
   },
+  "section_flat": {
+   "about": "Turns the model, so that you look straight at the cut.",
+   "phrases": [
+    "look at cut",
+    "look at the cut",
+    "face the cut"
+   ]
+  },
+  "section_move": {
+   "about": "Moves the cut again with the second hand.",
+   "phrases": [
+    "move cut",
+    "move the cut"
+   ]
+  },
+  "section_type": {
+   "about": "Changes the cut: one plane, a corner, or a box.",
+   "phrases": [
+    "type of cut",
+    "kind of cut",
+    "quarter cut",
+    "corner cut"
+   ]
+  },
+  "section_whole": {
+   "about": "The section view does not cut the selected solids, or it cuts them again.",
+   "phrases": [
+    "do not cut",
+    "keep whole"
+   ]
+  },
   "select": {
    "about": "Selects items.",
    "phrases": [
@@ -1833,6 +2093,14 @@
    "phrases": [
     "shell",
     "hollow"
+   ]
+  },
+  "show_datums": {
+   "about": "Shows or hides all construction planes, axes and points.",
+   "phrases": [
+    "show construction",
+    "hide construction",
+    "construction objects"
    ]
   },
   "show_solids": {
@@ -1862,6 +2130,99 @@
     "smooth edges",
     "tangent edges",
     "edge chain"
+   ]
+  },
+  "snap_center": {
+   "about": "Finds the centres of circles and arcs.",
+   "phrases": [
+    "centre snap",
+    "center snap"
+   ]
+  },
+  "snap_cross": {
+   "about": "Finds the points where two lines cross.",
+   "phrases": [
+    "intersection snap",
+    "cross snap"
+   ]
+  },
+  "snap_grid": {
+   "about": "Puts the points on the grid.",
+   "phrases": [
+    "grid snap"
+   ]
+  },
+  "snap_level": {
+   "about": "Keeps a new line horizontal or vertical.",
+   "phrases": [
+    "level snap",
+    "horizontal snap",
+    "vertical snap"
+   ]
+  },
+  "snap_line": {
+   "about": "Finds the nearest position on a line.",
+   "phrases": [
+    "line snap",
+    "on line snap"
+   ]
+  },
+  "snap_middle": {
+   "about": "Finds the middle of a line or an arc.",
+   "phrases": [
+    "middle snap",
+    "middle point snap"
+   ]
+  },
+  "snap_parallel": {
+   "about": "Finds the direction of a line near the pointer.",
+   "phrases": [
+    "parallel snap"
+   ]
+  },
+  "snap_picture": {
+   "about": "Finds the edges in the picture below the sketch.",
+   "phrases": [
+    "picture snap"
+   ]
+  },
+  "snap_point": {
+   "about": "Finds the ends of lines and single points.",
+   "phrases": [
+    "point snap"
+   ]
+  },
+  "snap_quarter": {
+   "about": "Finds the top, bottom and sides of a circle.",
+   "phrases": [
+    "quarter point snap"
+   ]
+  },
+  "snap_scan": {
+   "about": "Finds the points of the scan.",
+   "phrases": [
+    "scan point snap"
+   ]
+  },
+  "snap_square": {
+   "about": "Finds the direction at a right angle to a line.",
+   "phrases": [
+    "perpendicular snap",
+    "square snap"
+   ]
+  },
+  "snap_tangent": {
+   "about": "Finds the point where a line touches a circle.",
+   "phrases": [
+    "tangent snap"
+   ]
+  },
+  "snap_types": {
+   "about": "Turns each type of snap on or off, for example tangent or grid.",
+   "phrases": [
+    "snap types",
+    "snap settings",
+    "kinds of snap"
    ]
   },
   "solid_snap": {
@@ -1922,6 +2283,16 @@
     "add a corner"
    ]
   },
+  "strength": {
+   "about": "Calculates the stress and the movement from a force. It can be slow.",
+   "phrases": [
+    "strength",
+    "stress",
+    "check strength",
+    "strength calculation",
+    "will it break"
+   ]
+  },
   "subtract": {
    "about": "Cuts the second solid out of the first one, with or without a gap.",
    "phrases": [
@@ -1943,6 +2314,35 @@
     "support",
     "overhang",
     "show overhangs"
+   ]
+  },
+  "surface_angle": {
+   "about": "Sets the angle to the direction. Faces with a smaller angle are red.",
+   "phrases": [
+    "smallest angle"
+   ]
+  },
+  "surface_check": {
+   "about": "Shows with stripes or colors if a surface is smooth.",
+   "phrases": [
+    "examine surface",
+    "zebra",
+    "zebra stripes",
+    "stripes",
+    "examine the surface"
+   ]
+  },
+  "surface_type": {
+   "about": "Changes between stripes, curvature and angle.",
+   "phrases": [
+    "type of colors",
+    "curvature"
+   ]
+  },
+  "surface_way": {
+   "about": "The selected flat face gives the direction for the angle.",
+   "phrases": [
+    "set direction"
    ]
   },
   "sweep": {

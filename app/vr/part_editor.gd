@@ -18,6 +18,7 @@ const CopiesTool := preload("copies_tool.gd")
 const FillTool := preload("fill_tool.gd")
 const HolePlaces := preload("hole_places.gd")
 const SameHole := preload("same_hole.gd")
+const MeasureTool := preload("measure_tool.gd")
 const Pins := preload("pins.gd")
 const PartDisplay := preload("part_display.gd")
 const PartPick := preload("part_pick.gd")
@@ -32,6 +33,8 @@ const PartOffers := preload("part_offers.gd")
 const PartPrompt := preload("part_prompt.gd")
 const PartSteps := preload("part_steps.gd")
 const CopySources := preload("copy_sources.gd")
+const DatumTool := preload("datum_tool.gd")
+const DatumView := preload("datum_view.gd")
 
 var ui: Node3D
 var bodies := {}             # Body id -> {node, edges, mesh, tri, faces}
@@ -70,10 +73,12 @@ var handle2 := PullHandle.new()  # The arrow for its second direction.
 var _pull_from: Variant = null
 var _to_face := false        # The user holds A in a pad or a pocket: the shape stops at the face below the pointer.
 var places := HolePlaces.new()  # The positions of "Hole" on a face
+var datums := DatumView.new()  # Construction planes, axes and points
+var datum := DatumTool.new()
 var filling := FillTool.new()  # The last step of "Fill with pattern"
 var pipe := PipeTool.new()    # The points of a pipe
 var copies := CopiesTool.new()   # The copies of a pattern that the user leaves out
-var own := {"pipe": pipe, "edit_points": pipe, "fill_pattern": filling, "bolt": BoltTool.new(), "wrap": WrapTool.new(), "printed_hinge": HingeTool.new(), "grid_box": GridBoxTool.new(), "same_hole": SameHole.new(), "screw_post": PostTool.new(), "leave_out": copies}   # Tool -> its object (solid_tool.gd)
+var own := {"pipe": pipe, "edit_points": pipe, "fill_pattern": filling, "bolt": BoltTool.new(), "wrap": WrapTool.new(), "printed_hinge": HingeTool.new(), "grid_box": GridBoxTool.new(), "same_hole": SameHole.new(), "screw_post": PostTool.new(), "leave_out": copies, "measure_part": MeasureTool.new(), "datum_plane": datum, "datum_axis": datum, "datum_point": datum, "edit_refs": datum}   # Tool -> its object (solid_tool.gd)
 var _used := {}
 var _later := {}              # Features after the marker of the history. They have no effect.
 var pins := Pins.new()
@@ -94,6 +99,8 @@ func setup() -> void:
 	for o: SolidTool in own.values():
 		o.part = self
 	pins.setup(ui)
+	datums.ui = ui
+	datums.part = self
 	display.ui = ui
 	display.part = self
 	pick.ui = ui
@@ -135,10 +142,12 @@ func setup() -> void:
 	preview._ghost.visible = false
 	ui.model.add_child(preview._ghost)
 	ui.model.add_child(display._edges)
+	ui.model.add_child(display._whole_edges)
 	display._edge_mat = StandardMaterial3D.new()
 	display._edge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	display._edge_mat.albedo_color = EDGE_COLOR
 	display._edges.material_override = display._edge_mat
+	display._whole_edges.material_override = display._edge_mat
 
 # --- Model display ---
 
@@ -180,7 +189,7 @@ func load_bodies(ids: Array, changed: Variant = null) -> void:
 	pick._pipes = {}
 	preview._face_key = ""
 	# Face numbers can change, but not in a solid that is the same.
-	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] == "sketch" or (changed is Array and not changed.has(int(s.get("body", 0))) and bodies.has(int(s.get("body", 0)))))
+	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] in ["sketch", "datum"] or (changed is Array and not changed.has(int(s.get("body", 0))) and bodies.has(int(s.get("body", 0)))))
 	if tool == "areas":   # The sketch did not change.
 		pass
 	elif changing():   # The numbers are for the solid before the feature. Only the lines are new.
@@ -218,8 +227,8 @@ func hidden_solids() -> int:
 
 
 ## The section view gives its materials: {color: material} for the solids. null: the normal materials.
-func use_materials(solid: Variant, edge: Material, face: Material) -> void:
-	display.use_materials(solid, edge, face)
+func use_materials(solid: Variant, edge: Material, face: Material, whole := {}) -> void:
+	display.use_materials(solid, edge, face, whole)
 
 func edge_material() -> Material:
 	return display.edge_material()
@@ -264,6 +273,7 @@ func load_state(st: Dictionary) -> void:
 			sketches[id].queue_free()
 			sketches.erase(id)
 	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] != "sketch" or sketches.has(s["id"]))
+	sel = sel.filter(func(s: Dictionary) -> bool: return s["kind"] != "datum" or not datums.item(s["id"]).is_empty())
 	picks = picks.filter(func(s: Dictionary) -> bool: return s["kind"] != "sketch" or sketches.has(s["id"]))   # "Undo" during a loft
 	_later.clear()
 	var mark := int(st.get("marker", 0))
@@ -321,11 +331,11 @@ func action(t: String) -> void:
 		"taper":
 			asking._ask_taper()
 			return
-		"edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points":
+		"edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points", "edit_refs":
 			if can(t):
 				change_elements(selected_feature())
 			else:
-				ui.toast("Select a face of a loft first." if t == "edit_sections" else "Select a face of a pipe first." if t == "edit_points" else "Select a face of a sweep or a path pattern first." if t == "edit_path" else "Select a face of a fillet, a chamfer, a shell, a draft or a thread first.", true)
+				ui.toast("Select a construction object first." if t == "edit_refs" else "Select a face of a loft first." if t == "edit_sections" else "Select a face of a pipe first." if t == "edit_points" else "Select a face of a sweep or a path pattern first." if t == "edit_path" else "Select a face of a fillet, a chamfer, a shell, a draft or a thread first.", true)
 			return
 		"edit_body":
 			if can(t):
@@ -361,6 +371,10 @@ func action(t: String) -> void:
 		"hide_feature":
 			if selected_feature() != 0:
 				ui._on_table("hide:%d" % selected_feature())
+				if ui._feature(selected_feature()).get("type") == "datum":
+					ui.toast("The construction object is hidden. To show it again, open the history.")
+					sel.clear()
+					return
 				ui.toast("The feature is hidden. To show it again, open the history.")
 			return
 		"delete":
@@ -371,8 +385,13 @@ func action(t: String) -> void:
 			else:
 				ui.toast("Select a sketch or a face of the feature first.", true)
 			return
-		"hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit":
+		"hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit", "datum_solid":
 			_solid_action(t)
+			return
+		"show_datums":
+			datums.shown = not datums.shown
+			sel.assign(sel.filter(func(s: Dictionary) -> bool: return s["kind"] != "datum"))
+			ui.toast("The construction objects are visible." if datums.shown else "The construction objects are hidden. The part does not change.")
 			return
 		"copy_feature":
 			var l := _copied()
@@ -416,6 +435,13 @@ func selected_solids() -> Array[int]:
 			out.append(int(s["body"]))
 	return out
 
+## The direction of the selected flat face, or null
+func flat_normal() -> Variant:
+	if sel.size() != 1 or sel[0].get("kind") != "face":
+		return null
+	var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": sel[0]["body"], "face": sel[0]["n"]})
+	return U.v3(r["normal"]) if r.get("ok", false) and r["planar"] else null
+
 ## True if each selected face is the print side of its solid.
 func is_print_side() -> bool:
 	return can("print_side") and sel.all(func(s: Dictionary) -> bool: return int(look(int(s["body"])).get("print_face", 0)) == int(s["n"]))
@@ -455,6 +481,15 @@ func _solid_action(t: String) -> void:
 			ui.supports.on = true, "\u00b0")
 	elif l.is_empty():
 		ui.toast("Select a face of the solid first.", true)
+	elif t == "datum_solid":
+		var on: bool = not l.all(func(id: int) -> bool: return look(id).get("frame", false))
+		ui.exec({"cmd": "group.begin", "name": "Construction solid"}, true)
+		for id in l:
+			ui.exec({"cmd": "solid.set", "body": id, "frame": on})
+		ui.exec({"cmd": "group.end"}, true)
+		sel.clear()
+		_no_arrows()
+		ui.toast("%s: construction solid. Build on it. The files for the printer do not have it." % ", ".join(l.map(solid_name)) if on else "%s: usual solid again." % ", ".join(l.map(solid_name)))
 	elif t == "only_solid":
 		if ui.exec({"cmd": "solid.show", "body": l[-1]}).get("ok", false):
 			ui.toast("Only %s is visible. To see all solids, use \"Show all solids\"." % solid_name(l[-1]))
@@ -602,7 +637,7 @@ func _selected_sketch() -> int:
 
 ## True while the user changes the edges or the faces of a finished feature.
 func changing() -> bool:
-	return tool in ["edit_edges", "edit_faces", "edit_body", "edit_corner", "edit_plane", "edit_axis", "edit_sections", "edit_path", "edit_points"] or (tool in ["areas", "change_plane"] and data.has("feature"))
+	return tool in ["edit_edges", "edit_faces", "edit_body", "edit_corner", "edit_plane", "edit_axis", "edit_sections", "edit_path", "edit_points", "edit_refs"] or (tool in ["areas", "change_plane"] and data.has("feature"))
 
 ## True if this finished feature can use only some shapes of its sketch.
 func can_areas(id: int) -> bool:
@@ -632,7 +667,7 @@ func change_elements(id: int, t: String = EDITS.get(ui._feature(id).get("type"),
 	if t == "edit_path":   # The first sketch of the sweep cannot be the path.
 		data["sketch"] = int(ui._feature(id).get("sketch", 0))
 		data["body"] = int(r.get("path_body", 0))
-	if t in ["edit_body", "edit_corner", "edit_plane", "edit_axis", "edit_points"]:
+	if t in ["edit_body", "edit_corner", "edit_plane", "edit_axis", "edit_points", "edit_refs"]:
 		return
 	if t == "edit_sections":
 		for s: int in sections(ui._feature(id)):
@@ -829,6 +864,12 @@ func update(main: Variant, can_point: bool) -> void:
 	pick._hit = {}
 	if ui.section.moving:
 		ui.section.follow()
+		if main.step.x != 0:
+			ui.toast("%s." % ui.section.next(main.step.x))
+			ui.tick(0.3)
+		if main.step.y != 0 and ui.section.is_box():
+			ui.section.resize(main.step.y)
+			ui.tick(0.2)
 		if can_point and main.trigger_down:
 			ui.section.moving = false
 			ui.tick(0.5)
@@ -1093,11 +1134,14 @@ func _pull_to_face(main: Variant) -> void:
 	if not main.trigger_down:
 		return
 	if hover == null:
-		ui.toast("Point to a flat face that the shape can stop at.", true)
+		ui.toast("Point to a flat face or a construction plane that the shape can stop at.", true)
 		return
 	var k := "2" if data.has("second") else ""
-	data["to_body" + k] = hover["body"]
-	data["to_face" + k] = hover["n"]
+	if hover["kind"] == "datum":
+		data["to_datum" + k] = hover["id"]
+	else:
+		data["to_body" + k] = hover["body"]
+		data["to_face" + k] = hover["n"]
 	_pull_done("")
 
 

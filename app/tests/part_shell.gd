@@ -8,9 +8,9 @@ const PartEditor := preload("res://vr/part_editor.gd")
 class Section extends RefCounted:
 	var on := false
 	var moving := false
-	func enter(o: Vector3, _d: Vector3) -> Variant:
-		return o
-	func hides(_p: Vector3) -> bool:
+	func spans(_o: Vector3, _d: Vector3, _body := 0) -> Array:
+		return [[0.0, INF]]
+	func hides(_p: Vector3, _body := 0) -> bool:
 		return false
 	func stop() -> void:
 		pass
@@ -22,6 +22,8 @@ class View extends RefCounted:
 		return scale
 	func other_width(_a: float, _b: float) -> bool:
 		return false
+	func turn_about(_at: Vector3, _turn: Quaternion) -> void:
+		pass
 
 
 class Clay extends RefCounted:
@@ -84,6 +86,7 @@ var magnifier := Magnifier.new()
 var supports := Off.new()
 var fits := Off.new()
 var thin := Off.new()
+var strength := Off.new()
 var weight := Weight.new()
 var mine := Mine.new()
 var feature_table := FeatureTable.new()

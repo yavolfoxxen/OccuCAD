@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The commands for the print plate, the joints and the sculptures.
 #include "session_util.h"
+#include "datum.h"
 #include <cmath>
 #include <numbers>
 #include <gp_Lin.hxx>
@@ -81,7 +82,7 @@ json Session::jointCmd(const std::string& op, const json& c) {
         auto one = [&](const char* k) { std::optional<double> x; if (c.contains(k)) { x = c[k].get<double>(); if (!std::isfinite(*x) || std::fabs(*x) > 1e6) bad("The value is not correct"); } return x; };
         const auto angle = one("angle"), distance = one("distance"); if (num(c, "joint")) moveJoint(there, v, num(c, "joint"), angle, distance); else for (auto& j : there) if (v.count(j.id)) moveJoint(there, v, j.id, v[j.id].angle, v[j.id].distance);
         const auto poses = jointPoses(there, v); json q = json::object(), w = json::object(); for (auto& [b, t] : poses) q[std::to_string(b)] = trsfJson(t); for (auto& [k, x] : v) w[std::to_string(k)] = {x.angle, x.distance};
-        if (flag(c, "touch")) { std::vector<TouchPart> parts; for (auto& [id, b] : r->bodies) if (!doc_.solids.value(std::to_string(id), json::object()).value("hidden", false)) { auto t = poses.find(id); parts.push_back({id, b.mesh, t == poses.end() ? gp_Trsf() : t->second}); } touch_.move(std::move(parts)); }
+        if (flag(c, "touch")) { std::vector<TouchPart> parts; for (auto& [id, b] : r->bodies) if (!isFrame(doc_, id) && !doc_.solids.value(std::to_string(id), json::object()).value("hidden", false)) { auto t = poses.find(id); parts.push_back({id, b.mesh, t == poses.end() ? gp_Trsf() : t->second}); } touch_.move(std::move(parts)); }
         return {{"values", w}, {"poses", q}};
     }
     bad("Unknown command: joint." + op);
@@ -113,7 +114,7 @@ json Session::plateCmd(const std::string& op, const json& c) {
     if (op == "objects") {   // The objects of the print on their print sides. "skip" and "meshes" are the same as for "export".
         auto r = waitShort(5); absorb(); plate_.clear();
         const std::vector<int> skip = c.contains("skip") ? c["skip"].get<std::vector<int>>() : std::vector<int>();
-        for (auto& [id, b] : r->bodies) if (std::find(skip.begin(), skip.end(), id) == skip.end()) {
+        for (auto& [id, b] : r->bodies) if (!isFrame(doc_, id) && std::find(skip.begin(), skip.end(), id) == skip.end()) {
             const json k = doc_.solids.value(std::to_string(id), json::object()); PlateObject o; o.id = id; o.name = text(k, "name"); o.color = text(k, "color"); if (o.name.empty()) o.name = "Body" + std::to_string(id);
             gp_Trsf t; try { t = printTurn(id, b.shape); } catch (const KernelError&) { o.gone = true; }
             exactBounds(movedShape(b.shape, t), o.lo, o.hi);

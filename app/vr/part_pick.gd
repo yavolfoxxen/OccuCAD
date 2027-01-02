@@ -23,6 +23,10 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		"copies":
 			var i: int = part.copies.find(o, d)
 			return {"kind": "copy", "n": i, "p": part.copies.place(i)} if i >= 0 else null
+		"ends":
+			return part.own[part.tool].find(o, d)
+		"refs?":
+			return part.datum.find(o, d)
 		"way":
 			return part.pipe.find(o, d, ui.main.low)
 		"points":
@@ -56,7 +60,8 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		"area?":
 			return _find_area(o, d)
 		"axis":
-			var a: Variant = _find_axis(o, d)
+			var a: Variant = part.datums.find(o, d, ["axis"])
+			a = a if a != null else _find_axis(o, d)
 			return a if a != null else _find_round(o, d)
 		"from":
 			var h := _find_body(o, d)
@@ -85,9 +90,11 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			var h := _find_body(o, d)
 			# The base planes are visible through the solid. Thus they have priority for these tools.
 			var only: bool = part.tool in ["mirror3d", "edit_plane", "far_sketch"]
-			var q: Variant = _find_plane(o, d, INF if only else h.get("t", INF))
-			if q != null:
-				return q
+			var far: float = INF if only else h.get("t", INF)
+			var q: Variant = part.datums.find(o, d, ["plane"], far) if part.tool != "angle_sketch" else null
+			var base: Variant = _find_plane(o, d, far if q == null else minf(far, (q["p"] as Vector3).distance_to(o) - 1e-3))
+			if base != null or q != null:
+				return base if base != null else q
 			if h.is_empty() or part.tool == "far_sketch":
 				return null
 			var f := _face_of(h)
@@ -108,7 +115,9 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			if s != null:
 				return s
 			var h := _find_body(o, d)
-			var q: Variant = _find_plane(o, d, INF)   # The base planes are visible through the solid.
+			var q: Variant = part.datums.find(o, d, ["plane"])
+			if q == null:
+				q = _find_plane(o, d, INF)   # The base planes are visible through the solid.
 			if q != null:
 				return q
 			var f := _face_of(h) if not h.is_empty() else {}
@@ -134,6 +143,10 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 	if w != "" and not w.ends_with("?") and not w in ["own", "other"]:
 		return null
 	var hit := _find_body(o, d)
+	if w == "":   # The user can see an axis or a point through the solid, but the solid has priority. In front of it, a plane hides nothing.
+		var q: Variant = part.datums.find(o, d, ["point", "axis", "plane"], hit.get("t", INF) + 0.5, true)
+		if q != null:
+			return q
 	if w != "face?" and not hit.is_empty():
 		var r: float = (hit["p"] as Vector3).distance_to(o) * 0.018
 		var e := int(ui.cad.pick_edge(hit["body"], hit["p"], r))
@@ -141,31 +154,33 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			return {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]}
 	if hit.is_empty() and w != "face?":
 		var e: Variant = _find_outer_edge(o, d)
-		if e != null and not ui.section.hides(e["p"]):
+		if e != null and not ui.section.hides(e["p"], int(e.get("body", 0))):
 			return e
 	if w == "":
 		var s: Variant = _find_sketch(o, d, hit.get("t", INF) + 0.5, true)
 		if s != null:
 			return s
+		if hit.is_empty():
+			return part.datums.find(o, d, ["plane"])
 	return null if hit.is_empty() else _face_of(hit)
 
 func _find_body(o: Vector3, d: Vector3) -> Dictionary:
 	var best := {}
-	var from: Variant = ui.section.enter(o, d)
-	if from == null:
-		_hit = {}
-		return best
 	for id: int in part.bodies:
 		if not part.bodies[id]["solid"]:
 			continue
-		var h: Dictionary = ui.cad.pick_ray(id, from, d)
-		if h.is_empty():
-			continue
-		var t := (h["position"] as Vector3).distance_to(o)
-		if best.is_empty() or t < best["t"]:
-			best = {"body": id, "t": t, "p": h["position"], "normal": h["normal"], "tri": int(h["triangle"])}
-	# The section plane hides the part behind it. The cut surface is not a face of the solid.
-	if not best.is_empty() and (ui.section.hides(best["p"]) or (from != o and _from_inside(best, d))):
+		for part_: Array in ui.section.spans(o, d, id):
+			var h: Dictionary = ui.cad.pick_ray(id, o + d * part_[0], d)
+			if h.is_empty():
+				continue
+			var t := (h["position"] as Vector3).distance_to(o)
+			if t > part_[1]:
+				continue
+			if best.is_empty() or t < best["t"]:
+				best = {"body": id, "t": t, "p": h["position"], "normal": h["normal"], "tri": int(h["triangle"]), "cut": part_[0] > 0.0}
+			break
+	# A cut surface hides the part behind it, and it is not a face of the solid.
+	if not best.is_empty() and best["cut"] and _from_inside(best, d):
 		best = {}
 	_hit = best
 	return best
@@ -193,7 +208,7 @@ func _find_pipe(o: Vector3, d: Vector3) -> Dictionary:
 func _find_round(o: Vector3, d: Vector3) -> Variant:
 	var hit := _find_body(o, d)
 	var e: Variant = _find_edge(o, d, 0)
-	if e != null and _has_axis(e) and not ui.section.hides(e["p"]):
+	if e != null and _has_axis(e) and not ui.section.hides(e["p"], int(e.get("body", 0))):
 		return e
 	if hit.is_empty():
 		return null
@@ -262,7 +277,7 @@ func _find_corner(o: Vector3, d: Vector3, body: int, limit: float = 0.05) -> Var
 			continue
 		for p in _corners(id):
 			var a := d.angle_to(p - o)
-			if a < limit and not ui.section.hides(p):
+			if a < limit and not ui.section.hides(p, id):
 				near.append({"kind": "corner", "body": id, "p": p, "a": a})
 	near.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x["a"] < y["a"])
 	for c in near:
@@ -355,6 +370,9 @@ func _find_curve(o: Vector3, d: Vector3, far: float) -> Variant:
 	return out
 
 func _find_line(o: Vector3, d: Vector3) -> Variant:
+	var a: Variant = part.datums.find(o, d, ["axis"])
+	if a != null:
+		return a
 	var v: SketchView = part.sketches[int(part.data["sketch"])]
 	var p: Variant = U.ray_plane(o, d, v.transform.origin, v.transform.basis.z)
 	if p == null:
@@ -424,19 +442,22 @@ func _plane_corners(n: String) -> PackedVector3Array:
 ## Finds a flat face that the shape can stop at, and the length to it from the center of the sketch.
 func _find_end(o: Vector3, d: Vector3) -> Variant:
 	var hit := _find_body(o, d)
-	if hit.is_empty():
+	var q: Variant = part.datums.find(o, d, ["plane"], hit.get("t", INF))
+	if hit.is_empty() and q == null:
 		return null
 	var v: SketchView = part.sketches[int(part.data["sketch"])]
 	var c: Vector2 = part.area_pick._centre(v)
 	var n: Vector3 = v.transform.basis.z * part._way()
-	var m: Vector3 = hit["normal"]
+	var m: Vector3 = hit["normal"] if q == null else part.datums.item(q["id"])["frame"].basis.z
+	if q != null:
+		hit = q
 	if absf(n.dot(m)) < 1e-3:   # The face is parallel to the pull direction.
 		return null
 	var l: float = ((hit["p"] as Vector3) - v.transform * Vector3(c.x, c.y, 0)).dot(m) / n.dot(m)
 	if absf(l) < 1e-3 or absf(l) > 5000.0:
 		return null
-	var h := _face_of(hit)
-	if h["n"] <= 0 or not _is_flat(h["body"], h["n"]):
+	var h := _face_of(hit) if q == null else hit
+	if q == null and (h["n"] <= 0 or not _is_flat(h["body"], h["n"])):
 		return null
 	h["length"] = l
 	return h
@@ -450,6 +471,9 @@ func _snap_point(o: Vector3, d: Vector3, hit: Dictionary) -> Dictionary:
 	var c: Variant = _find_corner(o, d, 0, best)
 	if c != null:
 		list.append({"p": c["p"], "text": "Corner", "body": c["body"]})
+	var built: Variant = part.datums.find(o, d, ["point"])
+	if built != null:
+		list.append({"p": built["p"], "text": "Construction point", "body": 0, "datum": built["id"]})
 	if not hit.is_empty():
 		var f := _face_of(hit)
 		if f["n"] > 0 and [_spots.get("body"), _spots.get("n")] != [f["body"], f["n"]]:
@@ -465,7 +489,7 @@ func _snap_point(o: Vector3, d: Vector3, hit: Dictionary) -> Dictionary:
 			list.append({"p": U.v3(r["middle"]), "text": "Middle of the edge", "body": e["body"]})
 	for q: Dictionary in list:
 		var a := d.angle_to((q["p"] as Vector3) - o)
-		if a < best and not ui.section.hides(q["p"]):
+		if a < best and not ui.section.hides(q["p"], int(q.get("body", 0))):
 			best = a
 			out = q
 	return out
@@ -547,23 +571,21 @@ func _all_on_ray(o: Vector3, d: Vector3, w: String) -> Array[Dictionary]:
 ## All points where the ray goes through a visible surface, in sequence.
 func _all_hits(o: Vector3, d: Vector3) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var from: Variant = ui.section.enter(o, d)
-	if from == null:
-		return out
 	for id: int in part.bodies:
 		if not part.bodies[id]["solid"]:
 			continue
-		var at: Vector3 = from
-		for i in 64:
-			var h: Dictionary = ui.cad.pick_ray(id, at, d)
-			if h.is_empty():
-				break
-			var q: Vector3 = h["position"]
-			if ui.section.hides(q):
-				break
-			var t := q.distance_to(o)
-			out.append({"body": id, "t": t, "p": q, "normal": h["normal"], "tri": int(h["triangle"])})
-			at = q + d * maxf(1e-3, t * 1e-5)
+		for part_: Array in ui.section.spans(o, d, id):
+			var at: Vector3 = o + d * part_[0]
+			for i in 64:
+				var h: Dictionary = ui.cad.pick_ray(id, at, d)
+				if h.is_empty():
+					break
+				var q: Vector3 = h["position"]
+				var t := q.distance_to(o)
+				if t > part_[1]:
+					break
+				out.append({"body": id, "t": t, "p": q, "normal": h["normal"], "tri": int(h["triangle"])})
+				at = q + d * maxf(1e-3, t * 1e-5)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["t"] < b["t"])
 	return out
 

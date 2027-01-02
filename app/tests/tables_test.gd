@@ -82,6 +82,8 @@ func run() -> void:
 	await _new_plane(v)
 	await _delete_solid(v)
 	await _joint_of_selection(v)
+	_apart(v)
+	_find(v)
 	await _insert_on_face(v)
 	await _space_for_fit(v)
 	await _nut_of_bolt(v)
@@ -795,6 +797,44 @@ func _joint_of_selection(v: Node) -> void:
 	v.joint.finish()
 
 
+## The history with a filter. The part has two boxes.
+func _find(v: Node) -> void:
+	var second := int(v.state["features"][1]["id"])
+	v.exec({"cmd": "feature.rename", "feature": second, "name": "Lid"})
+	var features := func() -> Array: return v.history_table.history_rows()[1].filter(func(r: Array) -> bool: return str(r[0].get("id", "")).begins_with("fname:"))
+	v.history_table.find = "lid"
+	check(features.call().size() == 1 and features.call()[0][0]["id"] == "fname:%d" % second, "find by the name")
+	v.history_table.find = "BOX"
+	check(features.call().size() == 2, "find by the type")
+	v._show_table("history")
+	v._on_table("find_all")
+	check(features.call().size() == 2 and v.history_table.find == "", "all rows")
+	v.history_table.find = "x"
+	v.action("history")
+	check(v.history_table.find == "", "the history opens without a filter")
+	v.action("find_feature")
+	check(v.keypad.visible, "the letter pad opens")
+	v.keypad.cancel()
+
+
+## "Apart" uses the two solids of the joint test. The part does not change.
+func _apart(v: Node) -> void:
+	var before: String = JSON.stringify(v.state["features"])
+	v.action("apart")
+	check(v.apart.active and v.added_mode() == v.apart and v.mode_name() != "", "the solids apart")
+	while not v.apart.calculate(10.0):
+		pass
+	check(v.apart.ways.size() == 2 and v.apart.bounds().size.length() > v.part.bounds().size.length(), "the view has all solids")
+	v.action("apart_home")
+	check(v.apart.goal == 0.0 and not v.apart.can("apart_home") and v.apart.can("apart_open"), "put back")
+	v.action("apart_value")
+	v.keypad.enter("150", true)
+	v.keypad.key("ok")
+	check(is_equal_approx(v.apart.goal, 1.5), "the distance in percent: %s" % v.apart.goal)
+	v.action("apart_done")
+	check(not v.apart.active and v.apart._nodes.is_empty() and JSON.stringify(v.state["features"]) == before, "the part is the same")
+
+
 ## "Insert part" with a selected flat face: the origin of the saved part goes to the middle of the face, and its Z axis points away from it.
 func _insert_on_face(v: Node) -> void:
 	var file: String = v.part_files._path("inserted_part.vrcad")
@@ -984,5 +1024,40 @@ func _section_hole(v: Node) -> void:
 	v.part.sel.assign([{"kind": "face", "body": box, "n": 1, "p": Vector3.ZERO}])
 	v.action("section")
 	check(v.section.on and v.section.moving, "without a round element, the hand moves the plane")
+	v.section.moving = false
+	v.part.sel.clear()
+	check(v.part.suggestions().has("section_type"), "the hand panel has the types of the cut")
+	for name_: String in ["Corner of two planes", "Corner of three planes", "Box", "One plane"]:
+		v.action("section_type")
+		v.section.update()
+		check(v.section.name_of() == name_, "the next type is %s" % name_)
+	v.part.sel.assign([{"kind": "face", "body": box, "n": 1, "p": Vector3.ZERO}])
+	v.action("section_whole")
+	v.section.update()
+	check(v.section.whole.has(box) and v.part.display._whole_edges.mesh != null and v.part.bodies[box]["node"].material_override is StandardMaterial3D, "a solid without a cut")
+	v.action("surface_check")
+	v.surface.update()
+	check(v.surface.on and not v.surface._shown, "the section view hides the colors of the surface")
+	v.action("section_move")
+	check(v.section.moving, "the cut moves again")
 	v.section.stop()
+	v.section.update()
+	check(v.part.display._whole_edges.mesh == null, "all solids are normal after the end")
+	v.surface.update()
+	check(v.part.bodies[box]["node"].material_override == v.surface._mat and v.surface.kind == v.surface.STRIPES, "stripes")
+	v.action("surface_type")
+	check(v.surface.kind == v.surface.CURVATURE and v.surface.text({"body": box, "tri": 0}) != "", "curvature")
+	var flat := range(1, 9).filter(func(n: int) -> bool: return v.exec({"cmd": "face_info", "body": box, "face": n}).get("planar", false))
+	v.part.sel.assign([{"kind": "face", "body": box, "n": flat[0], "p": Vector3.ZERO}])
+	v.action("surface_way")
+	var n3: Array = v.exec({"cmd": "face_info", "body": box, "face": flat[0]})["normal"]
+	var to := Vector3(n3[0], n3[1], n3[2])
+	check(v.surface.kind == v.surface.ANGLE and v.surface.way.is_equal_approx(to), "the direction for the angle")
+	v.action("surface_angle")
+	v.keypad.enter("5", true)
+	v.keypad.key("ok")
+	check(v.surface.limit == 5.0, "the smallest angle")
+	v.action("surface_check")
+	v.surface.update()
+	check(not v.surface.on and v.part.bodies[box]["node"].material_override is StandardMaterial3D, "the normal colors")
 	check(not v.section.through([[Vector3.ZERO, Vector3.RIGHT], [Vector3.ONE, Vector3.UP]], Vector3.BACK), "two axes that are not parallel")

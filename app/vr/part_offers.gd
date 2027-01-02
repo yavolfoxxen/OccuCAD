@@ -32,18 +32,30 @@ func can(t: String) -> bool:
 			return not part.sketches.is_empty()
 		"rib", "wrap":
 			return not part.sketches.is_empty() and not part.bodies.is_empty()
-		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
+		"all_edges", "section", "measure_part", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
 			return not part.bodies.is_empty()
+		"surface_check":
+			return ui.surface.on or not part.bodies.is_empty() or not ui.clay.listed().is_empty()
+		"surface_type", "surface_angle":
+			return ui.surface.on
+		"surface_way":
+			return ui.surface.on and part.flat_normal() != null
+		"section_type", "section_move", "section_flat":
+			return ui.section.on
+		"section_whole":
+			return ui.section.on and not part.selected_solids().is_empty()
 		"print_plate":
 			return not part.bodies.is_empty() or not ui.clay.listed().is_empty()
 		"model_plane":
 			return not part.bodies.is_empty() or not part.sketches.is_empty()
 		"pipe":
 			return true
-		"join", "subtract", "common", "place", "fit_check", "printed_hinge":
+		"join", "subtract", "common", "place", "fit_check", "printed_hinge", "apart":
 			return part.bodies.size() > 1
 		"thin_walls":
 			return ui.thin.on or not ui.thin.solids().is_empty() or not ui.thin.clays().is_empty()
+		"strength":
+			return not ui.strength.solids().is_empty()
 		"pins":
 			return part.pins.split_of(part.selected_solids(), part._pulled) != 0
 		"edit_mesh", "insert_part":
@@ -58,7 +70,7 @@ func can(t: String) -> bool:
 			return part.selected_feature() != 0
 		"copy_feature":
 			return not part._copied().is_empty()
-		"hide_solid", "only_solid":
+		"hide_solid", "only_solid", "datum_solid":
 			return not part.selected_solids().is_empty()
 		"show_solids":
 			return part.hidden_solids() > 0
@@ -73,7 +85,7 @@ func can(t: String) -> bool:
 			return part.tool == "select" and not on.is_empty()
 		"taper":
 			return part.want() == "pull" and part.tool in ["pad", "pocket", "wall"] or part.tool == "select" and ui._feature(part.target()).get("type") in ["pad", "pocket"]
-		"edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points":
+		"edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points", "edit_refs":
 			return part.selected_feature() != 0 and part.EDITS.get(ui._feature(part.selected_feature()).get("type")) == t
 		"leave_out":
 			return part.target() != 0 and ui._feature(part.target()).get("type") in part.copies.TYPES
@@ -88,13 +100,21 @@ func can(t: String) -> bool:
 func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if part.tool == "select" and part.sel.is_empty() and ui.section.on:
-		out.append("section")
+		out.append_array(["section", "section_type", "section_move", "section_flat"])
+	if part.tool == "select" and part.sel.is_empty() and ui.surface.on:
+		out.append_array(["surface_check", "surface_type"] + (["surface_angle"] if ui.surface.kind == ui.surface.ANGLE else []))
+	if part.tool == "select" and can("surface_way"):
+		out.append("surface_way")
+	if part.tool == "select" and can("section_whole"):
+		out.append("section_whole")
 	if part.tool == "select" and ui.supports.on and part.sel.is_empty():
 		out.append_array(["supports", "support_limit"])
 	if part.tool == "select" and ui.fits.on and part.sel.is_empty():   # To the list, which also ends the check.
 		out.append("fit_check")
 	if part.tool == "select" and ui.thin.on and part.sel.is_empty():
 		out.append("thin_walls")
+	if part.tool == "select" and ui.strength.on and not ui.table.visible:   # To the results. Here, the selection is for its faces.
+		out.append("strength")
 	if part.tool == "select" and part.sel.is_empty() and ui._feature(part._pulled).get("type") == "split" and can("pins"):
 		out.append("pins")
 	if part.want() == "edge?":
@@ -107,6 +127,8 @@ func suggestions() -> Array[String]:
 		out.append("areas")
 	if part.want() == "pull" and can("taper"):
 		out.append("taper")
+	if part.tool == "measure_part" and not part.measured().is_empty():
+		out.append("make_variable")
 	if part.tool != "select":
 		return out
 	if part.sel.is_empty():   # The first steps, and the last feature.
@@ -143,6 +165,8 @@ func suggestions() -> Array[String]:
 				out.append("place")
 			if _is_rim(part.sel[-1]):
 				out.push_front("lid")
+		"datum":
+			out.append_array({"plane": ["new_sketch", "mirror3d", "split", "datum_plane"], "axis": ["polar3d", "datum_plane", "datum_point"], "point": ["datum_plane", "datum_axis"]}[part.sel[-1]["datum"]])
 		"edge":
 			out.append_array(["fillet", "chamfer"])
 			if can("printed_hinge"):
@@ -150,7 +174,7 @@ func suggestions() -> Array[String]:
 	if ui._feature(part.selected_feature()).get("type") == "mesh":
 		out.push_front("edit_mesh")
 	if part.selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
-		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points", "leave_out", "second_row", "edit_sketch", "areas", "copy_feature", "hide_feature", "delete", "taper"])
+		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points", "edit_refs", "leave_out", "second_row", "edit_sketch", "areas", "copy_feature", "hide_feature", "delete", "taper"])
 	elif part.sel.size() > 1:
 		out.append("copy_feature")
 	var solids: int = part.selected_solids().size()

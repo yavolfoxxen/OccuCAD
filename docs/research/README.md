@@ -5,6 +5,7 @@ Owner: the research and license thread. Date of the last check: 2026-12-31.
 | File | Contents |
 |---|---|
 | `FEATURE_IDEAS.md` | Ideas from other programs, in order of value |
+| `CONSTRUCTION.md` | How CATIA, Pro/E and Inventor make planes, axes and points |
 | `POINT_CLOUDS.md` | Research and recommended design for a point cloud module |
 | `SCREW_SIZES.md` | The sizes of holes for screws, nuts and inserts, and their sources |
 | `SOURCE_PROJECTS.md` | Each source project: version, license, what the app uses, what we must do |

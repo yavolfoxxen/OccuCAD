@@ -21,6 +21,8 @@ The sculpt module (`sculpt/`, `app/sculpt/`) is also a separate library with its
 
 The photo module (`photo/`, `app/photo/`) measures in photos. It is also a separate library with its own node. [Photos](PHOTOS.md) describes it.
 
+The strength module (`strength/`, `app/strength/`) calculates stress. It is a separate library with its own node. [Strength calculation](STRENGTH.md) describes it.
+
 The mesh library (`mesh/`, `app/mesh/`) has the tools for points, edges and faces. It does not use Godot or OpenCASCADE. The core uses it for the feature `mesh`, and the node `VrMesh` uses it for the display. [Mesh editing](MESH_EDITING.md) describes it.
 
 ### Files of the session
@@ -294,6 +296,29 @@ For the gap, the core makes fine triangles of the two solids and divides large t
 - **Sharp edges:** near each edge, the distance between the two faces goes to zero. The limit is an angle of 30 degrees between the faces. A chamfer of 45 degrees or the thread of a screw (60 degrees) is thus not an error, but the point of a needle is. At 30 degrees and a limit of 0.8 mm, a red line can be at most 1.4 mm wide.
 - A rough surface can have opposite triangles with a larger angle. The colors then have small holes, but the other triangles show the wall.
 
+## Strength calculation
+
+**A grid, and no mesh that follows the surface.** `strength/src/grid.cpp` divides the box of the solid into equal cells. Rays find how full each eighth of a cell is. This operates with each closed solid, needs little time, and cannot fail on small faces. The cells agree with the sides of the box, so flat sides of a box are exact. The disadvantage: a thin wall that is not parallel to the axes is too stiff if it has less than 3 cells. `wall` tells this.
+
+**The cell** has 8 corners and 9 more values (incompatible modes). Without them, a beam with few cells is much too stiff. A cell that is not full uses only the full part. The empty part has 0.1 % of the stiffness, or a corner could be free. The mean of the added strains must be zero, or a constant stress is not exact.
+
+**Speed.** All times are for a PC with 2 threads:
+
+| Method | Result |
+|---|---|
+| Coarser grids remove the slow errors (multigrid). The coarser grids also have rotations, or thin walls could not bend in them. | Inclined plate of 100 x 80 x 3 mm with 41,000 cells: 10 steps and 0.5 s. With the usual method (conjugate gradients with only the diagonal blocks): 2901 steps and 15 s. |
+| Each grid starts with the result of the grid before it. | 2 steps and not 4 for a block. The user also sees a first result quickly. |
+| Equal cells have one matrix. | 80 MB for 251,000 cells of a block. A thin ball has few equal cells: 577 MB for 328,000 cells. |
+| Only half of each matrix is in the memory. | Approximately 40 % less memory for the thin ball |
+| A new size of one force, or a new strength, needs no new calculation. | The result is in proportion to the force. |
+| The calculation stops if a finer grid changes the result by less than 2 %. | |
+
+Each grid has 8 times more cells than the one before it. `strength_node.cpp` makes the last grid less fine if the estimated memory is more than 400 MB.
+
+**Rounding errors.** The matrices have 32 bits. Their rounding errors are as weak springs to the ground. A beam of 400 x 4 x 4 mm was then 40 times too stiff. Thus `Solver::exact()` removes the movement and the rotation of each cell before the multiplication, and the sum of the forces after it. Do not remove this step.
+
+**Stress.** In the middle of the material of a cell, the stress is the most exact. Each place on the surface uses a linear function through the middles of the adjacent cells. If a wall has only one layer of cells, the function uses the bend of the cell itself.
+
 ## Examine a boolean
 
 If many faces are at the same place, OpenCASCADE can leave single faces or closed shells without a volume in the result. In a closed solid, each edge is two times in the faces. `withoutLoose()` removes the faces that do not obey this rule, and the shells without a volume (#401).
@@ -356,6 +381,16 @@ With a gap, each surface of the thread moves into the material by this distance.
 
 - A boolean with many bent sides is slow: 100 openings in a tube needed 13 seconds. Thus a small shape has straight sides, and one boolean with a layer gives the exact depth. This needs 1.5 seconds.
 - To the axis, the space between the shapes becomes smaller. Thus the shapes also become smaller when the depth is large.
+
+## Construction objects
+
+`core/src/datum.cpp` changes each selected item into a point, a line, a plane, a curve or a surface. The number of items of each type then selects the rule. Thus one tool is sufficient for each kind, and a new rule needs only one line. All rules use formulas. Only positions on free curves and surfaces need a search.
+
+- A selection with more than one result gives all of them in a fixed sequence. `solution` stays correct when a size changes.
+- The items use the same references as a fillet or a sketch on a face.
+- An error shows when the user makes the object, not later in the calculation.
+- A change to a construction solid first writes the present solid into each feature that found it automatically. If not, these features would go to a different solid.
+- Limits: no tangent plane to two balls, to a cone or a free face without a point. A construction plane has no angle from a second plane without a line.
 
 ## Grid boxes
 

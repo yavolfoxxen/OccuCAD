@@ -11,8 +11,11 @@ var part: RefCounted
 func facts() -> String:
 	if part.tool != "select" or part.sel.is_empty() or part.sel[0]["kind"] == "sketch":
 		return ""
-	if part.sel.size() == 2:
-		var m := _between()
+	return facts_of(part.sel)
+
+func facts_of(l: Array) -> String:
+	if l.size() == 2:
+		var m := between(l[0], l[1])
 		if m.is_empty():
 			return ""
 		var t := "Distance %s" % U.length(m["distance"], 2)
@@ -21,9 +24,9 @@ func facts() -> String:
 		if m.has("angle"):
 			t += ", parallel" if absf(m["angle"]) < 0.005 else ", angle %s\u00b0" % U.num(m["angle"], 2)
 		return t
-	if part.sel.size() != 1:
-		return ""
-	var s: Dictionary = part.sel[0]
+	if l.size() > 2:
+		return _sum(l).get("text", "")
+	var s: Dictionary = l[0]
 	if not s.has("facts"):
 		var r: Dictionary = ui.cad.exec({"cmd": s["kind"] + "_info", "body": s["body"], s["kind"]: s["n"]})
 		var out := ""
@@ -57,11 +60,16 @@ func facts() -> String:
 
 ## Name and value of the measurement, for a variable. Two elements that touch give the angle. Gives [] if there is no measurement.
 func measured() -> Array:
-	if facts() == "":
-		return []
-	if part.sel.size() == 1:
-		return part.sel[0].get("value", [])
-	var m := _between()
+	if part.own.has(part.tool) and part.own[part.tool].has_method("measured"):
+		return part.own[part.tool].measured()
+	return [] if facts() == "" else value_of(part.sel)
+
+func value_of(l: Array) -> Array:
+	if l.size() == 1:
+		return l[0].get("value", [])
+	if l.size() > 2:
+		return _sum(l).get("value", [])
+	var m := between(l[0], l[1])
 	if m.has("centers"):
 		return ["distance", float(m["centers"])]
 	if float(m["distance"]) < 1e-6:
@@ -70,13 +78,32 @@ func measured() -> Array:
 
 ## The core measures only one time for each pair.
 func _between() -> Dictionary:
-	if part.tool != "select" or part.sel.size() != 2 or part.sel[0]["kind"] == "sketch":
+	if part.tool != "select" or part.sel.size() != 2 or part.sel.any(func(s: Dictionary) -> bool: return s["kind"] in ["sketch", "datum"]):
 		return {}
-	var key := str([part.sel[0]["kind"], part.sel[0]["body"], part.sel[0]["n"]])
-	var s: Dictionary = part.sel[1]
+	return between(part.sel[0], part.sel[1])
+
+func between(a: Dictionary, s: Dictionary) -> Dictionary:
+	var key := str([a["kind"], a["body"], a["n"]])
 	if s.get("pair", "") != key:
-		var q: Array = part.sel.map(func(e: Dictionary) -> Dictionary: return {"body": e["body"], e["kind"]: e["n"]})
+		var q: Array = [a, s].map(func(e: Dictionary) -> Dictionary: return {"body": e["body"], e["kind"]: e["n"]})
 		var r: Dictionary = ui.cad.exec({"cmd": "measure_between", "a": q[0], "b": q[1]})
 		s["pair"] = key
 		s["between"] = r if r.get("ok", false) else {}
 	return s["between"]
+
+## The full length of many edges, or the full area of many faces. Different elements together give {}.
+func _sum(l: Array) -> Dictionary:
+	var kind: String = l[0]["kind"]
+	if not kind in ["edge", "face"] or not l.all(func(s: Dictionary) -> bool: return s["kind"] == kind):
+		return {}
+	var all := 0.0
+	for s: Dictionary in l:
+		if not s.has("amount"):
+			var r: Dictionary = ui.cad.exec({"cmd": kind + "_info", "body": s["body"], kind: s["n"]})
+			if not r.get("ok", false):
+				return {}
+			s["amount"] = float(r["length"] if kind == "edge" else r["area"])
+		all += s["amount"]
+	if kind == "edge":
+		return {"text": "%d edges, full length %s" % [l.size(), U.length(all, 2)], "value": ["length", all]}
+	return {"text": "%d faces, full area %s" % [l.size(), U.num(all / (U.INCH * U.INCH), 3) + " in\u00b2" if U.inches else U.num(all, 1) + " mm\u00b2"], "value": ["area", all]}

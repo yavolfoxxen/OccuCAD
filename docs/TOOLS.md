@@ -103,7 +103,12 @@ To stop a tool, push B or say "cancel".
 | Sketch at distance | Opens a sketch parallel to a base plane. | Select a base plane. Type the distance. | Data > Planes > Sketch at distance | "sketch at distance", "offset sketch" |
 | Sketch at angle | Opens a sketch on an inclined plane. The plane follows the solid. | Select a base plane or a flat face. Select an axis or a straight edge. Type the angle. | Data > Planes > Sketch at angle | "sketch at angle", "angled sketch", "inclined sketch" |
 | Sketch through points | Opens a sketch on the plane through three corners of a solid. | Select three corners. The first one is the origin. The second one gives the X direction. | Data > Planes > Sketch through points | "sketch through points", "sketch through three points", "three point sketch" |
-| Sketch on shape | Makes a sketch on a plane from the shape of the model: across the end of a line or an edge, on a round face, or in the middle of two flat faces. The plane follows the model. | Point to a line of a sketch, to an edge or to a round face. The app shows the plane. Pull the trigger. For the middle, select two parallel flat faces. In New sketch, Change plane, Copy sketch, Mirror and Split solid, push A to use these planes. | Data > Planes > Sketch on shape | "sketch on shape", "middle plane", "tangent plane", "plane across line" |
+| Sketch on shape | Makes a sketch on a plane from the shape of the model: across the end of a line or an edge, on a round face, or in the middle of two flat faces. The plane follows the model. | Point to a line of a sketch, to an edge or to a round face. The app shows the plane. Pull the trigger. For the middle, select two parallel flat faces. In New sketch, Change plane, Copy sketch, Mirror and Split solid, push A to use these planes. | Data > Planes > Construction > Sketch on shape | "sketch on shape", "middle plane", "tangent plane", "plane across line" |
+| Construction plane | Makes a plane to build on. It is never in a solid or a file for the printer, and it follows the part. | Select the elements that give the plane. The app shows the plane before you push A. See "Construction objects" in the user guide. | Data > Planes > Construction > Construction plane | "construction plane", "make a plane", "datum plane", "work plane", "reference plane", "offset plane", "parallel plane", "angle plane", "bisector plane", "three point plane" |
+| Construction axis | Makes an axis to build on, for a pattern or a turned shape. | Select an edge, a round face, two points, two faces or other elements. Then push A. | Data > Planes > Construction > Construction axis | "construction axis", "make an axis", "datum axis", "work axis", "reference axis", "centre axis", "construction line" |
+| Construction point | Makes a point to build on. The pointer then finds it. | Select a corner, an edge, a round edge, two points or other elements. Then push A. | Data > Planes > Construction > Construction point | "construction point", "make a point", "datum point", "work point", "reference point" |
+| Construction solid | Makes a solid only a help to build on, or a usual solid again. It is transparent. The files do not have it. | Select a face of the solid. Then use the wheel. | Data > Planes > Construction > Construction solid | "construction solid", "construction body", "reference solid", "make it construction" |
+| Show construction | Shows or hides all construction planes, axes and points. The part does not change. | Start the tool. To hide only one object, use "Hide" in the history. | Data > Planes > Construction > Show construction | "show construction", "hide construction", "construction objects" |
 | Change plane | Puts a finished sketch on a different plane. The features that use the sketch follow it. | Select the sketch. Then select a plane or a flat face. The table then has the distance, the angle and the turn. | Data > Planes > Change plane | "change plane", "move sketch", "different plane", "attach sketch" |
 | Copy sketch | Makes a second sketch on a different plane. | Select the sketch. Move the thumbstick up or down to select an independent copy, or a copy that follows the first sketch. Then select a plane or a flat face. | Data > Planes > Copy sketch | "copy sketch", "duplicate sketch" |
 | Edit sketch | Opens a sketch again. | Select the sketch, or a face of the feature that uses it. Start the tool. | Data > Edit sketch | "edit sketch" |
@@ -206,8 +211,12 @@ To stop a tool, push B or say "cancel".
 | Variables | Makes, changes and deletes named values. | Push "New variable". Type the name and the value. | Data > Variables | "variables" |
 | History | Shows all features. You can change, move, hide and delete them. A marker shows an earlier state of the part. The model shows the feature of the row below the pointer. | Select a cell in the list. | Data > History | "history" |
 | Files | Saves, opens, renames, copies and deletes parts. Shows a picture and the date of each part. Imports STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF and SVG files, and JPG, PNG and WebP pictures. Exports STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF and GLB: all solids, the selected solid, or one file for each solid. | Push a button of the panel. | Data > Files | "files", "open files" |
-| Section view | Hides the solids on one side of a plane, so that you can see the inside. The cut surface is orange. | Start the tool. Move and turn the second hand to move the plane. Pull the trigger to stop the plane. For a cut through a hole, select the hole first. To remove the plane, start the tool again. | Data > View > Section view | "section view", "cut view" |
+| Apart | Moves all solids apart, so that you see how they go together. The part and the exports keep the normal positions. See "Tools for solids apart". | Start the tool. Move the thumbstick left or right for the distance, or pull a solid. Push "Finish" to go back. | Data > View > Examine > Apart | "apart", "explode", "exploded view", "take apart", "move solids apart" |
+| Examine surface | Shows with stripes or colors if the surfaces of solids, meshes and sculptures are smooth. "Stripes" are like long lamps in the room. A bend or a step in a stripe shows an edge. "Curvature" has a color for each radius: red is 1 mm or less, and blue is flat. It also tells the smallest radius at the pointer. "Angle" shows the faces with more or less than a given angle to a direction, for example for a mold. The part does not change. | Start the tool. The hand panel has the types of colors. For "Angle", select a flat face and push "Set direction". To stop, start the tool again. | Data > View > Examine > Examine surface | "examine surface", "zebra", "zebra stripes", "stripes", "examine the surface" |
+| Measure | Shows the distance between two ends, also along X, Y and Z, or the angle of three points. The part does not change. | Start the tool. Pull the trigger at a corner, the middle of an edge, a centre, an edge or a face. Then set the second end. For an angle, set a third point. To set a point of the surface, move the thumbstick up or down first. Push A to start again. "Make variable" on the hand panel keeps the value. | Data > View > Measure | "measure", "measure distance", "tape measure", "how far", "measure the part" |
+| Section view | Hides the solids on one side of a plane, in a corner, or outside a box, so that you can see the inside. The cut surface is orange. | Start the tool. Move and turn the second hand to move the planes. Move the thumbstick left or right for the type. For a box, move it up or down for the size. Pull the trigger to stop. For a cut through a hole, select the hole first. To remove the cut, start the tool again. | Data > View > Section view | "section view", "cut view" |
 | Magnifier | Shows the area near the pointer three times larger, in a round field. It also operates in a sketch. | Start the tool. Point to the model. To stop it, start the tool again. The hand panel also has this button. | Data > View > Magnifier | "magnifier", "magnify", "make larger", "show larger" |
+| Strength | Calculates the stress and the movement of one solid from your forces. The colors show the stress: blue is small, and red is at the strength of the material. The part does not change. The calculation can be slow. It is an estimate, and not a proof that the part is safe. | Select the faces that cannot move and push "Hold". Select the faces for a force, push "Force" and type the size in N. Push "Start". "Fine" is more exact and slower. Push "Stop" to stop the calculation, and "Complete" to remove the colors. | Data > View > Examine > Strength | "strength", "stress", "check strength", "strength calculation", "will it break" |
 | Fit view | Shows the full model in front of you. | Start the tool. | Data > View > Fit view | "fit view" |
 | True size | Shows the part in its real size. The centre of the part stays in its position. | Start the tool. Then hold the grip of the second hand to put the part on a table. | Data > View > True size | "true size", "real size", "life size" |
 | Real room | Shows the real room behind the part. The app does not get the pictures of the cameras. | Start the tool. To hide the room, start the tool again. | Data > View > Real room | "real room", "passthrough", "pass through", "show my room", "show the room" |
@@ -229,8 +238,11 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Undo | Removes the last step. The text tells what the step changed, for example "Undo: Fillet 2". | X on the second hand, or the hand panel. Hold X for many steps. | "undo" |
 | Redo | Does the removed step again. | Y on the second hand, or the hand panel. Hold Y for many steps. | "redo" |
 | Snap | Puts the pointer on a point, a line, a tangent point or the grid. | Hold A in a sketch. Move the thumbstick left or right for the next point, and up or down for the type. | |
-| Auto snap | Turns the automatic snap on or off. | Hand panel | "snap" |
-| Solid snap | The snap also finds the edges, corners and hole centers of the solid. A point there makes a guide line that follows the solid. | Hand panel (on or off) | "solid snap" |
+| Auto snap | Turns the automatic snap on or off. | Hand panel | "snap", "auto snap" |
+| Solid snap | The snap also finds the edges, corners and hole centers of the solid. A point there makes a guide line that follows the solid. | Hand panel > Snap types | "solid snap" |
+| Snap types | Turns each type of snap on or off. The switches stay set. | Hand panel | "snap types", "snap settings", "kinds of snap" |
+| One type of snap | Turns this type on or off: point, middle, centre, quarter point, intersection, tangent, perpendicular, parallel, line, level, grid, scan or picture. | Hand panel > Snap types | The name and "snap", for example "tangent snap" or "grid snap" |
+| Model geometry | Shows the lines, corners, middles and centres of the model in a sketch, in violet. Select them, or snap to them. A selected element becomes a guide line that follows the solid. | Push A for a short time in a sketch, or Hand panel > Snap types | "model geometry", "show model", "hide model" |
 | Lock view | Turns the sketch to you and stops its rotation. The same control unlocks the view. | Push the thumbstick of the second hand in, or use the hand panel | "lock view", "unlock view" |
 | Select | Stops the tool, so that you can select elements. | Push B | "select", "pointer tool" |
 | Continue | Goes to the next step of a tool in the part. In a sketch, it completes a spline or opens the number pad for a size. | A in the part. Push the thumbstick in, in the part or in a sketch. | "okay", "accept", "next" |
@@ -245,6 +257,7 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Change the size of the view | Makes the model look larger or smaller. | Hold the two grips and move the hands, or move the thumbstick of the second hand up or down | |
 | Move elements | Moves a point, a line or all selected elements of a sketch. A point connects to the point or line where you release it. The edge of a circle or an arc changes the radius. | Without a tool, pull the element with the trigger | |
 | Measure one element | Shows the sizes on the hand panel. For an edge: length and diameter. For a face: area, diameter, and the size (X, Y, Z) and the volume of its solid. | Select one edge or one face | |
+| Measure many elements | Shows the full length of the edges, or the full area of the faces. | Select three or more edges, or three or more faces | |
 | Measure between two elements | Shows the shortest distance and the angle. For a round item, it also shows the distance from its centre. A line in the view shows the distance. | Select two faces, two edges, or one of each | |
 | Make variable | Makes a variable with the measured value. It uses the distance, or the angle if the two elements touch. | Select one or two elements. Push "Make variable" on the hand panel. Change the name if necessary, and push OK. | "make variable", "save measurement" |
 | Reference | Makes a dimension that only shows its size, in parentheses, for example "(12.5)". It does not control the sketch. The same command makes the dimension control the sketch again. | Select a dimension, a line, a circle or two elements. Push "Reference" on the hand panel, or say the name. If the sketch already sets a size, "Dimension" makes a reference automatically. | "reference", "reference dimension", "show size" |
@@ -260,6 +273,14 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Edit sizes | Opens the table of the feature that made the selected face or edge. | Select one face or one edge. Push "Edit sizes" on the hand panel. Without a selection, the button is for the last feature. | "edit sizes" |
 | Select solid | Selects the solid that a feature adds to or cuts. | Open the table of the feature in the history. Push the button in the row "Solid that it changes". Or select a face of the feature and say "select solid". Point to the solid and pull the trigger. | "select solid" |
 | Same edges | Adds all edges with the same length, direction and type of corner. Round edges must have the same radius. | Select an edge in Fillet, Chamfer or "Change edges". Push "Same edges" on the hand panel. | "same edges", "equal edges" |
+| Type of colors | Changes "Examine surface": stripes, curvature or angle. | Push the button on the hand panel while "Examine surface" is on. | "type of colors", "curvature" |
+| Set direction | Uses the direction of the selected flat face for the angle. Without it, the direction is Z. | Select the face. Push the button on the hand panel. | "set direction" |
+| Smallest angle | Sets the angle to the direction. Faces with less are red. | Push the button on the hand panel while "Angle" is on. | "smallest angle" |
+| Find feature | Shows only the rows of the history with a word in the name or the type, for example "lid" or "fillet". "Errors" shows only the features with an error. | Push "Find" or "Errors" below the history, or say the command. Then type or say the word. "Show all" shows all rows again. | "find feature", "search the history", "search feature" |
+| Type of cut | Changes the section view: one plane, a corner of two or three planes, or a box. | Push the button on the hand panel while the section view is on. | "type of cut", "kind of cut", "quarter cut", "corner cut" |
+| Move cut | Moves the planes of the section view again. | Push the button on the hand panel while the section view is on. | "move cut", "move the cut" |
+| Look at cut | Turns the model, so that you look straight at the cut. | Push the button on the hand panel while the section view is on. | "look at cut", "look at the cut", "face the cut" |
+| Do not cut | The section view shows the selected solids complete, for example screws. | Select a face of each solid. Push the button on the hand panel. Do it again to cut them. | "do not cut", "keep whole" |
 | Smooth edges | Adds the edges that continue smoothly from the selected edges. | Select an edge in Fillet, Chamfer or "Change edges". Push "Smooth edges" on the hand panel. | "smooth edges", "tangent edges", "edge chain" |
 | All edges | Selects all sharp edges of the solid. | Start Fillet or Chamfer. Push "All edges" on the hand panel. Pull the trigger on an edge to remove it. | "all edges", "select all edges" |
 | Change edges, Change faces | Changes the edges of a finished fillet, chamfer or printed hinge, or the open faces of a shell. Also changes the faces of a draft, a thread, "Remove faces", "Move faces", "Fill with pattern" or "Wrap". The model shows the solid before the feature. | Select a face of the feature, or open its table. Push "Change edges" or "Change faces". Add or remove elements with the trigger. Push A to complete, or B to stop. | "change edges", "change faces" |
@@ -391,10 +412,10 @@ These tools are on the wheel while you edit a mesh. To start, select "Mesh" in t
 |---|---|---|---|
 | Extrude | Pulls the selected faces out of the mesh, with new sides. Move your hand for the distance, and pull the trigger to accept it. Edges at an open side get a new face. | Extrude | "extrude", "pull", "push pull" |
 | Inset | Makes a smaller face in each selected face. Faces that touch get one common edge. | Shape > Inset | "inset" |
-| Bevel | Makes a flat face in the place of each selected edge. With two faces that touch, it changes the edges between them. | Shape > Bevel | "bevel", "chamfer", "round edge" |
+| Bevel | Makes a flat face in the place of each selected edge. Move the thumbstick up for a round one with 2 to 12 steps. With two faces that touch, it changes the edges between them. | Shape > Bevel | "bevel", "chamfer", "round edge", "round bevel" |
 | Divide | Divides each selected edge at its middle, and each selected face into four or more faces. | Shape > Divide | "divide", "subdivide" |
-| Bridge | Makes a tunnel between two groups of faces, or a tube between the edges of two holes. | Shape > Bridge | "bridge" |
-| Fill | Makes a face between the selected points or edges. If you select the edge of a hole, it closes the hole. | Shape > Fill | "fill", "make face", "new face" |
+| Bridge | Makes a tunnel between two groups of faces, or a tube between the edges of two holes. | Shape > Build > Bridge | "bridge" |
+| Fill | Makes a face between the selected points or edges. If you select the edge of a hole, it closes the hole. | Shape > Fill > Fill | "fill", "make face", "new face" |
 | Merge | Joins the selected points in one point at their middle. Edges and faces give one point for each connected group. | Shape > Merge | "merge", "collapse" |
 | Dissolve | Removes the selected elements, but keeps the surface. The adjacent faces become one face. | Shape > Dissolve | "dissolve" |
 | Connect points | Makes an edge between two selected points of the same face. | Shape > Connect points | "connect points", "connect" |
@@ -403,7 +424,7 @@ These tools are on the wheel while you edit a mesh. To start, select "Mesh" in t
 | Cut with plane | Makes new edges where a plane goes through the mesh. The plane is at the pointer and turns with your hand. Hold A for a main direction. | Cut > Cut with plane | "cut with plane", "slice", "cut" |
 | Add points | Adds a point on the edge or at the position of the pointer. Then use Fill to make a face from the points. | Cut > Add points | "add points", "add point", "new point" |
 | Point in face | Adds a point in the middle of each selected face, with triangles around it. Then move the point for a pyramid. | Cut > Point in face | "point in face", "poke", "add middle point" |
-| Make triangles | Divides the selected faces into triangles. Without selected faces, it divides all faces. | Cut > Make triangles | "make triangles", "triangulate" |
+| Make triangles | Divides the selected faces into triangles. Without selected faces, it divides all faces. | Cut > Split > Make triangles | "make triangles", "triangulate" |
 | Slide | Moves points along their edges, or a line of edges between its two sides. The surface keeps its shape if it is flat there. Move your hand, and pull the trigger to accept it. Hold A for steps of 10 %. Push the thumbstick in to type the part of the edge in percent. | Move > Slide | "slide", "edge slide", "vertex slide", "slide edge", "slide points" |
 | Turn elements | Turns the selection about its middle. The selection follows your hand. Move the thumbstick left or right for one axis. | Move > Turn elements | "turn elements", "turn", "rotate" |
 | Scale elements | Changes the size of the selection. Move your hand up or down. Move the thumbstick left or right for one direction. In one direction, you can type 0 % to make the selection flat. | Move > Scale elements | "scale elements", "scale", "resize" |
@@ -412,7 +433,7 @@ These tools are on the wheel while you edit a mesh. To start, select "Mesh" in t
 | Soft movement | The points near the selection also move, but less. Move the thumbstick up or down for the radius. Select it again to stop. | Move > Soft movement | "soft movement", "proportional editing", "soft" |
 | Make circle | Puts the border of the selected faces, or a closed line of edges, on a circle. You type the radius. | Move > Align > Make circle | "make circle", "circle", "make round" |
 | Make flat | Moves the selected points to one plane. | Move > Align > Make flat | "make flat", "flat" |
-| Relax | Makes the distances between the selected points more equal. Select it many times for more effect. | Move > Relax | "relax" |
+| Relax | Makes the distances between the selected points more equal. Select it many times for more effect. | Move > Align > Relax | "relax" |
 | Finish mesh | Closes the mesh tools. The mesh stays in the part. | Finish mesh | "finish mesh", "finish", "done" |
 | Smooth surface | Shows and calculates a round surface from the mesh. Select it again for a finer level. After level 3 the mesh has flat faces again. | Surface > Smooth surface | "smooth surface", "smooth", "round surface" |
 | Sharp edge | Keeps the selected edges sharp in the smooth surface. Select it again to make them smooth. | Surface > Sharp edge | "sharp edge", "sharp", "crease" |
@@ -425,7 +446,23 @@ These tools are on the wheel while you edit a mesh. To start, select "Mesh" in t
 | Join near points | Joins points that are nearer than the distance that you type. | Surface > Repair > Join near points | "join near points", "weld" |
 | Join triangles | Joins triangles in pairs, so that the mesh has fewer edges. | Surface > Repair > Join triangles | "join triangles" |
 | Fewer faces | Decreases the number of triangles. The shape stays almost the same. | Surface > Repair > Fewer faces | "fewer faces", "simplify" |
-| Show other solids | Hides or shows the solids of the part while you edit. | Surface > Show other solids | "show other solids" |
+| Spin | Turns the selected faces or edges about an axis, and makes faces on their way. Point to an edge for the axis, or hold A for a free axis. The app asks for the angle, the height and the number of steps. With a height, the result is a spring or a screw. | Shape > Build > Spin | "spin", "lathe", "revolve", "screw" |
+| Thicken | Makes a plate from a surface, or a hollow body from a closed mesh. It changes the full piece. Pull to you for the outside, or push for the inside. | Shape > Build > Thicken | "thicken", "make thick", "make walls", "solidify" |
+| Wire frame | Makes bars at the edges, and an opening in each selected face. Without selected faces, all faces get an opening. | Shape > Build > Wire frame | "wire frame", "wireframe" |
+| Fill with grid | Fills a hole, or one selected face, with faces that have four corners. The border must have an even number of edges. | Shape > Fill > Fill with grid | "fill with grid", "grid", "grid fill" |
+| Rip | Opens the mesh along a line of edges, or around the selected faces. Then pull one side away. | Cut > Split > Rip | "rip", "split edges" |
+| Separate | Makes a new mesh in the history from the selected faces. | Cut > Split > Separate | "separate", "detach" |
+| Bend | Bends the selection. Move your hand up or down. Move the thumbstick left or right for the direction, and up or down for the other side. The selection must have sufficient points along its length. | Move > Form > Bend | "bend" |
+| Twist | Turns one end of the selection about its length. | Move > Form > Twist | "twist" |
+| Taper | Makes one end of the selection smaller or larger. | Move > Form > Taper | "taper" |
+| Lean | Moves one end of the selection to the side. | Move > Form > Lean | "lean", "shear" |
+| Make ball | Moves the selected points to a ball. Less than 100 % gives a shape between the two. | Move > Align > Make ball | "make ball", "to sphere", "make round ball" |
+| Select similar | Selects points with the same number of edges, edges with the same length, or faces with the same area. | Select > More > Select similar | "select similar", "similar" |
+| Select every second | Keeps every second element of the selection, counted from the last one that you selected. | Select > More > Select every second | "select every second", "every second", "checker" |
+| Hide elements | Hides the selected faces, or the faces at the selected points or edges. You cannot select hidden faces, but they stay in the mesh. | Surface > View > Hide elements | "hide elements", "hide" |
+| Hide others | Shows only the selected faces. | Surface > View > Hide others | "hide others", "only these", "isolate" |
+| Show hidden | Shows all hidden faces again. | Surface > View > Show hidden | "show hidden", "show all", "unhide" |
+| Show other solids | Hides or shows the solids of the part while you edit. | Surface > View > Show other solids | "show other solids" |
 | Delete elements | Removes the selected points, edges or faces. This makes a hole in the mesh. | Delete elements | "delete elements", "delete", "remove" |
 | Points | The pointer selects points. | Select > Type > Points | "points", "vertices", "point" |
 | Edges | The pointer selects edges. | Select > Type > Edges | "edges", "edge" |
@@ -459,6 +496,20 @@ These tools are on the wheel while the print plate is open. To move a solid, poi
 | Export plate | Opens the table "Export". | Push STL, 3MF or OBJ. | "export plate", "export" |
 | Finish plate | Goes back to the part. | | "finish plate", "finish", "done" |
 
+## Tools for solids apart
+
+These tools are on the wheel after you start "Apart". The app finds the direction of each solid from the joints, the holes with pins or screws, and the flat contacts. The largest solid stays. A solid without a contact moves away from the middle. A thin line shows the way of each solid.
+
+Hold the trigger and pull to the right to move all solids. Point to one solid and pull it to change its direction. The solids that it holds go with it. Hold A to change only its distance.
+
+| Tool | What it does | How to use it | Say |
+|---|---|---|---|
+| Move apart | Moves all solids apart. | | "move apart", "apart", "explode" |
+| Put back | Puts all solids back to their normal positions. | | "put back", "together", "reset", "go back" |
+| Exact distance | Sets the distance in percent, 0 to 300. At 100 % all solids are free. | Push the thumbstick in, and type the number. | "exact distance", "percent" |
+| First directions | Removes your changes of the directions. | | "first directions" |
+| Finish | Goes back to the part. | | "finish", "done" |
+
 ## Tools for joints
 
 These tools are on the wheel while the joints are open. To move a solid, point to it, hold the trigger and pull. Hold A for steps of 5 degrees or 1 mm. A solid on a moving solid goes with it. Red shows the parts that go into a different solid, if the depth is more than 0.05 mm.
@@ -470,6 +521,8 @@ These tools are on the wheel while the joints are open. To move a solid, point t
 | Hinge and slide | A solid turns and also moves along the axis, for example a pin in a hole. | The same. | "hinge and slide", "cylinder joint" |
 | Turn together | Two solids with joints move together. The app knows the ratio of two gears, bevel gears, a worm and its gear, or a gear and a rack, from their teeth. For other solids, you type it. | Select the first solid and then the second one. | "turn together", "connect gears", "gear ratio" |
 | Exact position | Sets the angle or the distance of the selected joint. | Pull a solid first, or push the thumbstick in. 0 is the normal position. | "exact position", "exact angle", "exact distance" |
+| Play | Moves the selected joint between its limits. Without limits, a hinge turns fully. With "Stop at contact", it turns back at each contact and tells the two values. | Pull a solid first. Push the button on the hand panel. Push it again, or push B, to stop. The list of joints sets the time of one way. | "play", "play joint", "animate", "stop playing" |
+| Stop at contact | A solid stops where it touches a different solid, and there are no red parts. Contacts that are there before the movement do not stop it. | Push the button on the hand panel. Push it again to switch it off. | "stop at contact", "contact", "detect contact" |
 | List of joints | Shows all joints. Here you set the limits and the type, and delete a joint. | Push the name of a joint to see its limits. The limits must contain 0. | "list of joints", "joints", "limits" |
 | Put back | Puts all solids back to their normal positions. | | "put back", "reset", "go back" |
 | Finish joints | Goes back to the part. | | "finish joints", "finish", "done" |

@@ -189,6 +189,7 @@ func main_lines() -> PackedStringArray:
 		if SketchEditor.DRAW.has(s.tool):
 			l.append("Trigger: set a point")
 			l.append("%s, hold: snap" % a)
+			l.append("%s: %s the model" % [a, "hide" if s.model.on else "show"])
 			l.append("Thumbstick, push in: %s" % ("complete the curve" if s.tool == "spline" else "type the size"))
 			if s.tool == "polygon":
 				l.append("Thumbstick up or down: number of sides")
@@ -200,6 +201,7 @@ func main_lines() -> PackedStringArray:
 			l.append("Trigger: select, or pull to move")
 			l.append("Trigger on an empty area: box")
 			l.append("%s, hold: snap" % a)
+			l.append("%s: %s the model" % [a, "hide" if s.model.on else "show"])
 			if ui._last["sketch"] != "":
 				l.append("Thumbstick, push in: %s" % Actions.label(ui._last["sketch"]))
 		elif s.tool == "picture_sizes":
@@ -241,6 +243,8 @@ func main_lines() -> PackedStringArray:
 			l.append_array(["Trigger: set a point, or pull a point", "Thumbstick left or right: smooth or straight", "Thumbstick, push in: continue, or remove a point"])
 		elif w == "points" and p.tool in p.HOLES:
 			l.append_array(["Trigger: select", "Thumbstick left or right: %s" % p.places.text(), "Thumbstick up or down: number of holes", "%s: continue" % a])
+		elif w == "ends":
+			l.append_array(["Trigger: set an end", "Thumbstick up or down: points of the surface", "%s: start again" % a])
 		elif w == "place?":
 			l.append("Trigger: select a second pair")
 			l.append("Thumbstick up or down: turn over")

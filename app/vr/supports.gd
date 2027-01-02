@@ -31,7 +31,7 @@ func text() -> String:
 
 ## Call in each frame, after the editors. It calculates again only after a change.
 func update() -> void:
-	_node.visible = on and ui.active == 0 and not ui.scan.active and not ui.mesh.active and not ui.plate.active and not ui.joint.active and not ui.clay.hides_part() and not ui.section.active()
+	_node.visible = on and ui.active == 0 and not ui.scan.active and not ui.mesh.active and not ui.plate.active and not ui.joint.active and not ui.apart.active and not ui.clay.hides_part() and not ui.section.active()
 	if not on:
 		if not _key.is_empty():
 			_key = []

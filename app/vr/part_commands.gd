@@ -68,7 +68,7 @@ func _finish() -> void:
 			d["type"] = "pad" if t == "wall" else t
 			if d.has("thin"):
 				d["thin_side"] = part.wall_side
-			if not d.has("to_face"):   # The core finds the direction to a face.
+			if not d.has("to_face") and not d.has("to_datum"):   # The core finds the direction to a face.
 				d["reversed"] = back_side
 				d["symmetric"] = one == 1
 				if t == "pocket" and one == part.THROUGH:
@@ -106,7 +106,7 @@ func _finish() -> void:
 		"box", "cylinder", "sphere", "cone", "torus", "gear":
 			d["type"] = t
 			d["op"] = op_
-			if op_ != "new" and part.bodies.has(on):   # The solid below the pointer.
+			if op_ != "new" and part.bodies.has(on) and not part.look(on).get("frame", false):   # The solid below the pointer.
 				d["body"] = on
 			if op_ == "cut" and top and t in ["box", "cylinder", "cone", "gear"]:   # On a top face, the cut goes down into the solid.
 				d["down"] = true   # A new height then changes the depth, also with a variable.

@@ -91,7 +91,7 @@ func preview(r: U.Ribbons3, w: float) -> Dictionary:
 static func rows(f: Dictionary) -> Array:
 	var out: Array = []
 	if f.get("type") == "linear":
-		var now := "None" if not f.has("count2") else "A face" if f.has("axis2_face") else "An edge" if f.has("axis2_body") else str(f.get("axis2", "Right angle"))
+		var now := "None" if not f.has("count2") else "A face" if f.has("axis2_face") else "An edge" if f.has("axis2_body") else "Construction" if f.has("axis2_datum") else str(f.get("axis2", "Right angle"))
 		out.append([{"text": "Second direction", "w": 0.5}, {"id": "row_way", "text": now, "w": 0.25}, {"id": "row_pick", "text": "Select", "w": 0.25, "align": 1}])
 	if f.get("type") in TYPES:
 		var n: int = f.get("skip", []).size()
@@ -102,7 +102,7 @@ static func rows(f: Dictionary) -> Array:
 static func next_way(f: Dictionary) -> Dictionary:
 	if not f.has("count2"):
 		return {"count2": "2", "step2": str(f.get("step", "10"))}
-	var i := AXES.find(str(f.get("axis2", ""))) + 1 if not f.has("axis2_body") else AXES.size()
+	var i := AXES.find(str(f.get("axis2", ""))) + 1 if not (f.has("axis2_body") or f.has("axis2_datum")) else AXES.size()
 	if i < AXES.size() and not f.has("axis_body") and AXES[i] == str(f.get("axis", "X")):   # Not the first direction
 		i += 1
 	return {"axis2": AXES[i]} if i < AXES.size() else {"count2": ""}

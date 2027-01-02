@@ -10,6 +10,7 @@ ninja -C "$B" vrcad core_tests core_fuzz core_parts core_mix core_change sketch_
 cloud/build.sh host > "$O/cloud_build.log" 2>&1 || { echo "FAILURE cloud/build.sh"; tail -5 "$O/cloud_build.log"; touch "$O/failed"; }
 sculpt/build.sh host > "$O/clay_build.log" 2>&1 || { echo "FAILURE sculpt/build.sh"; tail -5 "$O/clay_build.log"; touch "$O/failed"; }
 photo/build.sh host > "$O/photo_build.log" 2>&1 || { echo "FAILURE photo/build.sh"; tail -5 "$O/photo_build.log"; touch "$O/failed"; }
+strength/build.sh host > "$O/strength_build.log" 2>&1 || { echo "FAILURE strength/build.sh"; tail -5 "$O/strength_build.log"; touch "$O/failed"; }
 net/build.sh host > "$O/net_build.log" 2>&1 || { echo "FAILURE net/build.sh"; tail -5 "$O/net_build.log"; touch "$O/failed"; }
 timeout 300 "$G" --headless --path app --import > "$O/import.log" 2>&1
 run() { local n=$1 c=0; shift; timeout "${LIMIT:-300}" "$@" > "$O/$n.log" 2>&1 || c=$?
@@ -20,6 +21,7 @@ run cloud_tests "$R/build/cloud-host/cloud_tests" &
 run mesh_tests "$(find "$B" -name mesh_tests -type f | head -1)" 300 "$RANDOM" &
 run clay_tests "$R/build/clay-host/clay_tests" &
 run photo_tests "$R/build/photo-host/photo_tests" &
+run strength_tests "$R/build/strength-host/strength_tests" &
 run net_tests "$R/build/net-host/net_tests" &
 S=$((RANDOM + 1)); for i in 0 1; do run "fuzz_$((S + 100 * i))" "$B/core_fuzz" $((S + 100 * i)) 14 & done
 run "sketches_$S" "$B/sketch_fuzz" "$S" 30 &

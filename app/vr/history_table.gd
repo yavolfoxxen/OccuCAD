@@ -5,14 +5,24 @@ extends RefCounted
 const U := preload("util.gd")
 const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const FeatureTable := preload("feature_table.gd")
+const Actions := preload("actions.gd")
 
 const MARK := Color("6b4a10")   # Buttons of the marker in the history.
 
 const BUTTONS := ["fname", "sizes", "history", "edit", "hide", "kill", "mark_up", "mark_down", "mark_here", "mark_end",
-	"up", "down", "final_part"]
+	"up", "down", "final_part", "find", "find_bad", "find_all"]
 
 var ui: Node3D
+var find := ""             # Only the features with this text in the name or the type
+var only_bad := false      # Only the features with an error
 var _kill := 0             # Feature of the last Delete button.
+
+## True if the list shows this feature.
+func fits(f: Dictionary) -> bool:
+	if only_bad and str(f.get("error", "")) == "":
+		return false
+	var type := str(f.get("type", ""))
+	return find == "" or ("%s %s %s" % [f.get("name", ""), type, Actions.label(type)]).to_lower().contains(find.to_lower())
 
 ## The features: [title, rows, the buttons at the bottom]
 func history_rows() -> Array:
@@ -36,13 +46,25 @@ func history_rows() -> Array:
 			{"id": "clay_how:" + i, "text": SculptEditor.HOW[c["how"]], "w": 0.2, "align": 1}, {"id": "clay_hide:" + i, "text": "Show" if c["hidden"] else "Hide", "w": 0.16, "align": 1}, {"id": "clay_kill:" + i, "text": "Delete", "w": 0.18, "align": 1, "bg": Color("4a3340")}])
 	if not ui.clay.listed().is_empty():
 		foot = [{"id": "final_part", "text": "Show the final part", "w": 0.6, "align": 1, "bg": Color("20734a"), "off": ui.active != 0 or ui.clay.working}]
+	var some := find != "" or only_bad
+	if some:
+		var text := " and ".join((["\"%s\"" % find] if find != "" else []) + (["with an error"] if only_bad else []))
+		rows = [[{"text": "%d of %d: %s" % [all.filter(fits).size(), all.size(), text], "w": 0.7, "col": U.C_ACCENT}, {"id": "find_all", "text": "Show all", "w": 0.3, "align": 1, "bg": MARK}]]
+	elif all.size() > 1:
+		var bad := all.filter(func(f: Dictionary) -> bool: return str(f.get("error", "")) != "").size()
+		foot.append({"id": "find", "text": "Find", "w": 0.2, "align": 1, "bg": U.C_KEY})
+		if bad > 0:
+			foot.append({"id": "find_bad", "text": "1 error" if bad == 1 else "%d errors" % bad, "w": 0.2, "align": 1, "bg": Color("4a3340")})
 	for f: Dictionary in all:
+		if some and not fits(f):
+			later = later or int(f["id"]) == mark
+			continue
 		var i := str(int(f["id"]))
 		var sizes := FeatureTable._feature_sizes(f)
 		var text := "" if f.get("type") == "import" else ", ".join(sizes.map(func(s: String) -> String: return FeatureTable._size_text(f, s, ui)))
 		var sk: bool = f.get("type") == "sketch"
 		var err := str(f.get("error", "")) != ""
-		var hide: bool = f.get("suppressed", false)
+		var hide: bool = f.get("suppressed", false) or f.get("hidden", false)
 		var dim := U.C_TEXT if not (hide or later) else U.C_DIM
 		# A sketch at a distance has two buttons: open the sketch, and change the distance.
 		var main_cells: Array = [{"id": ("edit:" if sk else "sizes:") + i, "text": "Edit" if sk or text == "" else text, "w": 0.2}]
@@ -60,6 +82,8 @@ func history_rows() -> Array:
 			{"id": "kill:" + i, "text": "Delete", "w": 0.15, "bg": Color("4a3340"), "align": 1}])
 		if int(f["id"]) == mark or (mark == 0 and f == all[-1]):
 			later = true
+			if some:
+				continue
 			rows.append([{"text": "New features go here", "w": 0.4, "col": U.C_ACCENT}, {"id": "mark_up", "text": "Up", "w": 0.15, "align": 1, "bg": MARK, "off": f == all[0]},
 				{"id": "mark_down", "text": "Down", "w": 0.15, "align": 1, "bg": MARK, "off": mark == 0}, {"id": "mark_end", "text": "To the end", "w": 0.3, "align": 1, "bg": MARK, "off": mark == 0}])
 	return [title, rows, foot]
@@ -84,11 +108,23 @@ func press(k: String, a: String) -> void:
 			ui._show_table("feature", false)
 		"history":
 			ui._show_table("history", false)
+		"find":
+			ui.ask_text("Name or type of the feature", "", func(t: String) -> void:
+				find = t.strip_edges()
+				ui._show_table("history", false))
+		"find_bad", "find_all":
+			only_bad = k == "find_bad"
+			find = ""
+			ui._show_table("history", false)
 		"edit":
 			ui.table.visible = false
 			ui.part.open_sketch(int(a))
 		"hide":
-			ui.exec({"cmd": "feature.suppress", "feature": int(a), "on": not ui._feature(int(a)).get("suppressed", false)})
+			var of: Dictionary = ui._feature(int(a))
+			if of.get("type") == "datum" and not of.get("suppressed", false):   # It stays in the calculation, because other features can use it.
+				ui.exec({"cmd": "feature.edit", "feature": int(a), "hidden": not of.get("hidden", false)})
+				return
+			ui.exec({"cmd": "feature.suppress", "feature": int(a), "on": not of.get("suppressed", false)})
 		"kill":
 			# If other features use this feature, the user must push the button two times.
 			var again: bool = _kill == int(a) and ui._toast_t > 0.0

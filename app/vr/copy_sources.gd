@@ -4,7 +4,7 @@ extends RefCounted
 
 const U := preload("util.gd")
 
-const NO := ["sketch", "fillet", "chamfer", "shell", "boolean", "draft", "thread", "transform", "place", "split", "lid", "pins", "hinge", "scale", "remove", "remove_faces", "move_faces"]
+const NO := ["sketch", "datum", "fillet", "chamfer", "shell", "boolean", "draft", "thread", "transform", "place", "split", "lid", "pins", "hinge", "scale", "remove", "remove_faces", "move_faces"]
 const PATTERNS := ["mirror", "polar", "linear", "path_pattern", "point_pattern"]
 const WAYS := {
 	"linear": {"text": "Direction", "field": "axis", "all": ["X", "Y", "Z"], "first": "X"},
@@ -36,13 +36,14 @@ static func full(ui: Variant, l: Array[int]) -> Array[int]:
 	return out
 
 ## The row of the table for the axis or the plane. Each push gives the next one. "Select" uses an element of the model.
-static func rows(f: Dictionary) -> Array:
+## datum: the plane is a construction plane.
+static func rows(f: Dictionary, datum := false) -> Array:
 	var type := str(f.get("type", ""))
 	if not WAYS.has(type):
 		return []
 	var w: Dictionary = WAYS[type]
 	var k: String = w["field"]
-	var now := "A face" if f.has("plane_body") or f.has("axis_face") else "An edge" if f.has("axis_body") else "A sketch" if int(f.get("plane_sketch", 0)) != 0 or type == "split" and int(f.get("sketch", 0)) != 0 else str(f.get(k, w["first"]))
+	var now := "A face" if f.has("plane_body") or f.has("axis_face") else "An edge" if f.has("axis_body") else "Construction" if f.has("axis_datum") or datum else "A sketch" if int(f.get("plane_sketch", 0)) != 0 or type == "split" and int(f.get("sketch", 0)) != 0 else str(f.get(k, w["first"]))
 	return [[{"text": w["text"], "w": 0.5}, {"id": "pattern_way", "text": now, "w": 0.25}, {"id": "pattern_pick", "text": "Select", "w": 0.25, "align": 1}]]
 
 ## The fields for the next axis or plane. After an edge, a face or a sketch, the first one comes.
@@ -50,7 +51,7 @@ static func next_way(f: Dictionary) -> Dictionary:
 	var w: Dictionary = WAYS[f["type"]]
 	var k: String = w["field"]
 	var all: Array = w["all"]
-	var other: bool = f.has("plane_body") or f.has("axis_body") or int(f.get("plane_sketch", 0)) != 0 or f["type"] == "split" and int(f.get("sketch", 0)) != 0
+	var other: bool = f.has("axis_datum") or f.has("plane_body") or f.has("axis_body") or int(f.get("plane_sketch", 0)) != 0 or f["type"] == "split" and int(f.get("sketch", 0)) != 0
 	return {k: w["first"] if other else all[(all.find(str(f.get(k, w["first"]))) + 1) % all.size()]}
 
 ## The fields for the element h that the user selects for a finished feature.
@@ -58,6 +59,8 @@ static func changed(ui: Variant, part: Variant, h: Dictionary) -> Dictionary:
 	var f: Dictionary = ui._feature(int(part.data["feature"]))
 	var split: bool = f.get("type", "") == "split"
 	match str(h["kind"]):
+		"datum":
+			return {"axis2_datum" if part.data.has("second") else "axis_datum": h["id"]} if h["datum"] == "axis" else {"plane_sketch": h["id"]}.merged({"distance": "0"} if split else {})
 		"axis":
 			return {"axis2" if part.data.has("second") else "axis": h["axis"]}
 		"plane":
