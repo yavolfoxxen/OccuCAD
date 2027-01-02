@@ -99,6 +99,7 @@ bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b);    // True also if t
 double largestSize(double size, double seconds, const std::function<void(double)>& make);   // The largest size that works, or 0 (largest.cpp)
 TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double r);
 TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d);
+TopoDS_Shape turnedRims(const TopoDS_Shape& s);   // The same solid, but no circle goes against its cone. A null shape if there is no such circle (rims.cpp)
 // A chamfer with two sizes, or with a size and an angle in degrees (angle > 0). The first size is on the face that has the normal "sides[i]" at the edge i. "flip" uses the other face.
 // "e" must have the numbers of the edges (findItems). An empty "sides" gets the normals that the core selects.
 struct ChamferSize { double first = 0, second = 0, angle = 0; bool flip = false; };

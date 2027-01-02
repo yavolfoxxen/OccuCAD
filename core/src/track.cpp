@@ -123,6 +123,14 @@ struct Track::Map { Net a, b; std::vector<int> to, from; Map(const TopoDS_Shape&
             for (auto& q : l) if (!to[(size_t)q.i] && !from[(size_t)q.j] && q.now > least && q.now >= x[(size_t)q.i][0] && q.now >= y[(size_t)q.j][0] && q.now > x[(size_t)q.i][1] + gap && q.now > y[(size_t)q.j][1] + gap) { to[(size_t)q.i] = q.j; from[(size_t)q.j] = q.i; more = true; }
             if (!more) { least -= 0.15; gap = 0.05; }   // Many features changed: a face with few equal neighbors must be clearly better than all others.
         }
+        // A face that moved only along X, Y or Z, for example the top of a pad after a change of the height. It must be the only possible one.
+        auto moved = [&](size_t i, size_t j) {
+            const EdgeSig &p = a.face[i], &q = b.face[j]; if (a.back[i] != b.back[j] || !alike(p, q, 0.9) || ratio(p.length, q.length) < 0.3) return false;
+            const Vec3 d = sub(p.mid, q.mid); const double far = 0.02 * std::sqrt(std::fabs(p.length)); return (std::fabs(d.x) < far) + (std::fabs(d.y) < far) + (std::fabs(d.z) < far) >= 2;
+        };
+        std::vector<int> one(n, 0), other(m, 0);   // The number of the possible face, or -1 for more than one
+        for (size_t i = 1; i < n; ++i) if (!to[i]) for (size_t j = 1; j < m; ++j) if (!from[j] && moved(i, j)) { one[i] = one[i] ? -1 : (int)j; other[j] = other[j] ? -1 : (int)i; }
+        for (size_t i = 1; i < n; ++i) if (one[i] > 0 && other[(size_t)one[i]] == (int)i) { to[i] = one[i]; from[(size_t)one[i]] = (int)i; }
         // Two old faces can become one, for example the tops of two pads that now touch. The neighbors then show the new face.
         for (bool more = true; more;) {
             more = false;

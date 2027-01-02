@@ -1342,7 +1342,11 @@ TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double
         return needClean(s, needSolid(f.Shape(), "Fillet"), "The radius is too large for this solid. Use a smaller radius");
     });
 }
-TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d) {
+// Makes a chamfer. If it is not possible, the circles at the cones turn, and OpenCASCADE gets a second chance. Thus no correct part changes.
+template <class Make> static TopoDS_Shape withTurnedRims(const TopoDS_Shape& s, Make make) {
+    try { return make(s); } catch (const KernelError&) { const TopoDS_Shape t = turnedRims(s); if (t.IsNull()) throw; try { return make(t); } catch (const KernelError&) {} throw; }
+}
+static TopoDS_Shape chamferOnce(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d) {
     if (d <= 0) fail("The distance must be more than zero");
     return guard("Chamfer", [&] {
         BRepFilletAPI_MakeChamfer f(s);
@@ -1352,7 +1356,8 @@ TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, doubl
         return needClean(s, needSolid(f.Shape(), "Chamfer"), "The distance is too large for this solid. Use a smaller distance");
     });
 }
-TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, const ChamferSize& z, std::vector<Vec3>& sides) {
+TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d) { return withTurnedRims(s, [&](const TopoDS_Shape& t) { return chamferOnce(t, e, d); }); }
+static TopoDS_Shape chamferOnce(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, const ChamferSize& z, std::vector<Vec3>& sides) {
     if (z.first <= 0 || (z.angle == 0 && z.second <= 0)) fail("The distance must be more than zero");
     if (z.angle && (z.angle < 1 || z.angle > 179)) fail("The angle must be from 1 to 179 degrees");
     return guard("Chamfer", [&] {
@@ -1384,6 +1389,7 @@ TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, const
         return needClean(s, needSolid(f.Shape(), "Chamfer"), "The sizes are too large for this solid. Use smaller sizes");
     });
 }
+TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, const ChamferSize& z, std::vector<Vec3>& sides) { return withTurnedRims(s, [&](const TopoDS_Shape& t) { return chamferOnce(t, e, z, sides); }); }
 TopoDS_Shape draft(const TopoDS_Shape& solid, const std::vector<int>& faces, int neutral, double degrees) {
     if (std::fabs(degrees) < 0.01 || std::fabs(degrees) > 60) fail("The angle must be from 0.01 to 60 degrees");
     return guard("Draft", [&] {
