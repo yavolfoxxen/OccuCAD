@@ -3,6 +3,7 @@
 #include "edge_dims.h"
 #include "solve_memory.h"
 #include "expr.h"
+#include "along.h"
 #include "spline.h"
 #include "GCS.h"
 #include <algorithm>
@@ -51,6 +52,16 @@ int splineEnd(const Geometry& g, int pos) {   // 0 start, 1 end, -1 no end
     if (g.type != Geo::Spline) return -1;
     return pos == Start || pos == Knot ? 0 : pos == End || pos == Knot + (int)g.pts.size() - 1 ? 1 : -1;
 }
+// The spline with the values of the solver. They start at v[2]. out: the place of the point that gives the direction at each end, or 0.
+static Geometry splineFrom(const Geometry& from, const int out[2], const double* v) {
+    Geometry g = from; std::vector<V2> q; for (size_t i = 0; i < g.pts.size(); ++i) q.push_back({v[2 + 2 * i], v[3 + 2 * i]});
+    movePoints(g, q);
+    for (int e : {0, 1}) if (out[e]) {
+        V2 p = e ? q.back() : q[0], d{v[out[e]] - p.x, v[out[e] + 1] - p.y};
+        double k = (e ? -1 : 1) * std::hypot(from.tan[e].x, from.tan[e].y) / std::max(1e-12, std::hypot(d.x, d.y)); g.tan[e] = {d.x * k, d.y * k};
+    }
+    return g;
+}
 // The solver can move the point, the points of the spline and its end directions.
 class PointOnSpline : public GCS::Constraint {
 public:
@@ -83,15 +94,7 @@ private:
     // the solver could get two errors for one position. Then GCS::lineSearch made its step smaller without an end, and the app stopped.
     double start_ = 0;
     bool ok_ = false, known_ = false;
-    Geometry make(const std::vector<double>& v) const {
-        Geometry g = g_; std::vector<V2> q; for (size_t i = 0; i < g.pts.size(); ++i) q.push_back({v[2 + 2 * i], v[3 + 2 * i]});
-        movePoints(g, q);
-        for (int e : {0, 1}) if (out_[e]) {
-            V2 p = e ? q.back() : q[0], d{v[out_[e]] - p.x, v[out_[e] + 1] - p.y};
-            double k = (e ? -1 : 1) * std::hypot(g_.tan[e].x, g_.tan[e].y) / std::max(1e-12, std::hypot(d.x, d.y)); g.tan[e] = {d.x * k, d.y * k};
-        }
-        return g;
-    }
+    Geometry make(const std::vector<double>& v) const { return splineFrom(g_, out_, v.data()); }
     // u_ stays the same here. The curve does not move along the normal when u changes a little, so the derivative is correct.
     double value(const std::vector<double>& v) const { SplineCurve c(make(v)); if (!c.ok()) return 0; V2 q = c.at(u_); return (v[0] - q.x) * n_.x + (v[1] - q.y) * n_.y; }
 };
@@ -113,6 +116,31 @@ public:
     }
 private:
     F f_; G g_;
+};
+// All points at equal lengths along one ellipse or spline. They share the calculation, because each one needs the length of the full curve.
+struct AlongShared {
+    using At = std::function<std::vector<V2>(const double* v, const std::vector<double>& parts)>;   // The values of the curve start at v[2].
+    At at; std::vector<double> parts, last; std::vector<V2> now; std::map<size_t, std::vector<V2>> change;   // change: for each value of the curve, the derivative of all points
+    void update(const std::vector<double>& v) { if (!last.empty() && std::equal(v.begin() + 2, v.end(), last.begin() + 2, last.end())) return; last = v; now = at(v.data(), parts); now.resize(parts.size()); change.clear(); }
+    const std::vector<V2>& derivative(size_t i) {
+        auto [it, first] = change.try_emplace(i); if (!first) return it->second;
+        auto v = last; const double h = 1e-5 * std::max(1.0, std::fabs(v[i])); v[i] += h; auto b = at(v.data(), parts); v[i] -= 2 * h; const auto a = at(v.data(), parts);
+        b.resize(parts.size()); for (size_t k = 0; k < std::min(a.size(), b.size()); ++k) b[k] = {(b[k].x - a[k].x) / (2 * h), (b[k].y - a[k].y) / (2 * h)};
+        return it->second = b;
+    }
+};
+class AlongCurve : public GCS::Constraint {
+public:
+    AlongCurve(std::shared_ptr<AlongShared> s, size_t n, bool y, GCS::Point p, const std::vector<GCS::Point>& k) : s_(std::move(s)), n_(n), y_(y) { pvec = {p.x, p.y}; for (auto& q : k) { pvec.push_back(q.x); pvec.push_back(q.y); } origpvec = pvec; rescale(); }
+    void errorgrad(double* err, double* grad, double* param) override {
+        std::vector<double> v; for (double* p : pvec) v.push_back(*p);
+        s_->update(v); auto part = [&](V2 q) { return y_ ? q.y : q.x; };
+        if (err) *err = v[y_] - part(s_->now[n_]);
+        if (!grad) return;
+        *grad = pvec[y_] == param ? 1 : 0; for (size_t i = 2; i < pvec.size(); ++i) if (pvec[i] == param) *grad -= part(s_->derivative(i)[n_]);
+    }
+private:
+    std::shared_ptr<AlongShared> s_; size_t n_; bool y_;
 };
 // The shape of an ellipse from three points: the center and one end of each axis.
 struct Oval {
@@ -418,7 +446,8 @@ SolveResult Sketch::dragOnce(const std::map<std::string, double>& vars, const Pu
 SolveResult Sketch::dragTo(const std::map<std::string, double>& vars, const Pulls& pulls, const SolveResult* last) {
     if (pulls.empty()) return solveOnce(vars, {});
     const Sketch start = *this; const auto [drag, target, hold] = pulls[0]; const Geometry* g = start.geo(drag.geo);
-    SolveResult r = dragOnce(vars, pulls, last); if (!r.ok || !g) return r;
+    SolveResult r = dragOnce(vars, pulls, last); if (!g || (!r.ok && late())) return r;
+    const SolveResult whole = r;   // If the full movement has no solution, small steps can have one.
     V2 hand = g->at(drag.pos == Edge ? (int)Start : drag.pos);   // The start of the movement
     if (drag.pos == Edge && (g->type == Geo::Circle || g->type == Geo::Arc)) { V2 c = g->at(Center); double d = std::max(1e-12, dist(c, target)); hand = {c.x + (target.x - c.x) / d * g->v[2], c.y + (target.y - c.y) / d * g->v[2]}; }
     double size = 0; for (auto& q : start.geos) for (int e : {Start, End}) size = std::max(size, dist(q.at(e), hand));
@@ -427,9 +456,9 @@ SolveResult Sketch::dragTo(const std::map<std::string, double>& vars, const Pull
         for (size_t i = 0; i < a.geos.size() && i < geos.size(); ++i) for (int e : {Start, End}) if (!(dist(a.geos[i].at(e), geos[i].at(e)) <= limit)) return true;
         return false;
     };
-    if (!jumps(start, hand, target)) return r;
+    if (r.ok && !jumps(start, hand, target)) return r;
     for (int n : {8, 64}) {
-        if (late()) break;
+        if (late() || (!whole.ok && n > 8)) break;
         *this = start; V2 from = hand; bool good = true; SolveResult now;
         for (int i = 1; i <= n && good; ++i) {
             const Sketch before = *this; const V2 to{hand.x + (target.x - hand.x) * i / n, hand.y + (target.y - hand.y) * i / n};
@@ -439,7 +468,7 @@ SolveResult Sketch::dragTo(const std::map<std::string, double>& vars, const Pull
         }
         if (good) return r;
     }
-    *this = start; r = {}; r.ok = false; r.error = "The sketch cannot follow this movement"; return r;
+    *this = start; if (!whole.ok) return whole; r = {}; r.ok = false; r.error = "The sketch cannot follow this movement"; return r;
 }
 SolveResult Sketch::move(const std::map<std::string, double>& vars, const std::vector<Ref>& refs, V2 delta, const SolveResult* last) {
     const LiveTime limit(last); Pulls pulls; std::set<std::pair<int, int>> done;
@@ -822,7 +851,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
     };
     auto side = [&](const Constraint& k, GCS::Point& p, GCS::Line& l) { return k.side ? k.side > 0 : leftOf(p, l); };
     const Joined joined(*this);
-    std::vector<double> newValue(cons.size());
+    std::vector<double> newValue(cons.size()); std::map<int, std::shared_ptr<AlongShared>> walks; std::vector<std::tuple<double*, double*, double>> spans;   // The arcs with points at equal lengths
     for (size_t i = 0; i < cons.size(); ++i) {
         auto& k = cons[i]; const int tag = k.id;
         double val = 0;
@@ -859,7 +888,41 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
                 if (one(k, 0)) break;
                 if (la) sys.addConstraintVertical(*la, tag); else if (pa && pb) sys.addConstraintVertical(*pa, *pb, tag); else ok = false; break;
             case Con::Parallel: if ((ok = la && lb)) sys.addConstraintParallel(*la, *lb, tag); break;
-            case Con::Perpendicular: if ((ok = la && lb)) sys.addConstraintPerpendicular(*la, *lb, tag); break;
+            case Con::Perpendicular:
+                if (GCS::Line* l = pa ? line(k.a) : nullptr) {   // At the end of the line, on an ellipse or a spline
+                    GCS::Point& q = k.a.pos == Start ? l->p2 : l->p1; auto unit = [](V2 n) { const double m = std::max(1e-12, std::hypot(n.x, n.y)); return V2{n.x / m, n.y / m}; };
+                    if (auto* o = oval(k.b)) equation({*pa, q}, *o, tag, [unit](const double* v) { const V2 n = unit(Oval(v + 4).normal({v[0], v[1]})), d = unit({v[2] - v[0], v[3] - v[1]}); return n.x * d.y - n.y * d.x; });
+                    else if (const Geometry* g = geo(k.b.geo); (ok = g && g->type == Geo::Spline && k.b.pos == Edge)) {
+                        const SplineCurve c(*g); if (!c.ok()) { res.error = "A spline has two points at the same position"; return res; }
+                        Slot& s = slot[k.b.geo]; std::vector<GCS::Point> all{*pa}; all.insert(all.end(), s.k.begin(), s.k.end()); std::array<int, 2> out{0, 0}; for (int e : {0, 1}) if (s.turns[e]) { out[e] = 2 * (int)all.size(); all.push_back(s.e[e].p2); }
+                        const size_t far = 2 * all.size(); all.push_back(q); const double from = c.nearest({*pa->x, *pa->y}, true);
+                        equation(all, {}, tag, [=, g = *g](const double* v) { const SplineCurve c(splineFrom(g, out.data(), v)); if (!c.ok()) return 1.; const V2 t = unit(c.d1(c.nearestFrom({v[0], v[1]}, from))), d = unit({v[far] - v[0], v[far + 1] - v[1]}); return t.x * d.x + t.y * d.y; });
+                    }
+                } else if ((ok = la && lb)) sys.addConstraintPerpendicular(*la, *lb, tag);
+                break;
+            case Con::Middle:   // The mirror image of each end of line a is on line c.
+                if (GCS::Line* lc = line(k.c); (ok = la && lb && lc)) for (GCS::Point* p : {&la->p1, &la->p2}) equation({*p, lb->p1, lb->p2, lc->p1, lc->p2}, {}, tag, [](const double* v) {
+                    const double x = v[4] - v[2], y = v[5] - v[3], t = ((v[0] - v[2]) * x + (v[1] - v[3]) * y) / std::max(1e-18, x * x + y * y), q[6] = {2 * (v[2] + t * x) - v[0], 2 * (v[3] + t * y) - v[1], v[6], v[7], v[8], v[9]}; return beside(q);
+                });
+                break;
+            case Con::Along: {
+                const double f = k.value; if (!(ok = pa && (lb || (k.b.pos == Edge && k.a.geo != k.b.geo)))) break;
+                if (lb) for (int i : {0, 1}) equation({*pa, lb->p1, lb->p2}, {}, tag, [i, f](const double* v) { return v[i] - (1 - f) * v[2 + i] - f * v[4 + i]; }, [i, f](const double*, double* g) { g[i] = 1; g[2 + i] = f - 1; g[4 + i] = -f; });
+                else if (GCS::Arc* a = arc(k.b)) {
+                    double turns = 0; arcSpan(*a->startAngle, *a->endAngle, &turns); spans.push_back({a->startAngle, a->endAngle, turns}); auto both = [](double* r) { return GCS::Point(r, r); };
+                    for (int i : {0, 1}) equation({*pa, a->center, both(a->rad), both(a->startAngle), both(a->endAngle)}, {}, tag, [=](const double* v) { const double t = v[6] + f * (v[8] - v[6] + turns); return v[i] - v[2 + i] - v[4] * (i ? std::sin(t) : std::cos(t)); }, [=](const double* v, double* g) {
+                        const double t = v[6] + f * (v[8] - v[6] + turns), d = v[4] * (i ? -std::cos(t) : std::sin(t)); g[i] = 1; g[2 + i] = -1; g[4] = i ? -std::sin(t) : -std::cos(t); g[6] = (1 - f) * d; g[8] = f * d; });
+                } else {
+                    const Geometry* g = geo(k.b.geo); if (!(ok = g && (g->type == Geo::Spline || g->type == Geo::Ellipse))) break;
+                    Slot& s = slot[k.b.geo]; std::vector<GCS::Point> all = s.k; auto& shared_ = walks[k.b.geo];
+                    if (!shared_) shared_ = std::make_shared<AlongShared>();
+                    if (g->type == Geo::Ellipse) shared_->at = [](const double* v, const std::vector<double>& parts) { const Oval o(v + 2); const V2 ends[2] = {{v[8], v[9]}, {v[10], v[11]}}; return alongOval(o.c, o.a, o.b, ends, parts); };
+                    if (g->type == Geo::Ellipse && !g->part()) shared_->at = [](const double* v, const std::vector<double>& parts) { const Oval o(v + 2); return alongOval(o.c, o.a, o.b, nullptr, parts); };
+                    if (g->type == Geo::Spline) { std::array<int, 2> out{0, 0}; for (int e : {0, 1}) if (s.turns[e]) { out[e] = 2 + 2 * (int)all.size(); all.push_back(s.e[e].p2); } shared_->at = [out, g = *g](const double* v, const std::vector<double>& parts) { return along(splineFrom(g, out.data(), v), parts); }; }
+                    shared_->parts.push_back(f); for (bool y : {false, true}) { auto* c = new AlongCurve(shared_, shared_->parts.size() - 1, y, *pa, all); c->setTag(tag); sys.addConstraint(c); }
+                }
+                break;
+            }
             case Con::Tangent:
                 if (k.a.pos == Center || k.b.pos == Center) { ok = false; break; }   // A curve has no direction at its center.
                 if (pa && pb && k.a.pos != Edge && k.b.pos != Edge) {
@@ -1061,6 +1124,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
     }
     // With drag, the solver cannot always reach the target. The geometry stays correct.
     if (st != GCS::SolveStatus::Success && st != GCS::SolveStatus::Converged) { res.error = "The solver found no solution"; return res; }
+    for (auto& [a, b, turns] : spans) if (const double w = *b - *a + turns; !(w > 1e-6 && w < 2 * kPi + 1e-9)) { res.error = "An arc with points at equal lengths cannot become zero"; return res; }   // The end went past the start.
     double far = 1e3; for (auto& g : geos) for (double v : g.v) far = std::max(far, std::fabs(v));
     for (double* p : unknown) if (!(std::fabs(*p) < 100 * far)) {   // Constraints that do not agree can move a point almost without end. A file with this point does not open.
         res.error = "The solver found no solution"; return res; }

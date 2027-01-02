@@ -3,6 +3,7 @@
 #include "session_util.h"
 #include "datum.h"
 #include "edge_dims.h"
+#include "along.h"
 #include "sketch_touch.h"
 namespace vrcad {
 // ---------------------------------------------------------------- Evaluator
@@ -287,8 +288,8 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     else if (op == "construction") { for (int i : ints(c, "ids")) if (auto* g = s.geo(i); g && g->outline.empty()) g->construction = flag(c, "on"); }
     else if (op == "add_point") { if (const std::string e = s.addKnot(num(c, "geo"), pt(c.at("point"))); !e.empty()) bad(e); }
     else if (op == "remove_point") { if (const std::string e = s.removeKnot(num(c, "geo"), num(c, "pos")); !e.empty()) bad(e); }
-    else if (op == "split") { int made = 0; if (const std::string e = s.split(num(c, "geo"), pt(c.at("point")), made); !e.empty()) bad(e); out["ids"] = {num(c, "geo"), made}; }
-    else if (op == "trim") { if (!s.trim(num(c, "geo"), pt(c.at("point")), &wish)) bad("Trim cannot use this curve"); }
+    else if (op == "split") { int made = 0; s.releaseAlong(num(c, "geo")); if (const std::string e = s.split(num(c, "geo"), pt(c.at("point")), made); !e.empty()) bad(e); out["ids"] = {num(c, "geo"), made}; }
+    else if (op == "trim") { s.releaseAlong(num(c, "geo")); if (!s.trim(num(c, "geo"), pt(c.at("point")), &wish)) bad("Trim cannot use this curve"); }
     else if (op == "fillet" || op == "chamfer") {
         const bool cut = op == "chamfer"; const char* size = cut ? "distance" : "radius";
         std::vector<int> l = c.contains("a") ? std::vector<int>{num(c, "a"), num(c, "b")} : ints(c, "ids"); std::vector<Ref> p; if (c.contains("points")) for (auto& q : c["points"]) p.push_back({q.at("geo").get<int>(), q.at("pos").get<int>()});
@@ -415,6 +416,22 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         if (op == "touching") { json l = json::array(); for (auto& t : all) { json line = json::array(), at = json::array(); for (V2 q : shapeOf(t, kind).polyline()) line.push_back(jp(q)); for (V2 q : t.at) at.push_back(jp(q)); l.push_back({{"line", line}, {"at", at}, {"radius", t.r}}); } out["solutions"] = l; return out; }
         const int i = num(c, "pick"); if (i < 0 || i >= (int)all.size()) bad("This solution does not exist");
         out["ids"] = {addTouch(s, all[(size_t)i], kind, curves, text(c, "radius"))};
+    } else if (op == "middle_line" || op == "cross_line" || op == "divide" || op == "show") {   // "show" only gives the new geometry.
+        const bool show = op == "show"; const std::string kind = show ? text(c, "op") : op; json lines = json::array(), points = json::array();
+        if (kind == "middle_line") {
+            const auto l = ints(c, "curves"); if (l.size() != 2) bad("Select two lines"); const auto all = middleLines(s, l[0], l[1]); if (all.empty()) bad("Select two lines that are not on one line");
+            const int i = num(c, "pick"); if (i < 0 || i >= (int)all.size()) bad("This solution does not exist"); for (auto& q : all) lines.push_back({jp(q.a), jp(q.b)}); if (!show) out["ids"] = {addMiddleLine(s, l[0], l[1], all[(size_t)i])};
+        } else if (kind == "cross_line") {
+            const int geo = num(c, "geo"); Ref from; if (c.contains("ref") && c["ref"].is_object()) from = {num(c["ref"], "geo"), num(c["ref"], "pos")}; V2 a = from.geo > 0 && s.geo(from.geo) ? s.geo(from.geo)->at(from.pos) : from.geo < 0 ? V2{0, 0} : pt(c.at("from")), b, d;
+            if (!crossPoint(s, a, geo, c.contains("near") ? pt(c["near"]) : a, b, d)) bad("No line from this point is perpendicular to the curve");
+            if (flag(c, "on")) { a = b; if (!crossPoint(s, a, geo, a, b, d)) bad("No line from this point is perpendicular to the curve"); a = b; }   // The place on the curve is the start.
+            const bool on = std::hypot(a.x - b.x, a.y - b.y) < 1e-6; if (on) { const V2 to = pt(c.at("to")); const double t = (to.x - a.x) * d.x + (to.y - a.y) * d.y; b = {a.x + t * d.x, a.y + t * d.y}; if (std::fabs(t) < 1e-3) { if (!show) bad("The line has no length"); b = a; } }
+            lines.push_back({jp(a), jp(b)}); out["on"] = on; if (!show) out["ids"] = {addCrossLine(s, geo, from, a, b, on, wish)};
+        } else if (kind == "divide") {
+            const int geo = num(c, "geo"), n = (int)std::lround(value(c, "count", v)); const Geometry* g = s.geo(geo); if (!g || g->type == Geo::Point) bad("Select a line or a curve"); if (n < 1 || n > 100) bad("Use 1 to 100 points");
+            for (V2 q : along(*g, dividing(*g, n, flag(c, "ends")))) points.push_back(jp(q)); if (points.size() != (size_t)n) bad("Select a line or a curve"); if (!show) out["ids"] = addDivision(s, geo, n, flag(c, "ends"), wish);
+        } else bad("Unknown command: sketch." + kind);
+        if (show) { out["lines"] = lines; out["points"] = points; return out; }
     } else if (op == "constrain_all") {
         std::vector<Ref> refs; for (auto& r : c.at("refs")) refs.push_back({num(r, "geo"), num(r, "pos")});
         const auto all = s.forAll(text(c, "type"), refs); if (all.empty()) bad("This constraint cannot use the selected geometry");

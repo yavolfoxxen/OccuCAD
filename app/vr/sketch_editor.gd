@@ -18,6 +18,7 @@ const CompleteSketch := preload("complete_sketch.gd")
 const SizeTable := preload("size_table.gd")
 const FreePull := preload("free_pull.gd")
 const TouchTool := preload("touch_tool.gd")
+const GuideTool := preload("guide_tool.gd")
 const ConstrainAll := preload("constrain_all.gd")
 const AppLog := preload("res://app_log.gd")
 
@@ -87,6 +88,7 @@ const HOW := {
 	"coincident": "Select two points.", "point_on": "Select a point and a curve.", "midpoint": "Select a point and a line.",
 	"touch_circle": "Select three lines, circles or arcs. Or select two, then type the radius.", "touch_arc": "Select two lines, circles or arcs. Then type the radius.", "touch_line": "Select two circles or arcs.",
 	"symmetric": "Select two points, lines, circles or arcs. Then select the mirror line.",
+	"middle_line": "Select two lines.", "cross_line": "Select a point, then a line or a curve.", "divide": "Select a line or a curve. Then set the number of points.",
 	"same_line": "Select two lines.", "same_centre": "Select two circles or arcs.", "even": "Select three points, circles or parallel lines.", "lock": "Select a point.", "corner": "Select a corner, or two lines or arcs that touch.",
 	"cut_corner": "Select a corner, or two lines or arcs that touch.",
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
@@ -155,6 +157,8 @@ var complete := CompleteSketch.new()
 var sizes := SizeTable.new()
 var free_pull := FreePull.new()
 var touch := TouchTool.new()
+var guides := GuideTool.new()
+var divisions := 5             # For "Equal points"
 var many := ConstrainAll.new()
 var revision := 0               # A new number after each change of the sketch
 var _dim_type := ""             # The direction that the thumbstick selected. Empty: the pointer selects it.
@@ -187,6 +191,7 @@ func set_tool(t: String) -> void:
 	if tool == "complete_sketch" and t != tool:
 		view.fresh.clear()
 	touch.clear()
+	guides.clear()
 	tool = t
 	placed.clear()
 	_first = null
@@ -225,6 +230,7 @@ func changed() -> void:
 	if tool == "complete_sketch":
 		complete.changed()
 	touch.changed()
+	guides.changed()
 	if _dim.any(func(r: Dictionary) -> bool: return int(r["geo"]) > 0 and not view.lines.has(int(r["geo"]))):
 		_dim = []
 	var left: Array[Dictionary] = []
@@ -810,9 +816,12 @@ func action(t: String) -> void:
 				else:
 					selection = keep
 			else:
+				var old := selection.duplicate()
 				if t != "select":
 					selection.clear()
 				set_tool(t)
+				if GuideTool.TOOLS.has(t):
+					guides.start(old)
 
 ## The selected text, or 0.
 func _text_selected() -> int:
@@ -1388,6 +1397,12 @@ func _buttons(main: Variant, p: Vector2) -> void:
 	if tool == "fit_scan":
 		_fit_scan(main, p)
 		return
+	if GuideTool.TOOLS.has(tool):
+		if main.step != Vector2i.ZERO and not main.low:
+			guides.step(Vector2i(main.step))
+		elif main.trigger_down:
+			guides.click(hover, p)
+		return
 	if TouchTool.TOOLS.has(tool):
 		if main.step.x != 0 and not main.low:
 			touch.next(signi(main.step.x))
@@ -1621,6 +1636,8 @@ func number_field() -> Callable:
 		return ui.photo.sizes.ask.bind(n) if n >= 0 else Callable()
 	if tool == "polygon":   # The thumbstick changes these two numbers.
 		return _ask_number.bind("Number of sides", "sides", 3, 24)
+	if tool == "divide":
+		return _ask_number.bind("Number of points", "divisions", 2, 100)
 	if tool == "linear2d" and placed.is_empty():
 		return _ask_number.bind("Number of copies, with the first", "copies", 2, 100)
 	if not DRAW.has(tool) or tool == "spline":
@@ -2060,6 +2077,8 @@ func back() -> bool:
 			_arc = false
 		_dirty = true
 		return true
+	if GuideTool.TOOLS.has(tool) and guides.back():
+		return true
 	if TouchTool.TOOLS.has(tool) and touch.back():
 		return true
 	if tool == "complete_sketch":
@@ -2089,6 +2108,8 @@ func prompt() -> String:
 		if not DimensionTypes.types(view, _dim).is_empty():
 			return "Dimension: %s. Thumbstick left or right: a different type. Pull the trigger." % _kind_name(_dim_kind(Vector2.ZERO)).to_lower()
 		return "Dimension: move above, below or to the side of the points. Pull the trigger."
+	if GuideTool.TOOLS.has(tool):
+		return guides.prompt()
 	if TouchTool.TOOLS.has(tool):
 		return touch.prompt()
 	if tool == "complete_sketch":
@@ -2308,6 +2329,10 @@ func _draw_overlay(at: Variant) -> void:
 				r.path(l, _w, Color(U.C_SNAP, 0.55))
 			r.path(ui.photo.lines(PackedInt32Array([i]))[0], _w * 1.8, U.C_ACCENT)
 			info = "Push the thumbstick in: all %d edges" % full.size() if full.size() > 1 else ""
+	elif at != null and GuideTool.TOOLS.has(tool):
+		if hover != null and view.lines.has(int(hover["geo"])):
+			r.path(view.lines[int(hover["geo"])], _w * 1.8, U.C_SNAP)
+		info = guides.draw(r, _w, hover, at)
 	elif at != null and TouchTool.TOOLS.has(tool):
 		info = touch.draw(r, _w)
 		if hover != null and view.lines.has(int(hover["geo"])) and touch.list.is_empty():

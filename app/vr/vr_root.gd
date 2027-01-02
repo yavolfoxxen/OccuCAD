@@ -264,6 +264,7 @@ func _build() -> void:
 	sketch.free_pull.ui = self
 	sketch.touch.ui = self
 	sketch.many.ui = self
+	sketch.guides.ui = self
 	part.ui = self
 	feature_table.ui = self
 	sketch_dims.ui = self

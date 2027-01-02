@@ -69,7 +69,7 @@ static Sketch sketchFrom(const json& j) {
         s.geos.push_back(g);
     }
     for (auto& o : j.at("cons")) {
-        Constraint c; c.id = o.at("id"); int t = o.at("t"); if (t < 0 || t > 23) bad("The file is not correct"); c.type = (Con)t; auto& r = o.at("r");
+        Constraint c; c.id = o.at("id"); int t = o.at("t"); if (t < 0 || t > 25) bad("The file is not correct"); c.type = (Con)t; auto& r = o.at("r");
         c.a = {r.at(0), r.at(1)}; c.b = {r.at(2), r.at(3)}; c.c = {r.at(4), r.at(5)}; c.expr = o.at("e"); c.value = o.at("v");
         if (flag(o, "ref")) { c.reference = true; c.expr.clear(); c.name = text(o, "n"); if (!c.name.empty() && !validName(c.name)) bad("The file is not correct"); }
         c.weak = flag(o, "weak");
@@ -109,7 +109,7 @@ static const std::set<std::string> kNew9 = {
 };
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
-    for (auto& f : d.features) if ((f.sketch && std::any_of(f.sketch->cons.begin(), f.sketch->cons.end(), [](auto& k) { return k.type == Con::Even; })) || (f.part && fileVersion(f.part->doc()) > 19)) return 20;
+    for (auto& f : d.features) if ((f.sketch && std::any_of(f.sketch->cons.begin(), f.sketch->cons.end(), [](auto& k) { return k.type >= Con::Even || (k.type == Con::Perpendicular && k.a.pos != Edge); })) || (f.part && fileVersion(f.part->doc()) > 19)) return 20;
     for (auto& s : d.sculptures) if (s.format > 3) return 19;
     for (auto& f : d.features) if (f.part && fileVersion(f.part->doc()) > 18) return 19;
     auto needs18 = [&](const Sketch& s) {

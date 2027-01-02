@@ -100,7 +100,7 @@ const ABC: Array[String] = ["a", "b", "c"]
 # The two triangles of an icon, and their positions in the icon picture.
 static var _quad := PackedVector3Array([Vector3(-1, 1, 0), Vector3(1, 1, 0), Vector3(1, -1, 0), Vector3(-1, 1, 0), Vector3(1, -1, 0), Vector3(-1, -1, 0)])
 static var _quad_uv := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)])
-const ICONS := ["horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "symmetric", "point_on", "lock", "even"]
+const ICONS := ["horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "symmetric", "point_on", "lock", "even", "middle_line"]
 
 func load_sketch(sk: Dictionary) -> void:
 	data = sk

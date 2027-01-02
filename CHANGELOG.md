@@ -2,13 +2,17 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## 0.30.0 (2027-01-02)
+## Not released
 
-- "Model geometry" in a sketch also shows construction planes, axes and points. Select them, or snap to them. The guide line follows the object. No person tested this in a headset.
+- New in "Change" > "Guides": "Middle line", "Line across curve" and "Equal points", which puts points at equal distances along a curve. "Guide line" is now also in this group. A long pull of a point can succeed in small steps if one step has no solution (#603). No person tested this in a headset.
 - "Parallel", "Equal", "Horizontal" and "Vertical" accept many elements, and "Symmetric" accepts lines, circles and arcs. New: "Same line", "Same centre" and "Equal distances". The hand panel marks a constraint that is already there, and a push removes it (#602). No person tested this in a headset.
 - "Tangent circle", "Tangent arc" and "Tangent line" draw a curve that touches two or three curves (#600). They are in "Circle", "More circles", together with the circle through three points. No person tested this in a headset.
 - "Free pull" moves elements that have a size, and the size gets the new value (#601). The automatic sizes of "Complete sketch" always do this. No person tested this in a headset.
 - "All sizes" shows the sizes of a sketch in one table, and changes many of them in one step (#597). No person tested this in a headset.
+
+## 0.30.0 (2027-01-02)
+
+- "Model geometry" in a sketch also shows construction planes, axes and points. Select them, or snap to them. The guide line follows the object. No person tested this in a headset.
 - "Complete sketch" adds the constraints and sizes that are missing (#596). No person tested this in a headset.
 - "Dimension" accepts a circle with a line, a point or a second circle. Thumbstick left or right: nearest edge, centre or farthest edge (#598). No person tested this in a headset.
 - "Dimension" of an arc: radius, diameter, angle or length (#598).

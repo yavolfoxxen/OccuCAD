@@ -2,6 +2,7 @@
 #include "session.h"
 #include "plate.h"
 #include "sparse_pivot.h"
+#include "spline.h"
 #include "sparse_step.h"
 #include "qp_eq.h"
 #include <chrono>
@@ -4423,8 +4424,50 @@ static void constrainAllTest() {
     const int u = add("line", {{0, 100}, {20, 100}}), v = add("line", {{30, 103}, {50, 99}}), w = add("point", {{70, 104}}); CHECK(all("same_line", {e(u), e(w), e(v)}) == 3); NEAR(geom(v).v[1], geom(w).v[1], 2); 
     const int l = add("line", {{10, 200}, {20, 220}}), m = add("line", {{-21, 222}, {-9, 201}}); CHECK(all("symmetric", {e(l), e(m), e(-2)}) == 2); NEAR(geom(l).v[0], -geom(m).v[2], 1e-6); NEAR(geom(l).v[3], geom(m).v[1], 1e-6);
     const int x = add("circle", {{30, 300}, {35, 300}}), y = add("circle", {{-33, 302}, {-40, 300}}); CHECK(all("symmetric", {e(x), e(y), e(-2)}) == 2); NEAR(geom(x).v[2], geom(y).v[2], 1e-6); NEAR(geom(x).v[0], -geom(y).v[0], 1e-6);
-    const std::string file = "even.vrcad"; ok(s, {{"cmd", "save"}, {"path", file}}); { std::ifstream in(file); json j; in >> j; CHECK(j["version"] == 19); } Session z; ok(z, {{"cmd", "load"}, {"path", file}}); CHECK(sk(z, k)["dof"] == sk(s, k)["dof"]);
+    const std::string file = "even.vrcad"; ok(s, {{"cmd", "save"}, {"path", file}}); { std::ifstream in(file); json j; in >> j; CHECK(j["version"] == 20); } Session z; ok(z, {{"cmd", "load"}, {"path", file}}); CHECK(sk(z, k)["dof"] == sk(s, k)["dof"]);
     err(s, {{"cmd", "sketch.constrain_all"}, {"type", "even"}, {"refs", {e(a), e(o), e(b)}}}); err(s, {{"cmd", "sketch.constrain_all"}, {"type", "equal"}, {"refs", {e(a), e(o)}}});
+}
+// The middle line of two lines, a line across a curve, and points at equal lengths
+static std::vector<V2> denseLine(const Geometry& g) {
+    std::vector<V2> v; if (g.type == Geo::Spline) { const SplineCurve c(g); for (double u : c.steps(8000)) v.push_back(c.at(u)); }
+    else if (g.type == Geo::Line) { const V2 a = g.at(Start), b = g.at(End); for (int i = 0; i <= 20000; ++i) v.push_back({a.x + (b.x - a.x) * i / 20000, a.y + (b.y - a.y) * i / 20000}); } else v = g.polyline(40000);
+    return v;
+}
+static void guideLinesTest() {
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; auto add = [&](const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"][0].get<int>(); };
+    auto geom = [&](int id) { std::map<int, SketchShown> x; s.state(&x); return *x.at(k).sketch->geo(id); }; auto good = [&] { const json x = sk(s, k); CHECK(x["redundant"].empty()); return x["dof"].get<int>(); };
+    auto line = [&](int id) { const Geometry g = geom(id); return std::array<V2, 2>{g.at(Start), g.at(End)}; }; auto away = [&](V2 p, int id) { const auto [a, b] = line(id); return ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / std::hypot(b.x - a.x, b.y - a.y); };
+    auto drag = [&](int id, int pos, double x, double y) { ok(s, {{"cmd", "sketch.drag"}, {"geo", id}, {"pos", pos}, {"to", {x, y}}}); };
+    // Middle lines: parallel lines, lines with an angle, and a line with an axis
+    const int a = add("line", {{0, 0}, {40, 0}}), b = add("line", {{0, 20}, {30, 20}}); const int m = ok(s, {{"cmd", "sketch.middle_line"}, {"curves", {a, b}}, {"pick", 0}})["ids"][0]; CHECK(geom(m).construction); NEAR(line(m)[0].y, 10, 1e-9); NEAR(line(m)[1].x, 40, 1e-9);
+    drag(b, 2, 30, 34); good(); for (V2 p : line(m)) NEAR(std::fabs(away(p, a)), std::fabs(away(p, b)), 1e-6); CHECK(std::fabs(away(line(b)[1], a)) > 20);
+    const int c = add("line", {{100, 0}, {140, 0}}), d = add("line", {{100, 0}, {100, 30}}); const json show = ok(s, {{"cmd", "sketch.show"}, {"op", "middle_line"}, {"curves", {c, d}}}); CHECK(show["lines"].size() == 2);
+    const int n = ok(s, {{"cmd", "sketch.middle_line"}, {"curves", {c, d}}, {"pick", 0}})["ids"][0], o = ok(s, {{"cmd", "sketch.middle_line"}, {"curves", {c, d}}, {"pick", 1}})["ids"][0]; good();
+    { const auto l = line(n); NEAR(l[1].x - l[0].x, l[1].y - l[0].y, 1e-6); const auto q = line(o); NEAR(q[1].x - q[0].x, -(q[1].y - q[0].y), 1e-6); } drag(d, 2, 130, 30); good(); for (int i : {n, o}) for (V2 p : line(i)) NEAR(std::fabs(away(p, c)), std::fabs(away(p, d)), 1e-6);
+    const int f = ok(s, {{"cmd", "sketch.middle_line"}, {"curves", {-1, d}}, {"pick", 0}})["ids"][0]; good(); for (V2 p : line(f)) NEAR(std::fabs(p.y), std::fabs(away(p, d)), 1e-6);
+    err(s, {{"cmd", "sketch.middle_line"}, {"curves", {a, a}}, {"pick", 0}}); err(s, {{"cmd", "sketch.middle_line"}, {"curves", {c, -1}}, {"pick", 0}});
+    // Lines across curves
+    const int circle = add("circle", {{0, 200}, {20, 200}}), arc = add("arc_center", {{100, 200}, {120, 200}, {100, 220}}), oval = add("ellipse", {{200, 200}, {230, 200}, {200, 215}}), curve = add("spline", {{300, 200}, {320, 215}, {340, 195}, {360, 210}});
+    auto crossed = [&](int id, double x, double y, double nx, double ny) { const json r = ok(s, {{"cmd", "sketch.cross_line"}, {"geo", id}, {"from", {x, y}}, {"near", {nx, ny}}, {"to", {x + 9, y + 12}}}); good(); return r["ids"][0].get<int>(); };
+    auto square = [&](int id, int g, int pos = End) {   // The direction of the curve at the end of the line, from two near points
+        const auto l = line(id); const V2 p = l[pos == End]; const auto poly = denseLine(geom(g)); double best = 1e300; size_t at = 1; for (size_t i = 1; i + 1 < poly.size(); ++i) if (const double f = std::hypot(poly[i].x - p.x, poly[i].y - p.y); f < best) { best = f; at = i; }
+        const V2 t{poly[at + 1].x - poly[at - 1].x, poly[at + 1].y - poly[at - 1].y}, q{l[1].x - l[0].x, l[1].y - l[0].y}; CHECK(best < 0.1); NEAR((t.x * q.x + t.y * q.y) / std::hypot(t.x, t.y) / std::hypot(q.x, q.y), 0, 2e-3); };
+    for (auto [id, x, y, nx, ny] : {std::tuple{circle, 30., 230., 14., 214.}, {circle, 30., 230., -14., 186.}, {arc, 130., 230., 114., 214.}, {oval, 240., 230., 225., 207.}, {oval, 205., 203., 200., 185.}, {curve, 330., 240., 322., 215.}, {a, 20., 15., 20., 0.}}) { const int l = crossed(id, x, y, nx, ny); square(l, id); }
+    const int p0 = add("point", {{230, 200}}); ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", {{"geo", p0}, {"pos", 1}}}, {"b", {{"geo", oval}, {"pos", 1}}}}); const json on = ok(s, {{"cmd", "sketch.cross_line"}, {"geo", oval}, {"ref", {{"geo", p0}, {"pos", 1}}}, {"to", {250, 204}}}); CHECK(on["on"] == true); good(); NEAR(line(on["ids"][0])[1].x, 250, 1e-6); square(on["ids"][0], oval, Start);
+    const int w = crossed(curve, 330, 180, 340, 195); drag(curve, 12, 345, 190); good(); square(w, curve); drag(oval, 1, 226, 212); good(); square(on["ids"][0], oval, Start);
+    err(s, {{"cmd", "sketch.cross_line"}, {"geo", circle}, {"from", {0, 200}}, {"near", {20, 200}}, {"to", {0, 0}}});
+    // Points at equal lengths. They follow a change of the curve.
+    Session u; const int z = ok(u, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; auto make = [&](const char* kind, json p) { return ok(u, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"][0].get<int>(); }; auto of = [&](int id) { std::map<int, SketchShown> x; u.state(&x); return *x.at(z).sketch->geo(id); };
+    auto same = [&](const std::vector<int>& ids, int g, bool closed, bool ends) {
+        const auto poly = denseLine(of(g)); std::vector<double> at; double all = 0; std::vector<double> best(ids.size(), 1e300); at.resize(ids.size()); std::vector<V2> q; for (int i : ids) q.push_back(of(i).at(Start));
+        for (size_t i = 0; i < poly.size(); ++i) { if (i) all += std::hypot(poly[i].x - poly[i - 1].x, poly[i].y - poly[i - 1].y); for (size_t j = 0; j < q.size(); ++j) if (const double e = std::hypot(poly[i].x - q[j].x, poly[i].y - q[j].y); e < best[j] - 1e-9) { best[j] = e; at[j] = all; } }
+        const double step = all / (closed ? (double)ids.size() : ends ? (double)ids.size() - 1 : (double)ids.size() + 1); for (size_t j = 0; j < q.size(); ++j) { CHECK(best[j] < 0.05); const double want = closed || ends ? step * (double)j : step * ((double)j + 1); NEAR(std::min(std::fabs(at[j] - want), closed ? std::fabs(at[j] - want - all) + std::fabs(at[j] - want + all) : 1e9), 0, all * 1e-3); } };
+    const int l = make("line", {{0, 0}, {50, 10}}), r = make("arc_center", {{100, 0}, {120, 0}, {80, 1}}), e = make("ellipse", {{200, 0}, {230, 0}, {200, 8}}), h = make("spline", {{300, 0}, {310, 25}, {330, -10}, {370, 5}}), i = make("circle", {{0, 100}, {20, 100}}); std::vector<std::pair<std::vector<int>, int>> sets;
+    for (int g : {l, r, e, h, i}) for (bool ends : {true, false}) { const json x = ok(u, {{"cmd", "sketch.divide"}, {"geo", g}, {"count", "7"}, {"ends", ends}}); CHECK(x["ids"].size() == 7); sets.push_back({x["ids"].get<std::vector<int>>(), g}); }
+    auto test = [&] { CHECK(sk(u, z)["redundant"].empty()); for (size_t j = 0; j < sets.size(); ++j) if (sets[j].second != i) same(sets[j].first, sets[j].second, sets[j].second == e, j % 2 == 0); }; test(); CHECK(sk(u, z)["dof"] == 4 + 5 + 5 + 8 + 3);
+    auto pull = [&](int g, int pos, double x, double y) { ok(u, {{"cmd", "sketch.drag"}, {"geo", g}, {"pos", pos}, {"to", {x, y}}}); }; pull(l, 2, 20, 60); pull(r, 2, 100, 30); pull(e, 1, 220, 25); pull(h, 12, 345, -30); pull(h, 11, 312, 30); test(); pull(sets[6].first[3], 1, 335, 20); test();
+    const std::string file = "along.vrcad"; ok(u, {{"cmd", "save"}, {"path", file}}); Session y; ok(y, {{"cmd", "load"}, {"path", file}}); CHECK(sk(y, z)["dof"] == sk(u, z)["dof"]);
+    err(u, {{"cmd", "sketch.divide"}, {"geo", l}, {"count", "0"}}); const V2 p3 = of(sets[0].first[3]).at(Start); ok(u, {{"cmd", "sketch.split"}, {"geo", l}, {"point", {5, 15}}}); NEAR(of(sets[0].first[3]).at(Start).x, p3.x, 1e-6);
 }
 // Circles, arcs and lines that touch two or three curves. Each one follows a change.
 static void sketchTouchTest() {
@@ -5398,7 +5441,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"edge dimensions", edgeDimsTest}, {"complete sketch", completeTest}, {"scale of screw posts", scalePostsTest}, {"all sizes", setValuesTest}, {"free pull", freePullTest}, {"touching curves", sketchTouchTest}, {"constrain all", constrainAllTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"edge dimensions", edgeDimsTest}, {"complete sketch", completeTest}, {"scale of screw posts", scalePostsTest}, {"all sizes", setValuesTest}, {"free pull", freePullTest}, {"touching curves", sketchTouchTest}, {"constrain all", constrainAllTest}, {"guide lines", guideLinesTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},

@@ -2,6 +2,7 @@
 // Draws random sketches with direct commands to the core, and examines each result with its own calculation.
 // Usage: sketch_fuzz <first seed> <number of seeds> [steps]    TRACE=1 shows the commands. LOAD=1 saves and loads after each step. JUMP=1 also shows small changes of a size that move a point far.
 #include "session.h"
+#include "along.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -65,6 +66,8 @@ struct Examine {
                 for (double v : {D - x - y, cb ? std::fabs(x - y) - D : 1e9}) e = std::min(e, std::fabs(v - w)); return e;
             }
             case Con::Even: return pa && pb && pc ? std::fabs(len(sub(p, q)) - len(sub(q, m))) : lb && (pa || la) && (pc || lc) ? std::fabs(beside(pa ? p : a, c, d) - beside(pc ? m : e, c, d)) : 0;
+            case Con::Middle: { if (!la || !lb || !lc) return 0; double w = 0; for (V2 z : {a, b}) { const V2 u = sub(d, c); const double t = dot(sub(z, c), u) / dot(u, u); w = std::max(w, beside({2 * (c.x + t * u.x) - z.x, 2 * (c.y + t * u.y) - z.y}, e, f)); } return w; }
+            case Con::Along: { const Geometry* g = s.geo(k.b.geo); if (!pa || !g) return 0; const auto v = along(*g, {k.value}); return v.empty() ? 0 : len(sub(p, v[0])); }
             case Con::Across: return pa && lb ? std::fabs(2 * beside(p, c, d) - k.value) : 0;
             case Con::ArcLength: case Con::ArcAngle: { if (!ca || ca->type != Geo::Arc) return 0; double t = std::fmod(ca->v[4] - ca->v[3], 2 * kPi); if (t <= 0) t += 2 * kPi; return k.type == Con::ArcLength ? std::fabs(t * ca->v[2] - k.value) : std::fabs(t - k.value * kPi / 180); }
             default: return 0;
@@ -124,10 +127,13 @@ int main(int n, char** a) {
             else if (kind == 27) { if (R(2)) c = {{"cmd", "sketch.delete"}, {"ids", ids()}}; else c = {{"cmd", "sketch.unconstrain"}, {"constraint", pick(co)}}; if (R(2)) c = {{"cmd", "sketch.construction"}, {"ids", ids()}, {"on", R(2) > 0}}; }
             else if (kind == 28) { if (R(2)) c = {{"cmd", "sketch.add_point"}, {"geo", typed(Geo::Spline)}, {"point", {X(), X()}}}; else c = {{"cmd", "sketch.remove_point"}, {"geo", typed(Geo::Spline)}, {"pos", R(2) ? 1 + R(2) : 10 + R(4)}}; if (!R(3)) c = {{"cmd", "sketch.reference"}, {"constraint", pick(co)}, {"on", R(2) > 0}}; }
             else c = {{"cmd", "var.set"}, {"name", "w"}, {"expr", number(U(3, 40))}};
-            if (seed >= 20000 && !g.empty() && !R(7)) switch (R(5)) {   // "Complete sketch", "All sizes" and "Free pull"
+            if (seed >= 20000 && !g.empty() && !R(7)) switch (R(8)) {   // "Complete sketch", "All sizes" and "Free pull"
                 case 0: c = {{"cmd", "sketch.complete"}, {"constraints", R(4) > 0}, {"sizes", R(4) > 0}}; if (!R(3)) c["ids"] = ids(); break;
                 case 1: { json v = json::array(); const double f = U(0.7, 1.4); for (auto& x : k.cons) if (!x.expr.empty() && !x.reference && R(2)) v.push_back({{"constraint", x.id}, {"expr", number(x.value * (R(3) ? f : U(0.8, 1.2)))}}); if (v.empty()) continue; c = {{"cmd", "sketch.set_values"}, {"values", v}}; if (!R(3)) c["factor"] = f; break; }
                 case 3: { static const char* t[] = {"parallel", "equal", "horizontal", "vertical", "same_line", "same_centre", "symmetric", "even", "even"}; json v = json::array(); const int kind = R(3); for (int i = 2 + R(4); i > 0; --i) v.push_back(kind == 0 ? end() : edge(typed(kind == 1 ? Geo::Line : Geo::Circle))); c = {{"cmd", "sketch.constrain_all"}, {"type", t[R(9)]}, {"refs", v}}; break; }
+                case 4: c = {{"cmd", "sketch.middle_line"}, {"curves", {typed(Geo::Line), R(6) ? typed(Geo::Line) : -1 - R(2)}}, {"pick", R(2)}}; break;
+                case 5: { const int q = pick(g); const Geometry* o = k.geo(q); const V2 z = o ? o->at(Start) : V2{}; c = {{"cmd", "sketch.cross_line"}, {"geo", q}, {"from", {X(), X()}}, {"near", {z.x, z.y}}, {"to", {X(), X()}}, {"on", R(2) == 1}}; if (R(2)) c["ref"] = end(); break; }
+                case 6: c = {{"cmd", "sketch.divide"}, {"geo", pick(g)}, {"count", std::to_string(1 + R(7))}, {"ends", R(2) == 1}}; break;
                 case 2: c = {{"cmd", "sketch.free"}, {"refs", {end()}}, {"formulas", R(2) > 0}}; break;
                 default: { json v = json::array(); for (auto& x : k.cons) if (x.reference) v.push_back(x.id); if (v.empty()) continue; c = {{"cmd", "sketch.hold"}, {"constraints", v}, {"step", R(2)}}; }
             }

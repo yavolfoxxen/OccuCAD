@@ -28,7 +28,7 @@ inline constexpr double kPi = 3.14159265358979323846;
 [[noreturn]] void bad(const std::string& t);
 inline const char* const kGeo[] = {"point", "line", "circle", "arc", "spline", "ellipse"};
 inline const char* const kCon[] = {"coincident", "point_on", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal",
-    "symmetric", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock", "rotated", "shifted", "gap", "far", "axis_diameter", "arc_length", "arc_angle", "even"};
+    "symmetric", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock", "rotated", "shifted", "gap", "far", "axis_diameter", "arc_length", "arc_angle", "even", "middle_line", "along"};
 Con conFrom(const std::string& s);
 V2 pt(const json& j);
 json jp(V2 p);
