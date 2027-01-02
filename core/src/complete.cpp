@@ -59,8 +59,10 @@ Sketch::Completed Sketch::complete(const std::map<std::string, double>& vars, co
     auto use = [&](int a, int b = -1) { return in(a) && in(b) && (open.count(a) || open.count(b)); };
     auto step = [&](const Wish& w) {
         if (w.empty() || !r.dof) return;
-        const Wish good = independentOf(w, vars); if (good.empty()) return;
-        const Sketch was = *this; const SolveResult q = addWishes(good, vars);
+        const Wish good = independentOf(w, vars, 1e-3); if (good.empty()) return;
+        const Sketch was = *this; const int from = nextId; SolveResult q = addWishes(good, vars);
+        // Near a special position, the next solve can find that a new constraint is redundant. Then it goes away.
+        for (int i = 0; i < 3 && q.ok; ++i) { q = solve(vars); std::set<int> no; for (int k : q.redundant) if (k >= from) no.insert(k); if (no.empty()) break; for (int k : no) removeConstraint(k); q = solve(vars); }
         bool ok = q.ok && q.redundant.size() <= r.redundant.size();
         for (size_t i = 0; ok && i < geos.size(); ++i) for (int p : points(geos[i])) ok = ok && dist(geos[i].at(p), was.geos[i].at(p)) < kMoved;
         if (ok) { r = q; see(); } else *this = was;
@@ -163,12 +165,12 @@ Sketch::Completed Sketch::complete(const std::map<std::string, double>& vars, co
     for (auto& k : cons) if (k.id >= first) { const bool size = !k.expr.empty(); k.weak = size; (size ? out.sizes : out.constraints).push_back(k.id); }
     return out;
 }
-// A new constraint that does not agree with the weak sizes: removes those that are not necessary after it. Gives their ids.
-std::vector<int> Sketch::dropWeak(const Constraint& add, const std::map<std::string, double>& vars) {
+// New constraints that do not agree with the weak sizes: removes those that are not necessary after it. Gives their ids.
+std::vector<int> Sketch::dropWeak(const Wish& add, const std::map<std::string, double>& vars) {
     Sketch t = *this; Wish weak; std::vector<int> id, gone;
     std::erase_if(t.cons, [&](auto& k) { if (!k.weak) return false; weak.push_back(k); id.push_back(k.id); return true; });
     if (weak.empty()) return {};
-    t.addConstraint(add.type, add.a, add.b, add.c, add.expr);
+    for (auto& k : add) t.addConstraint(k.type, k.a, k.b, k.c, k.expr);
     const int first = t.nextId; for (auto& k : weak) k.id = first + (int)(&k - weak.data());
     std::set<int> good; for (auto& k : t.independentOf(weak, vars)) good.insert(k.id);
     for (size_t i = 0; i < weak.size(); ++i) if (!good.count(weak[i].id)) gone.push_back(id[i]);

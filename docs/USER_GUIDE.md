@@ -111,12 +111,12 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Item | Tools |
 |---|---|
 | Line | Each line starts at the end of the last line. To stop, push B or close the shape. For a round part, move the thumbstick left or right in the chain. The next part is then an arc that is tangent to the last line or arc. After the arc, the next part is a line again. |
-| Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
+| Circle | Centre circle, Ellipse, Centre arc. In "More circles": 3-point circle, Tangent circle, Tangent arc, Tangent line |
 | Box | Corner box, Centre box, Polygon, Slot. In "Centre box": Centre box, Box at an angle. In "Slot": Slot, Curved slot |
 | Curve | 3-point arc, Extend, Spline, Picture, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points. In "Picture": Picture, Picture edges, Measure picture |
 | Dimension | Length, distance, diameter, radius or angle. Also from the edge of a circle, and along an arc |
-| Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
-| Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Trim": Trim, Split. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. In "Turn": Turn, Scale. |
+| Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same (Same point, Same line, Same centre, Equal distances), Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
+| Change | Trim, Corner, Offset, Mirror, Copy, Model, Guides, Delete. In "Guides": Guide line, Middle line, Line across curve, Equal points. In "Trim": Trim, Split. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. In "Turn": Turn, Scale. |
 | Finish sketch | Closes the sketch. "Pad", "Pocket", "Revolve" and "Hole" also do this. |
 
 Before the first point, move the thumbstick left or right to change between similar tools. For a polygon, move it up or down to change the number of sides. In "Trim", the thumbstick changes to "Extend" and "Split".
@@ -735,6 +735,9 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 - An arc can have a radius, a diameter, an angle or a length. A point or a line can have a distance or a diameter to an axis or to a guide line. Use the thumbstick in the same way.
 - To change the type later, select the dimension and push the thumbstick left or right. The shape does not change.
 - "Complete sketch" on the hand panel adds the constraints and sizes that are missing, with the sizes of now. Pull the trigger to keep them, or push B. Then change the sizes that are not correct. If you add a different size, the app removes one of its own sizes.
+- "All sizes" on the hand panel shows a table. Change as many sizes as you want, then push OK. Use "Keep proportions" for the first correct size of a rough sketch.
+- "Free pull" on the hand panel lets you pull elements that have a size. At the end, the size has the new value, in steps of 1 mm or less. Hold the grip for steps of 0.1 mm.
+- A constraint can use all selected elements, for example five parallel lines. The first one is the master. The hand panel marks a constraint that is already there. Push it again to remove it.
 - To select many elements, stop the tool with B. Then pull the trigger on an empty area and move the hand to make a box.
 - To select a full chain of lines, pull the trigger two times fast on one of them.
 

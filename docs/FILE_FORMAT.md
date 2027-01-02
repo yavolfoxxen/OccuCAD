@@ -29,6 +29,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
+| `21` | A sketch with a constraint type from 23 to 25, also in an inserted part. Or a line that is perpendicular to an ellipse or a spline |
 | `20` | `screws`, `measures`, or `views`. `screws` also in an inserted part |
 | `19` | A sculpture with `format` 4 (paint) |
 | `18` | A sketch with a guide line or a guide point of a `datum`. A sketch with a constraint type from 18 to 22. A fillet with `radius2`, a `linear` with `count2`, `both` or `full`, or a pattern with `skip`. Also in an inserted part |
@@ -176,13 +177,14 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | 2 | `horizontal` | 10 | `distance_x` |
 | 3 | `vertical` | 11 | `distance_y` |
 | 4 | `parallel` | 12 | `radius` |
-| 5 | `perpendicular` | 13 | `diameter` |
+| 5 | `perpendicular`. In `a`, the end of a line is also possible for an ellipse or a spline `b`, from version 21. | 13 | `diameter` |
 | 6 | `tangent` | 14 | `angle` |
 | 7 | `equal` | 15 | `lock` |
 | 16 | `rotated`. `v` is the angle of the copy in degrees. | 17 | `shifted`. `v` is the number of steps from the initial curve. |
 | 18 | `gap` | 19 | `far` |
 | 20 | `axis_diameter` | 21 | `arc_length` |
-| 22 | `arc_angle` | | |
+| 22 | `arc_angle` | 23 | `even` |
+| 24 | `middle_line` | 25 | `along`. `v` is the part of the length of the curve. |
 
 ## Rules for changes
 
