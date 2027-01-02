@@ -1138,6 +1138,15 @@ For a vase, a flower or a knob, select "Repeat around an axis" and type the numb
 
 To make armor or a cover, paint its area with "Mask" and select "Shell from the mask". The shell is a new sculpture.
 
+To paint a sculpture:
+
+1. Open "Brush", then "Paint" on the wheel, and select "Paint". Select a color.
+2. Hold the trigger and move over the surface. Push A to remove paint.
+3. To keep an area clean, paint a mask on it first. "Paint all" gives the color to all clay without the mask.
+4. To use a color of the clay again, select "Pick a color" and point to it.
+
+New clay also gets the selected color. To stop this, select "Select a color", then "Color of the clay". The colors are in the files 3MF, PLY, OBJ and GLB. An STL file cannot have colors. Possibly the program of your printer does not read the colors of a 3MF file.
+
 To make the clay fit a solid, select "Cut solid from clay" and point to the solid. Type the space around it, for example 0.2 mm.
 
 To protect a finished area:

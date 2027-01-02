@@ -96,7 +96,7 @@ surface_way: the mold pulls out this way
 say_larger: make the brush bigger; the brush is too small
 clay_smooth: make it smoother; take the bumps off
 say_delete: throw away the sculpture
-clay_color: i want to paint it blue; use red now
+clay_color: give the sculpture another base color; switch the clay color
 clay_mirror: make it symmetrical; do both sides together
 say_new: start with a new piece
 say_remove: take clay away; dig into it
@@ -120,6 +120,14 @@ clay_divide: cut it in two but keep both
 clay_shell: make a helmet for the head
 clay_stretch: make the whole thing taller
 clay_taper: thinner at the top please
+clay_paint: let me color the surface
+clay_pick: use the color from this point
+clay_blend: make the colors run into each other
+clay_paint_all: make the whole figure this color
+say_no_paint: get rid of the paint here
+say_red: give me a red brush
+say_blue: I would like to paint it blue
+clay_ink: let me choose another paint
 [mesh]
 mesh_point: let me pick corners; i want to grab single dots
 mesh_edge: pick the lines between the corners

@@ -263,7 +263,7 @@ func _draw_line(main: Variant, free: bool, pose: Transform3D) -> void:
 	(_line.material_override as StandardMaterial3D).albedo_color = Color(e.C_REMOVE if e.reverse else e.C_ADD, 0.3)
 
 func put_line(from: Transform3D, r1: float, to: Transform3D, r2: float) -> void:
-	e.node.call("exec", fields({"cmd": "stroke.begin", "tool": "clay", "tip": "ball", "reverse": e.reverse, "mirror": e.mirror, "mirror_x": e._mirror_x}))
+	e.node.call("exec", e.paint.fields(fields({"cmd": "stroke.begin", "tool": "clay", "tip": "ball", "reverse": e.reverse, "mirror": e.mirror, "mirror_x": e._mirror_x})))
 	e.node.call("exec", {"cmd": "stroke.move", "pose": from, "radius": r1})
 	e.node.call("exec", {"cmd": "stroke.move", "pose": to, "radius": r2})
 	e.node.call("exec", {"cmd": "stroke.end"})

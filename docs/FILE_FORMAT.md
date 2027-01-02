@@ -27,11 +27,12 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
+| `19` | A sculpture with `format` 4 (paint) |
 | `18` | A sketch with a guide line or a guide point of a `datum`. A sketch with a constraint type from 18 to 22. A fillet with `radius2`, a `linear` with `count2`, `both` or `full`, or a pattern with `skip`. Also in an inserted part |
 | `17` | A `datum`, a feature or a sketch that uses one, or a solid with `frame` |
 | `16` | A `remove`, also in an inserted part |
 | `15` | An expression with `floor`, `ceil`, `round`, `min` or `max`, or a `gear` with `mate`, `helix`, `herringbone`, `rack` or `bevel`, or a joint with `gear` where one of the two joints is a `slide`, also in an inserted part |
-| `14` | A sketch with `faces`, also in an inserted part. A sculpture with `format` 3 or more |
+| `14` | A sketch with `faces`, also in an inserted part. A sculpture with `format` 3 |
 | `13` | A `screw_post`, also in an inserted part |
 | `12` | A `lid` with `kind` = `clips`, also in an inserted part |
 | `11` | A `wrap`, a `hinge`, a `grid_box`, or a `fill` on a round face or with the shape `grip`, also in an inserted part |

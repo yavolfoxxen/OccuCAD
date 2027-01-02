@@ -403,12 +403,17 @@ These tools are on the wheel while you sculpt. To start, select "Sculpture" in t
 | Texture | Adds a pattern to the surface. Push A to press the pattern in. The size of the pattern follows the size of the brush. | Brush > Surface > Texture | "texture", "add texture" |
 | Pattern of the texture | Selects the pattern: bumps, scales, plates with cracks, stone, or an even layer. | Brush > Surface > Pattern of the texture | "pattern of the texture", "pattern" |
 | Nudge | Pushes the surface in the direction of your hand. | Brush > Surface > Nudge | "nudge", "push the surface", "smear" |
-| Line of clay | Makes a straight tube. Hold the trigger at the start and release it at the end. Change the size of the brush during the pull for a different size at the end. Start near the end of the last line to continue it. Push A to remove clay. | Brush > More > Line of clay | "line of clay", "straight line", "tube" |
-| Steady stroke | The brush follows your hand slowly, for clean lines. Select it again to stop. | Brush > More > Steady stroke | "steady stroke", "steady", "steady hand" |
-| Repeat around an axis | Makes each change at 2 to 16 places around the vertical axis of the clay. Select it again to stop. | Brush > More > Repeat around an axis | "repeat around an axis", "repeat around", "radial symmetry" |
-| Shell from the mask | Makes a new sculpture from the area with the mask, for example armor or a cover. Type the thickness. | Brush > More > Shell from the mask | "shell from the mask", "make shell", "make armor" |
-| Smaller mask | Makes the protected area smaller by three steps of the grid. | Brush > More > Smaller mask | "smaller mask", "shrink mask" |
-| Softer mask | Makes the border of the mask wider. "Pose" then gives a softer joint. | Brush > More > Softer mask | "softer mask", "soft mask", "blur mask" |
+| Line of clay | Makes a straight tube. Hold the trigger at the start and release it at the end. Change the size of the brush during the pull for a different size at the end. Start near the end of the last line to continue it. Push A to remove clay. | Brush > Surface > Line of clay | "line of clay", "straight line", "tube" |
+| Steady stroke | The brush follows your hand slowly, for clean lines. Select it again to stop. | Brush > Surface > Steady stroke | "steady stroke", "steady", "steady hand" |
+| Repeat around an axis | Makes each change at 2 to 16 places around the vertical axis of the clay. Select it again to stop. | Brush > Surface > Repeat around an axis | "repeat around an axis", "repeat around", "radial symmetry" |
+| Shell from the mask | Makes a new sculpture from the area with the mask, for example armor or a cover. Type the thickness. | Solids > Shell from the mask | "shell from the mask", "make shell", "make armor" |
+| Smaller mask | Makes the protected area smaller by three steps of the grid. | Sculpture > Deform > Smaller mask | "smaller mask", "shrink mask" |
+| Softer mask | Makes the border of the mask wider. "Pose" then gives a softer joint. | Sculpture > Deform > Softer mask | "softer mask", "soft mask", "blur mask" |
+| Paint | Adds the selected color to the surface. Push A to remove paint. The mask protects an area. | Brush > Paint > Paint | "paint", "paint clay", "paint brush" |
+| Select a color | Selects the color for "Paint" and for new clay from "Clay", "Line of clay" and stamps. "Color of the clay" goes back to new clay without paint. | Brush > Paint > Select a color | "select a color", "select color", "choose a color", "palette" |
+| Pick a color | Takes the color from a point of the clay. | Brush > Paint > Pick a color | "pick a color", "pick color", "take this color" |
+| Soften colors | Makes the border between two colors soft. | Brush > Paint > Soften colors | "soften colors", "blend colors" |
+| Paint all | Gives the selected color to all clay without the mask. | Brush > Paint > Paint all | "paint all", "paint everything" |
 | Pose | Moves and turns all clay without the mask. Hold the trigger: a copy follows your hand. Release the trigger to move the clay. | Sculpture > Deform > Pose | "pose", "pose clay", "move free clay" |
 | Bend clay | Bends all of the clay. Select the long direction and type the angle. An angle below 0 bends to the other side. | Sculpture > Deform > Bend clay | "bend clay", "bend" |
 | Stretch clay | Makes the clay longer or shorter in one direction. Type the factor. | Sculpture > Deform > Stretch clay | "stretch clay", "stretch" |
@@ -419,6 +424,7 @@ These tools are on the wheel while you sculpt. To start, select "Sculpture" in t
 These functions are not on the wheel. Say them while you sculpt:
 
 - "remove clay", "remove" or "erase": the brush removes clay.
+- "paint red" or "red paint": "Paint" with this color. Also: orange, yellow, green, blue, purple, pink, brown, white, black. "remove paint": the brush removes the paint.
 - "carve" or "carve clay": "Build up" removes layers. "fill hollows" or "fill the hollows": "Scrape" fills hollows. "sharpen" or "sharpen details": "Smooth clay" makes details stronger.
 - "larger brush" or "smaller brush" (also "larger", "bigger", "smaller"): changes the size of the brush.
 - "size of the brush" or "brush size": type or say the radius.

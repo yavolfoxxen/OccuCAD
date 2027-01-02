@@ -121,18 +121,28 @@ void Clay::put(const std::vector<V3>& corners, Join how, float gap, bool protect
         if (double(e.x - a.x + 1) * (e.y - a.y + 1) * (e.z - a.z + 1) > 3e5) throw Error("The solid is too large for this resolution. Select \"Less fine clay\".");
         for (int z = a.z; z <= e.z; ++z) for (int y = a.y; y <= e.y; ++y) for (int x = a.x; x <= e.x; ++x) if (how == Join::Add || blocks.count(keyOf(x, y, z))) keys.push_back(keyOf(x, y, z));
     }
+    follow(true);
     {
+        const bool colored = how == Join::Add && (ink[3] || !tints.empty()); std::unordered_map<Key, std::array<uint8_t, kTint * kTint * kTint>, KeyHash> part; std::mutex lock;   // part: how much of each place is new clay
         over(keys, [&](Key k) -> std::pair<bool, BlockPtr> {
-            float d[kN * kNN]; v.block(k, d);
+            float d[kN * kNN]; v.block(k, d); std::array<uint8_t, kTint * kTint * kTint> w; if (colored) w.fill(0);
             const auto it = blocks.find(k); const I3 c = cellOf(k); const Dense safe = masked ? guard(blocks, {{c.x * kN, c.y * kN, c.z * kN}, {kN, kN, kN}}, nullptr) : Dense();
             for (int i = 0; i < kN * kNN; ++i) {
                 const float f = it == blocks.end() ? kBand : it->second->v[i] * kBack;
                 const float s = std::fabs(d[i]) >= kBand ? d[i] : d[i] - more;
+                if (colored && !(i % kN & 1) && !(i / kN & 1) && !(i / kNN & 1)) w[size_t((i / kNN / 2 * kTint + i / kN % kN / 2) * kTint + i % kN / 2)] = uint8_t(255 * std::clamp(0.5f + (f - s) / 2, 0.f, 1.f) * (safe.empty() ? 1 : 1 - safe[size_t(i)]));
                 d[i] = how == Join::Add ? std::min(f, s) : how == Join::Cut ? std::max(f, -s) : std::max(f, s);
                 if (!safe.empty()) d[i] = f + (std::clamp(d[i], -kBand, kBand) - f) * (1 - safe[size_t(i)]);
             }
+            if (colored) { std::lock_guard<std::mutex> l(lock); part.emplace(k, w); }
             return {true, packed(d)};
         });
+        if (colored) settle(keys, 0, [&] { return [&, now = Ink(moved_, tints, &blocks)](I3 p, float* c) mutable {
+            if (!now.get(p.x, p.y, p.z, c)) std::fill(c, c + 4, 0.f);
+            if (const auto i = part.find(keyOf(floorDiv(p.x), floorDiv(p.y), floorDiv(p.z))); i != part.end()) mix(c, ink, float(i->second[size_t((((p.z & 15) >> 1) * kTint + ((p.y & 15) >> 1)) * kTint + ((p.x & 15) >> 1))]) / 255.f);
+            return true;
+        }; });
+        if (colored) moved_.clear(); else follow(false);
         if (more != 0) repair(keys); else if (masked) repair(besideMask(keys));
         if (protect) for (Key k : keys) {
             const auto b = blocks.find(k); if (b == blocks.end() || b->second == full()) continue;
@@ -153,6 +163,7 @@ void Clay::cutAt(V3 point, V3 normal) {
         for (int i = 0; i < kN * kNN; ++i) d[i] = std::max(b->v[i] * kBack, (V3{float(c.x * kN + i % kN), float(c.y * kN + i / kN % kN), float(c.z * kN + i / kNN)} - o).dot(n));
         return {true, packed(d)};
     });
+    follow(false);
 }
 
 void Clay::repair(const std::vector<Key>& keys) {
@@ -201,7 +212,7 @@ void Clay::rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, floa
     // Clay that is larger already can still get a lower resolution.
     size_t edges = 0; for (auto& b : blocks) edges += b.second != full();
     const size_t most = std::max(2 * kMostBlocks, 2 * edges);   // Approximately half of them are only near the surface. They are empty or full.
-    const Blocks old = blocks; const Shades shades = mask; const float s0 = step; const V3 o0 = origin;
+    const Blocks old = blocks; const Shades shades = mask; const Tints colors = tints; const float s0 = step; const V3 o0 = origin;
     const auto forward = [&](V3 g) { return ((turn * (o0 + g * s0)) * scale + shift - new_origin) * (1 / new_step); };
     const auto back = [&](V3 g) { return (turn.back(new_origin + g * new_step - shift) * (1 / scale) - o0) * (1 / s0); };
     std::unordered_set<Key, KeyHash> near;
@@ -224,6 +235,7 @@ void Clay::rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, floa
     all.insert(all.end(), edge.begin(), edge.end());
     for (auto& [k, b] : old) put(k, nullptr);
     for (auto& [k, b] : shades) putShade(k, nullptr);
+    for (auto& [k, b] : colors) putTint(k, nullptr);
     step = new_step; origin = new_origin; allChanged();
     const float k1 = s0 * scale / new_step;
     over(all, [&](Key k) -> std::pair<bool, BlockPtr> {
@@ -234,7 +246,7 @@ void Clay::rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, floa
         return {true, packed(d)};
     });
     repair(edge);
-    carry(shades, edge, back);
+    carry(shades, edge, back); carry(old, colors, edge, back);
 }
 void Clay::carry(const Shades& shades, const std::vector<Key>& edge, const std::function<V3(V3)>& back) {
     if (shades.empty()) return;
@@ -250,11 +262,12 @@ void Clay::carry(const Shades& shades, const std::vector<Key>& edge, const std::
     }
 }
 void Clay::coarser(int f) {
-    const Blocks old = blocks; const Shades shades = mask; std::unordered_set<Key, KeyHash> all; const auto down = [f](int a) { return a >= 0 ? a / f : -((-a + f - 1) / f); };
+    const Blocks old = blocks; const Shades shades = mask; const Tints colors = tints; std::unordered_set<Key, KeyHash> all; const auto down = [f](int a) { return a >= 0 ? a / f : -((-a + f - 1) / f); };
     for (const auto& [k, b] : old) { const I3 c = cellOf(k); if (b == full()) { all.insert(keyOf(down(c.x), down(c.y), down(c.z))); continue; } for (int i = 0; i < 8; ++i) all.insert(keyOf(down(c.x + (i & 1 ? 1 : -1)), down(c.y + (i & 2 ? 1 : -1)), down(c.z + (i & 4 ? 1 : -1)))); }
     for (const auto& [k, b] : old) now_.old.emplace(k, b);   // All blocks are new, so put() is not necessary.
     blocks.clear();
     for (const auto& [k, b] : shades) putShade(k, nullptr);
+    for (const auto& [k, b] : colors) putTint(k, nullptr);
     step *= float(f); allChanged();
     over(std::vector<Key>(all.begin(), all.end()), [&](Key k) -> std::pair<bool, BlockPtr> { BlockPtr b = shrink(old, k, f); const bool there = b != nullptr; return {there, std::move(b)}; });
     if (!shades.empty()) for (const auto& [k, b] : blocks) if (b != full()) {
@@ -262,6 +275,8 @@ void Clay::coarser(int f) {
         for (int i = 0; i < kN * kNN; ++i) { const int x = (c.x * kN + i % kN) * f, y = (c.y * kN + i / kN % kN) * f, z = (c.z * kN + i / kNN) * f; const auto it = shades.find(keyOf(floorDiv(x), floorDiv(y), floorDiv(z))); s->v[i] = it == shades.end() ? 0 : it->second->v[(z & 15) * kNN + (y & 15) * kN + (x & 15)]; }
         putShade(k, s);
     }
+    std::vector<Key> edge; if (!colors.empty()) for (const auto& b : blocks) if (b.second != full()) edge.push_back(b.first);
+    carry(old, colors, edge, [f](V3 g) { return g * float(f); });
 }
 bool Clay::fit(size_t most, const std::function<void()>& before) {
     if (surface_ <= most) return false;

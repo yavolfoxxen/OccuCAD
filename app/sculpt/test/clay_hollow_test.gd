@@ -34,7 +34,7 @@ class Ui extends Node3D:
 		bad = b
 	func ask(_title: String, _value: String, done: Callable) -> void:
 		done.call(answer)
-	func message(_title: String, _text: String, b: Array) -> void:
+	func message(_title: String, _text: String, b: Array, _columns := 0) -> void:
 		buttons = b
 	func tick(_a: float, _b := 0.0) -> void:
 		pass

@@ -10,6 +10,8 @@
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax3.hxx>
+#include <array>
+#include <cstdint>
 #include <set>
 #include <functional>
 #include <string>
@@ -239,7 +241,10 @@ TopoDS_Shape subFace(const TopoDS_Shape& s, int i);
 TopoDS_Shape subEdge(const TopoDS_Shape& s, int i);
 bool axisOf(const TopoDS_Shape& s, const Item& i, gp_Ax1& axis);   // The line of a straight edge, or the axis of a round edge or a round face. False: the item has no axis.
 Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, const Item& ib);
-struct TriMesh { std::vector<Vec3> pos; std::vector<int> tri; };
+struct TriMesh {
+    std::vector<Vec3> pos; std::vector<int> tri;
+    std::vector<std::array<uint8_t, 3>> paint; std::vector<uint8_t> bare;   // Only for the export of a sculpture with paint. paint: a color for each point, or empty. bare: 1 for each triangle that has the color of the object, or empty.
+};
 constexpr size_t kMostRead = 100000;                            // Triangles of a file that the mesh tools can open
 TriMesh weld(const TriMesh& m);                                 // Joins the corners that have the same position.
 TriMesh weldedMesh(const TopoDS_Shape& s, double deflection, bool quickFlat = true);   // Triangles share their corners.

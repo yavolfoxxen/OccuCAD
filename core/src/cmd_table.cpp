@@ -97,7 +97,7 @@ gp_Trsf Session::printTurn(int id, const TopoDS_Shape& s) const {
 }
 TriMesh readPly(const std::string& path) {
     TriMesh all;
-    for (auto& q : readMesh(readFile(path), "ply")) { const int n = (int)all.pos.size(); all.pos.insert(all.pos.end(), q.pos.begin(), q.pos.end()); for (int i : q.tri) all.tri.push_back(n + i); }
+    for (auto& q : readMesh(readFile(path), "ply")) { const int n = (int)all.pos.size(); all.pos.insert(all.pos.end(), q.pos.begin(), q.pos.end()); for (int i : q.tri) all.tri.push_back(n + i); all.paint = std::move(q.paint); all.bare = std::move(q.bare); }   // A PLY file has one mesh.
     if (all.tri.empty()) bad("The sculpture is empty");
     return all;
 }
