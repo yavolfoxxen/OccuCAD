@@ -72,7 +72,10 @@ To add a feature:
 | Only blocks near the surface, with 16-bit values | The memory increases with the surface, not with the volume. |
 | A block does not change after it is made | A stroke makes new blocks. Thus an undo step keeps only the old blocks. |
 | One thread for each sculpture | The display never waits for the clay. |
-| Three levels of triangles for the display | A headset with too many triangles shows only 10 frames per second, and the step from 70 to 10 is sudden. The levels come from the same grid, and levels 1 and 2 extend over the next group. Thus there are no openings between the groups. |
+| A tree of areas with five levels for the display | A headset with too many triangles shows only 10 frames per second, and the step from 70 to 10 is sudden. All levels come from the same grid, and the higher ones extend over the next area. Thus there are no openings between the areas. |
+| The library makes triangles only for the areas that the app shows | The triangles of very large clay use more memory than the grid: with 25 million of them, the app used 2.2 GB in the headset. |
+| Levels 3 and 4 use a second grid with each fourth value and correct distances | The first grid has distances only up to 4 steps. With larger steps between the values, the surface would have stairs. |
+| The app halves the resolution when the memory for the clay is full | The user can continue to work and can always save. An error at this time would lose the last strokes. |
 | Solids and clay stay separate until the export | The user can change a size or the clay at any time. |
 | The final combination uses triangles, not the grid | The grid makes sharp edges round. With triangles, the edges and the flat faces of the solids stay exact. |
 | The mask is a second grid with one byte for each value, and only near the surface | It uses half of the memory of the clay, and most clay has no mask. For a value far from the surface, the protection is the same as at the nearest surface. Thus a large brush leaves no clay above a protected area. |

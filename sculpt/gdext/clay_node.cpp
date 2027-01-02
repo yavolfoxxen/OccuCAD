@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "clay_node.h"
 #include "../src/combine.h"
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 #include <gdextension_interface.h>
@@ -44,19 +45,31 @@ Array arrays(const occuclay::Mesh& m) {          // For the display
     a[RenderingServer::ARRAY_VERTEX] = pos; a[RenderingServer::ARRAY_NORMAL] = normal; a[RenderingServer::ARRAY_INDEX] = tri;
     return a;
 }
-// The surface with not more than this number of triangles. 0: all triangles
+constexpr int64_t kLargest = 256 << 20;         // Bytes of one part of the data without compression
+constexpr int64_t kParts = -1;                  // In place of the size: the data has many parts.
+constexpr size_t kFile = 4000000;               // Triangles in a file for other programs. The core has a limit of 5 000 000 for all objects.
+// A copy with fewer triangles, for a function that cannot use very large clay. Gives false if the clay is small enough.
+bool smaller(const Clay& k, size_t most, Clay& s) {
+    size_t n = k.triangles(); if (n <= most) return false;
+    s.step = k.step; s.origin = k.origin; s.blocks = k.blocks; s.hollow = k.hollow;
+    for (; n > most; n /= 4) s.halve();
+    return true;
+}
+// The surface with not more than this number of triangles. 0: all triangles, or a limit for very large clay
 occuclay::Mesh fewer(Clay& k, int64_t most, Dictionary& d) {
-    occuclay::Inside in = k.inside(); occuclay::Mesh& m = in.mesh; const bool hollow = k.hollow.wall > 0, less = most > 0 && int64_t(m.tri.size() / 3) > most;
-    if (hollow && less) m = k.mesh();           // A lower resolution has no space for the wall.
-    d["closed"] = int64_t(hollow && !less ? in.closed : 0); d["full"] = hollow && less;
+    const bool hollow = k.hollow.wall > 0; occuclay::Mesh m; Clay s(k.pool.threads());
+    const bool large = smaller(k, std::max(kFile, size_t(std::max<int64_t>(0, most)) * 4), s); Clay& c = large ? s : k;
+    occuclay::Inside in = c.inside(); m = std::move(in.mesh); const bool less = most > 0 && int64_t(m.tri.size() / 3) > most;
+    if (hollow && less) m = c.mesh();           // A lower resolution has no space for the wall.
+    d["closed"] = int64_t(hollow && !less ? in.closed : 0); d["full"] = hollow && (less || !(c.hollow.wall > 0)); if (large) d["step"] = s.step;
     if (most > 0 && int64_t(m.tri.size() / 3) > most) {
-        Clay s(1); s.step = k.step; s.origin = k.origin; s.blocks = k.blocks;
+        if (!large) { s.step = k.step; s.origin = k.origin; s.blocks = k.blocks; }
+        s.hollow = {};
         for (int i = 0; i < 8 && int64_t(m.tri.size() / 3) > most; ++i) { s.resample(s.step * std::max(1.1f, std::sqrt(float(m.tri.size() / 3) / float(most)) * 1.03f)); s.forget(); m = s.mesh(); }
     }
     if (m.tri.empty()) throw occuclay::Error("There is no clay.");
-    return std::move(m);
+    return m;
 }
-constexpr int64_t kLargest = 256 << 20;         // Bytes of the data without compression
 constexpr int kUpload = 30000;                  // Triangles that go to the graphics processor in one frame, or half of this number for new clay. If there is more, the next frame continues.
 }
 
@@ -67,13 +80,13 @@ VrClay::~VrClay() {
     { std::lock_guard<std::mutex> l(m_); stop_ = true; clay_.stop = true; }
     wake_.notify_all();
     thread_.join();
-    clear_views();
+    clear_views(views_); clear_views(old_);
 }
 
 // --- The thread of the clay ---
 
 VrClay::Facts VrClay::facts() const {
-    Facts f; f.can_undo = clay_.canUndo(); f.can_redo = clay_.canRedo(); f.empty = clay_.empty(); f.drawing = clay_.drawing(); f.step = clay_.step; f.triangles = clay_.triangles(); f.version = version_; f.hollow = clay_.hollow; f.mask = !clay_.mask.empty();
+    Facts f; f.can_undo = clay_.canUndo(); f.can_redo = clay_.canRedo(); f.empty = clay_.empty(); f.drawing = clay_.drawing(); f.step = clay_.step; f.origin = clay_.origin; f.triangles = clay_.triangles(); f.version = version_; f.hollow = clay_.hollow; f.mask = !clay_.mask.empty();
     return f;
 }
 
@@ -81,40 +94,90 @@ void VrClay::loop() {
 #ifdef __ANDROID__
     setpriority(PRIO_PROCESS, 0, 5);            // The frame rate has priority.
 #endif
-    std::unique_lock<std::mutex> l(m_);
+    std::unique_lock<std::mutex> l(m_); bool turn = false;
     for (;;) {
-        wake_.wait(l, [this] { return stop_ || look_ || !items_.empty(); });
+        wake_.wait(l, [this] { return stop_ || look_ || !items_.empty() || in_need(); });
         if (stop_) return;
         if (look_) {                            // The pointer. Only its last position is necessary.
             const V3 a = from_, d = to_; look_ = false; looking_ = true; l.unlock();
             V3 p, n; const bool hit = clay_.ray(a, d, p, n);
             l.lock(); looking_ = false; hit_ = hit; hit_at_ = p; hit_normal_ = n;
-            if (items_.empty()) { idle_.notify_all(); continue; }
+            if (items_.empty() && !in_need()) { idle_.notify_all(); continue; }
         }
+        if (in_need() && (turn = !turn || items_.empty())) {   // The display. During a stroke, it gets each second turn.
+            for (occuclay::Area a : free_) if (made_.erase(a)) pieces_[a] = {true, {}};
+            free_.clear();
+            occuclay::Area a = 0; bool found = false;
+            while (!need_.empty() && !found) { a = need_.front(); need_.pop_front(); found = !made_.count(a) && clay_.counts().count(a); }
+            if (found) {
+                making_ = true; l.unlock();
+                occuclay::Mesh m = clay_.area(a);
+                l.lock(); making_ = false; made_.insert(a); pieces_[a] = {false, std::move(m)};
+            }
+            if (items_.empty() && !in_need()) idle_.notify_all();
+            continue;
+        }
+        if (items_.empty()) continue;
         Item it = std::move(items_.front()); items_.pop_front();
         const occuclay::Hollow was = clay_.hollow;
         busy_ = true; running_ = it.name.utf8().get_data(); clay_.progress = 0;
         l.unlock();
         Dictionary r; std::string error; float touch = 1e9f; const auto start = std::chrono::steady_clock::now();
         try {
-            if (it.stroke) { for (const Pose& p : it.poses) clay_.move(p); touch = clay_.touch(it.poses.back().at) - it.poses.back().radius; r = good(); }
+            if (it.stroke) { if (clay_.surfaceBlocks() < occuclay::kMostBlocks * 3 / 2) for (const Pose& p : it.poses) clay_.move(p); touch = clay_.touch(it.poses.back().at) - it.poses.back().radius; r = good(); }
             else r = it.job(clay_);
         } catch (const std::exception& e) { error = e.what(); if (error.empty()) error = "The command did not work."; }
         if (!error.empty()) r = fail(text(error));
-        std::vector<occuclay::Piece> p = clay_.changed();
+        occuclay::Changes p = clay_.changed();
         r["ms"] = int64_t(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
-        if (!p.empty() || !(clay_.hollow == was)) ++version_;
+        const bool other = p.all || !p.areas.empty(); if (other || !(clay_.hollow == was)) ++version_;
         Facts f = facts();
         if (!f.drawing) f.whole = clay_.bounds(f.lo, f.hi);
+        if (other) publish(std::move(p));
         l.lock();
         f.touch = touch;
         if (f.drawing) { f.lo = facts_.lo; f.hi = facts_.hi; f.whole = facts_.whole; }
         facts_ = f;
-        for (auto& q : p) pieces_[q.key] = std::move(q);
         if (!it.stroke) results_.push_back({it.name, r});
         clay_.stop = false; busy_ = false; running_.clear();
-        if (items_.empty()) idle_.notify_all();
+        if (items_.empty() && !in_need()) idle_.notify_all();
     }
+}
+
+bool VrClay::in_need() const { return !need_.empty() || !free_.empty(); }
+
+void VrClay::publish(occuclay::Changes c) {
+    std::vector<std::pair<occuclay::Area, occuclay::Mesh>> made; std::vector<occuclay::Area> gone, start, fresh;
+    size_t most; occuclay::Areas used; { std::lock_guard<std::mutex> l(m_); most = most_; if (!c.all) used = used_; }
+    const occuclay::Counts& all = clay_.counts();
+    for (occuclay::Area a : c.areas) {          // Clay at a new place. The user must see it immediately.
+        if (made_.count(a) || occuclay::levelOf(a) || !all.count(a)) continue;
+        bool there = used.count(a); for (occuclay::Area b = a; occuclay::levelOf(b) < occuclay::kLevels - 1 && !there;) there = used.count(b = occuclay::parentOf(b)) != 0;
+        if (!there) fresh.push_back(a);
+    }
+    if (fresh.size() > 64) { c.all = true; c.counts.assign(all.begin(), all.end()); }   // Too much for full detail
+    if (c.all) {                                // New clay, or a new grid. The position of the user is possibly not correct now, so all areas get the same detail.
+        occuclay::Look k; k.step = clay_.step; k.origin = clay_.origin; k.most = most; occuclay::Areas empty;
+        start = occuclay::choose(all, k, {}, {}).areas;
+        for (size_t i = 0; i < start.size(); ++i) {   // The list can become longer.
+            const occuclay::Area a = start[i]; occuclay::Mesh m = clay_.area(a);
+            if (m.tri.empty() && occuclay::levelOf(a)) { for (int k = 0; k < 8; ++k) if (all.count(occuclay::childOf(a, k))) start.push_back(occuclay::childOf(a, k)); start[i] = ~occuclay::Area(0); continue; }
+            made.push_back({a, std::move(m)});
+        }
+        start.erase(std::remove(start.begin(), start.end(), ~occuclay::Area(0)), start.end());
+        made_.clear();
+    } else {
+        for (occuclay::Area a : c.areas) {
+            if (!made_.count(a)) continue;
+            if (used.count(a) && all.count(a)) made.push_back({a, clay_.area(a)}); else { gone.push_back(a); made_.erase(a); }
+        }
+        for (occuclay::Area a : fresh) made.push_back({a, clay_.area(a)});
+    }
+    std::lock_guard<std::mutex> l(m_);
+    if (c.all) { pieces_.clear(); need_.clear(); free_.clear(); counts_.clear(); reset_ = true; start_ = start; used_ = occuclay::Areas(start.begin(), start.end()); }
+    for (const auto& q : c.counts) counts_[q.first] = q.second;
+    for (occuclay::Area a : gone) pieces_[a] = {true, {}};
+    for (auto& q : made) { made_.insert(q.first); if (!c.all) used_.insert(q.first); pieces_[q.first] = {false, std::move(q.second)}; }
 }
 
 Dictionary VrClay::add(const String& name, Job job) {
@@ -124,7 +187,7 @@ Dictionary VrClay::add(const String& name, Job job) {
 }
 
 void VrClay::wait() {
-    { std::unique_lock<std::mutex> l(m_); idle_.wait(l, [this] { return items_.empty() && !busy_ && !look_ && !looking_; }); }
+    { std::unique_lock<std::mutex> l(m_); idle_.wait(l, [this] { return items_.empty() && !busy_ && !look_ && !looking_ && !in_need() && !making_; }); }
     poll();
 }
 
@@ -164,7 +227,12 @@ Dictionary VrClay::run(const Dictionary& c) {
         s.reverse = c.get("reverse", false); s.mirror = c.get("mirror", false); s.mirror_x = num("mirror_x", 0);
         return add(cmd, [s](Clay& k) { k.begin(s); return good(); });
     }
-    if (cmd == "stroke.end") return add(cmd, [](Clay& k) { k.end(); return good(); });
+    if (cmd == "stroke.end") return add(cmd, [](Clay& k) {
+        k.end(); Dictionary d = good();
+        // The memory of the headset has a limit. The user must be able to continue, so the clay gets a lower resolution.
+        if (k.surfaceBlocks() > occuclay::kMostBlocks) { k.halve(); d["coarser"] = true; }
+        return d;
+    });
     if (cmd == "cancel") { std::lock_guard<std::mutex> l(m_); if (busy_ && running_ != "stroke.move") clay_.stop = true; return good(); }
     if (cmd == "undo") return add(cmd, [](Clay& k) { return k.undo() ? good() : fail("There is no step to undo."); });
     if (cmd == "redo") return add(cmd, [](Clay& k) { return k.redo() ? good() : fail("There is no step to do again."); });
@@ -209,32 +277,53 @@ Dictionary VrClay::run(const Dictionary& c) {
     }
     if (cmd == "hole.remove") { const int n = int(num("number", -1)); return add(cmd, [n](Clay& k) { occuclay::Hollow h = k.hollow; if (n < 0 || size_t(n) >= h.holes.size()) throw occuclay::Error("The opening does not exist."); h.holes.erase(h.holes.begin() + n); k.setHollow(h); return good(); }); }
     if (cmd == "inside") { const size_t most = size_t(std::max(0.f, num("most", 0))); return add(cmd, [this, most](Clay& k) {
-        occuclay::Inside i = k.inside(); occuclay::thin(i.mesh, most); Dictionary d = good();
+        Clay s(k.pool.threads()); occuclay::Inside i = (smaller(k, kFile / 2, s) && (s.hollow.wall > 0 || !(k.hollow.wall > 0)) ? s : k).inside(); occuclay::thin(i.mesh, most); Dictionary d = good();
         d["closed"] = int64_t(i.closed); d["unused"] = int64_t(i.unused); d["space"] = i.empty; d["version"] = int64_t(version_);
         if (!i.mesh.tri.empty()) d["mesh"] = arrays(i.mesh);
         return d;
     }); }
     if (cmd == "loose") return add(cmd, [](Clay& k) { const size_t n = k.removeLoose(); Dictionary d = good(); d["count"] = int64_t(n); return d; });
-    if (cmd == "load") {                        // The text from "data"
-        const String s = c.get("data", "");
-        return add(cmd, [s](Clay& k) {
-            const PackedByteArray a = Marshalls::get_singleton()->base64_to_raw(s);
-            if (a.size() < 9) throw occuclay::Error("The data of the sculpture is damaged.");
-            const int64_t n = a.decode_s64(0);
-            if (n < 32 || n > kLargest) throw occuclay::Error("The data of the sculpture is damaged.");
-            const PackedByteArray d = a.slice(8).decompress(n, FileAccess::COMPRESSION_ZSTD);
-            if (d.size() != n) throw occuclay::Error("The data of the sculpture is damaged.");
-            k.load(d.ptr(), size_t(n));
+    if (cmd == "load") {                        // The text from "data", or a file with this text
+        const String s = c.get("data", ""), path = c.get("path", ""); const bool remove = c.get("remove", false);
+        return add(cmd, [s, path, remove](Clay& k) {
+            const auto bad = [] { throw occuclay::Error("The data of the sculpture is damaged."); };
+            std::vector<uint8_t> a;
+            if (path.is_empty()) { const PackedByteArray b = Marshalls::get_singleton()->base64_to_raw(s); a.assign(b.ptr(), b.ptr() + b.size()); } else { a = occuclay::readBase64(path.utf8().get_data()); if (remove) std::remove(path.utf8().get_data()); }
+            if (a.size() < 9) bad();
+            const auto number = [&](size_t at) { int64_t n; std::memcpy(&n, a.data() + at, 8); return n; };
+            const auto unpack = [&](size_t at, int64_t size, int64_t n, std::vector<uint8_t>& o) {
+                if (n < 32 || n > kLargest) bad();
+                PackedByteArray p; p.resize(size); std::memcpy(p.ptrw(), a.data() + at, size_t(size)); const PackedByteArray d = p.decompress(n, FileAccess::COMPRESSION_ZSTD);
+                if (d.size() != n) bad();
+                o.assign(d.ptr(), d.ptr() + n);
+            };
+            size_t at = 8;
+            if (number(0) != kParts) { std::vector<uint8_t> o; unpack(8, int64_t(a.size()) - 8, number(0), o); k.load(o.data(), o.size()); return good(); }
+            k.load([&](std::vector<uint8_t>& o) {
+                if (at == a.size()) return false;
+                if (a.size() - at < 16 || number(at + 8) < 1 || uint64_t(number(at + 8)) > a.size() - at - 16) bad();
+                unpack(at + 16, number(at + 8), number(at), o); at += 16 + size_t(number(at + 8)); return true;
+            });
             return good();
         });
     }
-    if (cmd == "data") {                        // The result has the text for the part file.
-        return add(cmd, [this](Clay& k) {
-            const std::vector<uint8_t> v = k.save();
-            if (int64_t(v.size()) > kLargest) throw occuclay::Error("The sculpture is too large for a file. Use a lower resolution.");
-            PackedByteArray a; a.resize(int64_t(v.size())); std::memcpy(a.ptrw(), v.data(), v.size());
-            PackedByteArray o; o.resize(8); o.encode_s64(0, int64_t(v.size())); o.append_array(a.compress(FileAccess::COMPRESSION_ZSTD));
-            Dictionary d = good(); d["format"] = int64_t(k.format()); d["data"] = Marshalls::get_singleton()->raw_to_base64(o); d["version"] = int64_t(version_);
+    if (cmd == "data") {                        // The result has the text for the part file, or "path" gets it.
+        const std::string path = String(c.get("path", "")).utf8().get_data();
+        return add(cmd, [this, path](Clay& k) {
+            const auto pack = [](const std::vector<uint8_t>& v) {
+                PackedByteArray a; a.resize(int64_t(v.size())); std::memcpy(a.ptrw(), v.data(), v.size()); a = a.compress(FileAccess::COMPRESSION_ZSTD);
+                std::vector<uint8_t> o(a.ptr(), a.ptr() + a.size()); return o;
+            };
+            const auto number = [](std::vector<uint8_t>& o, int64_t n) { const size_t at = o.size(); o.resize(at + 8); std::memcpy(o.data() + at, &n, 8); };
+            std::vector<uint8_t> o;
+            if (k.large()) {
+                number(o, kParts);
+                k.saveParts([&](const std::vector<uint8_t>& v) { std::vector<uint8_t> q; number(q, int64_t(v.size())); const std::vector<uint8_t> z = pack(v); number(q, int64_t(z.size())); q.insert(q.end(), z.begin(), z.end()); return q; },
+                    [&](const std::vector<uint8_t>& q) { o.insert(o.end(), q.begin(), q.end()); });
+            } else { const std::vector<uint8_t> v = k.save(), z = pack(v); number(o, int64_t(v.size())); o.insert(o.end(), z.begin(), z.end()); }
+            Dictionary d = good(); d["format"] = int64_t(k.format()); d["version"] = int64_t(version_);
+            if (!path.empty()) { occuclay::writeBase64(o, path); return d; }
+            PackedByteArray b; b.resize(int64_t(o.size())); std::memcpy(b.ptrw(), o.data(), o.size()); d["data"] = Marshalls::get_singleton()->raw_to_base64(b);
             return d;
         });
     }
@@ -299,71 +388,101 @@ Dictionary VrClay::get_state() {
 
 // --- Display ---
 
-void VrClay::clear_views() {
-    RenderingServer* rs = RenderingServer::get_singleton();
-    if (rs) for (auto& v : views_) remove(v.second);
-    views_.clear();
+void VrClay::clear_views(Views& l) {
+    if (RenderingServer::get_singleton()) for (auto& v : l) remove(v.second);
+    l.clear();
 }
 
 void VrClay::remove(View& v) {
     RenderingServer* rs = RenderingServer::get_singleton();
-    rs->free_rid(v.instance);
-    for (RID m : v.mesh) rs->free_rid(m);
+    if (v.instance.is_valid()) rs->free_rid(v.instance);
+    if (v.mesh.is_valid()) rs->free_rid(v.mesh);
 }
 
-void VrClay::show(const occuclay::Piece& p) {
+void VrClay::show(occuclay::Area a, const occuclay::Mesh& m) {
     RenderingServer* rs = RenderingServer::get_singleton();
-    const auto it = views_.find(p.key);
-    if (p.mesh.tri.empty()) { if (it != views_.end()) { remove(it->second); views_.erase(it); } return; }
-    View v;
-    if (it != views_.end()) { v = it->second; for (RID m : v.mesh) rs->mesh_clear(m); }
+    View& v = views_[a]; v.triangles = m.tri.size() / 3; v.unused = 0;
+    if (m.tri.empty()) { if (occuclay::levelOf(a)) empty_.insert(a); } else empty_.erase(a);
+    if (v.mesh.is_valid()) rs->mesh_clear(v.mesh);
+    else if (m.tri.empty()) return;
     else {
-        for (RID& m : v.mesh) m = rs->mesh_create();
-        v.instance = rs->instance_create();
-        rs->instance_set_base(v.instance, v.mesh[0]);
+        v.mesh = rs->mesh_create(); v.instance = rs->instance_create();
+        rs->instance_set_base(v.instance, v.mesh);
         rs->instance_geometry_set_cast_shadows_setting(v.instance, RenderingServer::SHADOW_CASTING_SETTING_OFF);
         if (is_inside_tree()) { rs->instance_set_scenario(v.instance, get_world_3d()->get_scenario()); rs->instance_set_transform(v.instance, get_global_transform()); }
-        rs->instance_set_visible(v.instance, is_visible_in_tree());
+        rs->instance_set_visible(v.instance, v.shown && is_visible_in_tree());
         if (material_.is_valid()) rs->instance_geometry_set_material_override(v.instance, material_->get_rid());
     }
-    for (int l = 0; l < occuclay::kLevels; ++l) {
-        const occuclay::Mesh& m = l ? p.less[l - 1] : p.mesh;
-        v.triangles[l] = m.tri.size() / 3;
-        if (!m.tri.empty()) rs->mesh_add_surface_from_arrays(v.mesh[l], RenderingServer::PRIMITIVE_TRIANGLES, arrays(m));
-    }
-    if (!v.triangles[v.level]) { v.level = 0; rs->instance_set_base(v.instance, v.mesh[0]); }
-    v.lo = v.hi = p.mesh.pos[0];
-    for (V3 q : p.mesh.pos) { v.lo = {std::min(v.lo.x, q.x), std::min(v.lo.y, q.y), std::min(v.lo.z, q.z)}; v.hi = {std::max(v.hi.x, q.x), std::max(v.hi.y, q.y), std::max(v.hi.z, q.z)}; }
-    views_[p.key] = v;
+    if (!m.tri.empty()) rs->mesh_add_surface_from_arrays(v.mesh, RenderingServer::PRIMITIVE_TRIANGLES, arrays(m));
+}
+
+void VrClay::arrange() {
+    bool missing = false; const auto ready = [this](occuclay::Area a) { return views_.count(a) != 0 && !empty_.count(a); };
+    const std::vector<occuclay::Area> l = occuclay::cover(all_, want_, ready, missing); const occuclay::Areas now(l.begin(), l.end());
+    RenderingServer* rs = RenderingServer::get_singleton();
+    const bool visible = is_visible_in_tree();
+    if (missing && !old_.empty()) return;       // The old areas stay until the new ones are ready.
+    clear_views(old_);
+    for (auto& [a, v] : views_) if (const bool on = now.count(a) != 0; on != v.shown) { v.shown = on; if (v.instance.is_valid()) rs->instance_set_visible(v.instance, on && visible); }
 }
 
 int64_t VrClay::look(const Vector3& eye, const Vector3& forward, int64_t most) {
-    if (!is_visible_in_tree() || views_.empty()) return 0;
+    if (!is_visible_in_tree() || all_.empty()) return 0;
     const Transform3D t = get_global_transform().affine_inverse(); const Vector3 f = t.basis.xform(forward);
     if (!eye.is_finite() || !f.is_finite() || f.is_zero_approx()) return 0;
-    float step; { std::lock_guard<std::mutex> l(m_); step = facts_.step; }
-    std::vector<occuclay::Group> g; std::vector<View*> v; g.reserve(views_.size()); v.reserve(views_.size());
-    for (auto& q : views_) { occuclay::Group a{q.second.lo, q.second.hi, {}, q.second.level}; std::copy(std::begin(q.second.triangles), std::end(q.second.triangles), a.triangles); g.push_back(a); v.push_back(&q.second); }
-    const size_t all = occuclay::chooseLevels(g, v3(t.xform(eye)), v3(f.normalized()), step, size_t(std::max<int64_t>(0, most)));
-    for (size_t i = 0; i < g.size(); ++i) if (g[i].level != v[i]->level) { v[i]->level = g[i].level; RenderingServer::get_singleton()->instance_set_base(v[i]->instance, v[i]->mesh[g[i].level]); }
-    return int64_t(all);
+    occuclay::Look k = from_grid_; k.eye = v3(t.xform(eye)); k.forward = v3(f.normalized()); k.most = size_t(std::max<int64_t>(0, most));
+    const occuclay::Choice c = occuclay::choose(all_, k, occuclay::Areas(want_.begin(), want_.end()), empty_);
+    want_ = c.areas; arrange();
+    occuclay::Areas used(want_.begin(), want_.end()); std::deque<occuclay::Area> need; std::vector<occuclay::Area> free;
+    for (occuclay::Area a : want_) if (!views_.count(a)) need.push_back(a);
+    // An area stays for some seconds after its last use, because the user can look at it again.
+    size_t all = 0, seen = 0; for (auto& [a, v] : views_) all += v.triangles;
+    for (auto& [a, v] : views_) { if (v.shown) { used.insert(a); if (occuclay::visible(a, k)) seen += v.triangles; } if (used.count(a)) v.unused = 0; else if (++v.unused > 50 || all > 3 * k.most) free.push_back(a); }
+    bool wake;
+    { std::lock_guard<std::mutex> l(m_); if (reset_) return int64_t(seen); need_ = std::move(need); free_ = std::move(free); used_ = std::move(used); most_ = k.most; wake = in_need(); }
+    if (wake) wake_.notify_one();
+    return int64_t(seen);
 }
 
 void VrClay::set_material(const Ref<Material>& m) {
     material_ = m;
     RenderingServer* rs = RenderingServer::get_singleton();
-    for (auto& v : views_) rs->instance_geometry_set_material_override(v.second.instance, m.is_valid() ? m->get_rid() : RID());
+    for (Views* l : {&views_, &old_}) for (auto& v : *l) if (v.second.instance.is_valid()) rs->instance_geometry_set_material_override(v.second.instance, m.is_valid() ? m->get_rid() : RID());
 }
 
 void VrClay::poll() {
-    std::vector<occuclay::Piece> now; std::deque<std::pair<String, Dictionary>> done;
+    std::vector<std::pair<occuclay::Area, Piece>> now; std::deque<std::pair<String, Dictionary>> done; bool other = false;
     {
         std::lock_guard<std::mutex> l(m_);
-        size_t n = 0;
-        for (auto it = pieces_.begin(); it != pieces_.end() && n < kUpload * 3;) { n += it->second.mesh.tri.size() * (views_.count(it->first) ? 1 : 2); now.push_back(std::move(it->second)); it = pieces_.erase(it); }
+        if (reset_) {                           // The visible areas stay until the new ones are ready.
+            reset_ = false; other = true; if (old_.empty()) old_.swap(views_); else clear_views(views_);
+            for (auto it = old_.begin(); it != old_.end();) if (it->second.shown) ++it; else { remove(it->second); it = old_.erase(it); }
+            all_.clear(); empty_.clear(); want_ = start_;
+        }
+        if (!counts_.empty()) {
+            other = true; from_grid_.step = facts_.step; from_grid_.origin = facts_.origin;
+            for (const auto& q : counts_) if (q.second) all_[q.first] = q.second; else all_.erase(q.first);
+            counts_.clear();
+        }
+        size_t n = 0;                           // First the areas that the user sees now
+        for (const bool first : {true, false}) for (auto it = pieces_.begin(); it != pieces_.end() && n < kUpload * 3;) {
+            const auto v = views_.find(it->first); const bool seen = it->second.gone || (v != views_.end() && v->second.shown);
+            if (seen != first) { ++it; continue; }
+            n += it->second.mesh.tri.size() * (seen ? 1 : 2); now.push_back({it->first, std::move(it->second)}); it = pieces_.erase(it);
+        }
         done.swap(results_);
     }
-    for (const auto& p : now) show(p);
+    if (!now.empty() || other) {
+        occuclay::Areas there(want_.begin(), want_.end());
+        for (const auto& [a, p] : now) {
+            if (p.gone) { if (const auto it = views_.find(a); it != views_.end()) { remove(it->second); views_.erase(it); } empty_.erase(a); continue; }
+            show(a, p.mesh);
+            bool found = false; for (occuclay::Area b = a;; b = occuclay::parentOf(b)) { found |= there.count(b) != 0; if (found || occuclay::levelOf(b) == occuclay::kLevels - 1) break; }
+            if (!found) { want_.push_back(a); there.insert(a); }   // Clay at a new place
+        }
+        want_.erase(std::remove_if(want_.begin(), want_.end(), [this](occuclay::Area a) { return !all_.count(a); }), want_.end());
+        arrange();
+    }
     for (const auto& r : done) {
         if (!r.second["ok"]) emit_signal("command_failed", r.first, r.second["error"]);
         emit_signal("finished", r.first, r.second);
@@ -372,11 +491,12 @@ void VrClay::poll() {
 
 void VrClay::_notification(int what) {
     RenderingServer* rs = RenderingServer::get_singleton();
+    const auto each = [this](const auto& f) { for (Views* l : {&views_, &old_}) for (auto& v : *l) if (v.second.instance.is_valid()) f(v.second); };
     switch (what) {
-        case NOTIFICATION_ENTER_TREE: set_notify_transform(true); set_process_internal(true); for (auto& v : views_) rs->instance_set_scenario(v.second.instance, get_world_3d()->get_scenario()); break;
-        case NOTIFICATION_EXIT_TREE: for (auto& v : views_) rs->instance_set_scenario(v.second.instance, RID()); break;
-        case NOTIFICATION_TRANSFORM_CHANGED: for (auto& v : views_) rs->instance_set_transform(v.second.instance, get_global_transform()); break;
-        case NOTIFICATION_VISIBILITY_CHANGED: for (auto& v : views_) rs->instance_set_visible(v.second.instance, is_visible_in_tree()); break;
+        case NOTIFICATION_ENTER_TREE: set_notify_transform(true); set_process_internal(true); each([&](View& v) { rs->instance_set_scenario(v.instance, get_world_3d()->get_scenario()); }); break;
+        case NOTIFICATION_EXIT_TREE: each([&](View& v) { rs->instance_set_scenario(v.instance, RID()); }); break;
+        case NOTIFICATION_TRANSFORM_CHANGED: each([&](View& v) { rs->instance_set_transform(v.instance, get_global_transform()); }); break;
+        case NOTIFICATION_VISIBILITY_CHANGED: each([&](View& v) { rs->instance_set_visible(v.instance, v.shown && is_visible_in_tree()); }); break;
         case NOTIFICATION_INTERNAL_PROCESS: poll(); break;
         default: break;
     }

@@ -111,7 +111,9 @@ const PICK := "pick_stamp"      # The user selects a solid for a stamp.
 const COLORS := ["c27f61", "d9c9b0", "7f9fb8", "8db07a", "b98ac2", "8a8f98"]
 const C_ADD := Color("ffb22e")
 const C_REMOVE := Color("6db6ff")
-const MOST := 600000            # Triangles. With more, the headset probably cannot draw 72 frames each second. This is an estimate.
+const MOST := 10000000          # Triangles after "Finer clay". The display does not need this limit (levels of detail), but the calculation of finer clay takes too long with more.
+const FAST := 4000000           # Triangles. With more, "Less fine clay" uses two times the step, because this is much faster.
+const HOLLOW_MOST := 600000     # Triangles of clay that the app makes finer for a thin wall
 const FINE := 1.4               # One step of the resolution
 const SOLID_MOST := 4000        # Triangles of a solid for the CAD core. With more, its commands are too slow.
 const KEEP := 20.0              # The part gets the clay after this time without a change, in seconds.
@@ -172,7 +174,7 @@ var _inside: MeshInstance3D     # The clay with its empty space
 var _inside_of := -1            # Version of the clay in this view. -1: none
 var _inside_wait := false
 var _inside_text := ""
-var _large := false             # The app told the user that the clay has too many triangles.
+var _loads := 0                  # Number of the last file for a node
 
 static func available() -> bool:
 	return ClassDB.class_exists("VrClay")
@@ -230,10 +232,12 @@ func load_state(st: Dictionary) -> void:
 		var v: Dictionary = views[i]
 		if v["stamp"] != int(s["stamp"]):
 			v["stamp"] = int(s["stamp"])
-			var r: Dictionary = ui.cad.exec({"cmd": "sculpture.get", "sculpture": i})
+			_loads += 1
+			var path := OS.get_cache_dir().path_join("occucad_clay_load_%d_%d.txt" % [OS.get_process_id(), _loads])
+			var r: Dictionary = ui.cad.exec({"cmd": "sculpture.get", "sculpture": i, "path": path})
 			if r.get("ok", false):
 				v["bad"] = false
-				v["node"].call("exec", {"cmd": "load", "data": r["data"]})
+				v["node"].call("exec", {"cmd": "load", "path": path, "remove": true})
 		if not (active and i == id):
 			if v["color"] != _color_of(s):
 				v["color"] = _color_of(s)
@@ -322,6 +326,8 @@ func final(show: bool, done: Callable) -> void:
 		if turn != _turn:
 			return
 		parts.append({"id": i, "path": p, "solid": false, "how": s["how"]})
+		if w.has("step") and not show:
+			ui.toast("%s is very large. In the file, its smallest detail is approximately %s." % [s["name"], U.length(float(w["step"]) * 2.0)])
 		if int(w.get("closed", 0)) > 0:
 			closed.append(s["name"])
 		error = "" if w.get("ok", false) else str(w.get("error", ""))
@@ -484,7 +490,6 @@ func _enter() -> void:
 	_commit = ""
 	_stroke = false
 	_hold = null
-	_large = false
 	_still = 0.0
 	_inside_of = -1
 	_inside_wait = false
@@ -548,7 +553,11 @@ func _keep(how: String) -> void:
 			_commit = "done"
 		return
 	_commit = how
-	node.call("exec", {"cmd": "data"})
+	node.call("exec", {"cmd": "data", "path": _data_file()})
+
+## The data of a large sculpture goes through files, because a text in the app needs 4 bytes for each letter.
+func _data_file() -> String:
+	return OS.get_cache_dir().path_join("occucad_clay_data_%d.txt" % OS.get_process_id())
 
 ## Stops the mode. The part has the clay after this function. hide: the sculpture is then hidden.
 func finish(hide := false) -> void:
@@ -594,7 +603,7 @@ func _on_data(r: Dictionary) -> void:
 				ui.exec({"cmd": "sculpture.delete", "sculpture": gone})
 		return
 	if int(r["version"]) != _kept or views[id]["color"] != _color_of(_data(id)):
-		var cmd := {"cmd": "sculpture.set", "data": r["data"], "color": "#" + _color, "hidden": false, "live": true, "format": r["format"]}
+		var cmd := {"cmd": "sculpture.set", "data_file": _data_file(), "color": "#" + _color, "hidden": false, "live": true, "format": r["format"]}
 		if id != 0:
 			cmd["sculpture"] = id
 		else:
@@ -602,6 +611,7 @@ func _on_data(r: Dictionary) -> void:
 			if _title != "":
 				cmd["name"] = _title
 		var a: Dictionary = ui.exec(cmd)
+		DirAccess.remove_absolute(_data_file())
 		if not a.get("ok", false):
 			return   # The app shows the error, and the user keeps the clay.
 		if id == 0:
@@ -711,11 +721,11 @@ func action(i: String) -> void:
 			ui.toast("Each change is also on the other side." if mirror else "The mirror is off.")
 		"clay_finer":
 			if int(state["triangles"]) * FINE * FINE > MOST:
-				ui.toast("The clay cannot be finer. The headset would be too slow.", true)
+				ui.toast("The clay cannot be finer. The calculation would take too long.", true)
 			else:
 				node.call("exec", {"cmd": "resolution", "step": float(state["step"]) / FINE})
 		"clay_coarser":
-			node.call("exec", {"cmd": "resolution", "step": float(state["step"]) * FINE})
+			node.call("exec", {"cmd": "resolution", "step": float(state["step"]) * (2.0 if int(state["triangles"]) > FAST else FINE)})
 			ui.toast("Small details can go away. Push X to undo.")
 		"clay_smooth_all":
 			node.call("exec", {"cmd": "smooth", "times": 3})
@@ -856,7 +866,7 @@ func _make_hollow(wall: float) -> void:
 		_cut_at_middle()
 		return
 	var finer := wall / 2.05
-	if int(state["triangles"]) * pow(step / finer, 2.0) > MOST:
+	if int(state["triangles"]) * pow(step / finer, 2.0) > HOLLOW_MOST:
 		ui.toast("The wall must be %s or more for this clay." % U.length(ceilf(step * 20.0) / 10.0), true)
 		return
 	ui.message("The clay is not fine enough", "This clay can have a wall of %s or more. For a wall of %s, the app can make the clay finer. The clay is then slower." % [U.length(ceilf(step * 20.0) / 10.0), U.length(wall)], [
@@ -1071,6 +1081,9 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 				ui.import_clay(_solid_file())
 		"loose":
 			ui.toast("%d loose pieces removed." % r["count"] if r["count"] > 0 else "There are no loose pieces.")
+		"stroke.end":
+			if r.get("coarser", false):
+				ui.toast("The memory for the clay is full. Its smallest detail is now approximately %s. Undo cannot go back before this." % U.length(float(state["step"]) * 2.0), true)
 		"resolution", "place":
 			ui.toast("Size: %s. Smallest detail: approximately %s." % [_size(), U.length(float(state["step"]) * 2.0)])
 
@@ -1107,9 +1120,6 @@ func update(main: Variant, free: bool, dt: float) -> void:
 	if not active or node == null:
 		return
 	_read()
-	if not _large and int(state["triangles"]) > MOST * 1.3:
-		_large = true
-		ui.toast("The clay has very many triangles. To make the app faster, select Less fine clay.", true)
 	_keep_in_time(dt)
 	var o: Vector3 = _slow.pose(main.aim, main.squeeze_held, main.trigger_held or main.trigger_up, free).origin
 	var d: Vector3 = -main.aim.basis.z.normalized()

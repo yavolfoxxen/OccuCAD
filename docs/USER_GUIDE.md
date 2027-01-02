@@ -948,6 +948,8 @@ To make a sculpture:
 
 Start with large shapes and a large brush. When the shape is correct, select "Finer clay" and make the small details. Fine clay needs more time for each change.
 
+A sculpture can become very large. The app then shows full detail only near you, and simpler shapes far away. The clay itself keeps its detail. If the memory for the clay is full, a message tells you that the smallest detail is now larger.
+
 To make the clay fit a solid, select "Cut solid from clay" and point to the solid. Type the space around it, for example 0.2 mm.
 
 To protect a finished area:
@@ -1024,7 +1026,7 @@ To edit clay as a mesh, select "Make solid from clay" first. Then change this so
 | The import of an STL file gives an error | Push "Repair the mesh". See [Import](#import). |
 | A mesh has an error in the history | Edit the mesh. The hand panel shows the problem. Usually, "Close holes" or "Outside" corrects it. |
 | "Smooth surface" gives a message about too many faces | The solid can have 20 000 triangles. Select a lower level, or use "Fewer faces". |
-| The clay is slow | Select "Less fine clay" on the wheel in "Sculpture", or use a smaller brush. |
+| The clay is slow | Use a smaller brush, or select "Less fine clay" on the wheel in "Sculpture". |
 | A sculpture is not in the file | STEP, IGES and BREP files cannot contain it. For other files, look at its function in the history. A sculpture with "Cut" or "Intersect" must touch a solid. |
 | A text tells that resin stays inside | The sculpture is hollow and has no opening. Edit the sculpture and select "Hole for resin". For a printer without resin, an opening is not necessary. |
 | The app does not hear you | Give the microphone permission in the headset settings. |
