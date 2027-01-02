@@ -15,6 +15,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Correction: a fillet does not stop the app when its edges do not make a closed border (#563).
 - Correction: a ring that is mirrored or patterned on itself stays visible (#564).
 - Correction: a scale with a different factor for each axis gives a correct solid (#565).
+- "OccuCAD diagnostics" 1.15.0: the report shows how often the user wanted to undo or redo without a step (#571).
 
 ## 0.24.0 (2027-01-02)
 

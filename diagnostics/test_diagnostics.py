@@ -191,6 +191,12 @@ class Analysis(unittest.TestCase):
         out = analyze.summary(analyze.examine({"app-log.txt": text}))
         self.assertIn("| 2027-01-01 10:00:03 | 1329 | part, button texts | sketch.close |", out)
 
+    def test_nothing_to_undo(self):
+        text = "".join(f"2027-01-01T10:00:0{n}  There is nothing to {w}\n" for n, w in enumerate(("redo", "undo", "redo")))
+        r = analyze.examine({"app-log.txt": text})
+        self.assertEqual(r["sessions"][0]["other"], [])
+        self.assertIn("undo 1 times, redo 2 times. The last one: 2027-01-01 10:00:02.", analyze.summary(r))
+
     def test_clay_triangles(self):
         text = ("2027-01-01T10:00:00  Mode clay: start\n2027-01-01T10:00:03  Start of mode clay: longest frame 159 ms, 1.4 s after the start\n"
                 "2027-01-01T10:00:09  Clay: 588588 triangles with a step of 0.40 mm, 245496 triangles in the view\n"

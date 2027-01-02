@@ -25,6 +25,7 @@ START = re.compile(r"Start of version (\S+) on (.*), OpenXR (\w+)")
 FRAMES = re.compile(r"(\d+) frames per second, (\d+) slow frames of (\d+), longest (\d+) ms, (\d+) draw calls, (\d+) MB")
 DETAILS = re.compile(r"\s+\d+ frames per second, \d+ slow of \d+, longest")
 STOPPED = re.compile(r"The picture stopped for (\d+) ms\. Open: (.*)")
+EMPTY = re.compile(r"There is nothing to (undo|redo)$")
 NEAREST = re.compile(r"Voice: the nearest phrase had a difference of (-?[\d.]+)")
 SOLIDS = re.compile(r"Solids: (\d+) ms")
 VOICE = re.compile(r"Voice: (\d+) ms for ([\d.]+) s of sound, mode (\w+), (\w+)")
@@ -68,7 +69,7 @@ def app_log(text):
         if s or not sessions:
             sessions.append({"start": time, "end": time, "version": s[1] if s else "", "model": s[2] if s else "", "openxr": s[3] if s else "",
                              "frames": [], "details": [], "solids": [], "voice": [], "other": [],
-                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": [], "pads": [], "buttons": [], "pulls": [], "clay": [], "limits": [], "stops": [], "modes": []})
+                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": [], "pads": [], "buttons": [], "pulls": [], "clay": [], "limits": [], "stops": [], "empty": [], "modes": []})
         now = sessions[-1]
         now["end"] = time
         if s:
@@ -131,6 +132,8 @@ def app_log(text):
                 now["voice"][-1]["words"] = int(f[1])
         elif f := STOPPED.match(words):
             now["stops"].append({"time": time, "ms": int(f[1]), "open": f[2], "after": (now["commands"] or [{"name": ""}])[-1]["name"]})
+        elif f := EMPTY.match(words.strip()):
+            now["empty"].append({"time": time, "name": f[1]})
         elif f := NEAREST.match(words):
             if now["voice"]:
                 now["voice"][-1]["nearest"] = float(f[1])
@@ -556,6 +559,9 @@ def summary(r, missing=()):
     if slow := slow_periods(r):
         o += ["## Periods with a slow picture", ""] + _table(["Start", "End", "Slow seconds", "Frames per second", "Use of the graphics processor (0 to 1)", "Mode"],
                                                              [[p["start"][:14], p["end"][6:14], p["seconds"], round(p["fps"]), p["gpu"], ", ".join(p["modes"])] for p in slow[-20:]])
+    if r["sessions"] and (empty := r["sessions"][-1]["empty"]):
+        count = {n: sum(e["name"] == n for e in empty) for n in ("undo", "redo")}
+        o += ["## Undo and redo without a step", "", f"Newest start: undo {count['undo']} times, redo {count['redo']} times. The last one: {empty[-1]['time']}.", ""]
     if stops := [x for s in r["sessions"] for x in s["stops"]]:
         o += ["## Stops in the log of the app", ""] + _table(["Time", "Length (ms)", "Open", "Last command"], [[x["time"], x["ms"], x["open"], x["after"]] for x in stops[-40:]])
     if frozen := freezes(r):
