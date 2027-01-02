@@ -4243,6 +4243,42 @@ static void ringTest() {
         ok(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", b}, {"fixed", "center"}, {"x", "1.1"}, {"y", "1"}, {"z", "0.9"}}); noErrors(s); auto r = s.wait(); CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); NEAR(volume(r->bodies.at(b).shape), 0.99 * v, 1e-3 * v);
     }
 }
+// A feature that does not work must not change the solids of the steps before it. Here a chamfer fails, and the app then calculates the joined gear again.
+static void keepDataTest() {
+    Session s; std::istringstream all(R"(
+{"cmd":"var.set","expr":"1","name":"w"}
+{"at":[0.0,0,0],"cmd":"feature.add","height":"25.2","op":"new","radius":"8.72","type":"cylinder"}
+{"body":1,"cmd":"sketch.begin","face":1}
+{"body":1,"cmd":"feature.add","faces":[1],"height":"2.02","op":"cut","sketch":2,"type":"wrap"}
+{"cmd":"var.set","expr":"1.3","name":"w"}
+{"cmd":"var.set","expr":"1","name":"w"}
+{"angle":"228","body":1,"cmd":"sketch.begin","face":1}
+{"cmd":"sketch.add","kind":"rect","points":[[-3.0399999999999996,-1.8799999999999994],[5.84,4.039999999999999]]}
+{"cmd":"sketch.close"}
+{"body":1,"cmd":"feature.add","faces":[1],"height":"1.2","op":"cut","sketch":4,"type":"wrap"}
+{"at":[0.0,0,0],"bore":"4.95","cmd":"feature.add","height":"6.88","module":"2.27","op":"new","teeth":"23","type":"gear"}
+{"angle":"54","body":6,"border":"1.55","cmd":"feature.add","faces":[139],"partial":true,"shape":"honeycomb","size":"6.4","through":true,"type":"fill","wall":"1.5"}
+{"cmd":"undo"}
+{"cmd":"redo"}
+{"cmd":"sketch.begin","plane":"XZ"}
+{"cmd":"sketch.add","kind":"line","points":[[3.36,0],[11.36,0]]}
+{"cmd":"sketch.add","kind":"line","points":[[11.36,0],[11.36,5.953333333333333]]}
+{"cmd":"sketch.add","kind":"line","points":[[11.36,5.953333333333333],[7.951999999999999,8.93]]}
+{"cmd":"sketch.add","kind":"line","points":[[7.951999999999999,8.93],[7.951999999999999,17.86]]}
+{"cmd":"sketch.add","kind":"line","points":[[7.951999999999999,17.86],[3.36,17.86]]}
+{"cmd":"sketch.add","kind":"line","points":[[3.36,17.86],[3.36,0]]}
+{"cmd":"sketch.close"}
+{"angle":"360","axis":-2,"cmd":"feature.add","op":"new","sketch":8,"type":"revolve"}
+{"cmd":"feature.delete","feature":12}
+{"body":1,"body2":6,"cmd":"feature.add","op":"add","type":"boolean"}
+{"body":9,"cmd":"feature.add","faces":[10,4],"thickness":"1.94","type":"shell"}
+{"cmd":"feature.delete","feature":14}
+{"body":1,"cmd":"feature.add","edges":[515],"radius":"1.57","type":"chamfer"}
+{"cmd":"undo"}
+{"body":9,"cmd":"solid.delete"}
+)"); std::string line; while (std::getline(all, line)) if (!line.empty()) { s.exec(json::parse(line)); s.wait(); }   // From the random part 100400. Some commands give an error.
+    auto r = s.wait(); CHECK(r->bodies.count(1)); if (!r->bodies.count(1)) return; const TopoDS_Shape& q = r->bodies.at(1).shape; CHECK(BRepCheck_Analyzer(q).IsValid()); CHECK(volume(q) > 15000);
+}
 // The sides on which a solid can stand. The bottom of a pocket is not one of them.
 static void printSidesTest() {
     Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"]; noErrors(s);
@@ -5115,7 +5151,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},

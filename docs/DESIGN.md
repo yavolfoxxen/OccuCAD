@@ -34,6 +34,7 @@ Each file in `core/src/` has one function group. The session has these files:
 | `document.cpp` | The version of the file, and how the core reads and writes it |
 | `evaluate.cpp` | `Evaluator`: it calculates the solids from the features |
 | `own_copy.h`, `own_copy.cpp` | The copies of the solids for the main thread |
+| `keep_data.h`, `keep_data.cpp` | The data of the solids before a feature, because OpenCASCADE changes it |
 | `inserted.cpp` | A saved part in the open part |
 | `screws.cpp` | The sizes of screws, nuts and bolts |
 | `cmd_sketch.cpp` | The commands `sketch.*` |
