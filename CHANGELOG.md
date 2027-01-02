@@ -2,7 +2,7 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## 0.28.0 (2027-01-02)
+## Not released
 
 - "Find" in the history shows only the features with a word in the name or the type, or only those with an error (#634). No person tested this in a headset.
 - Joints: "Play" moves a joint between its limits. "Stop at contact" stops a solid where it touches a different one, and tells the values of the contacts (#636). No person tested this in a headset.
@@ -11,6 +11,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Apart" in "View", "Examine" moves all solids apart, so that you see how they go together. The app finds the directions from the joints, the pins and the contacts. You can pull a solid to change its direction. The part does not change (#635). No person tested this in a headset.
 - "Measure" in "View": set two ends to see the distance, also along X, Y and Z. An end can be a corner, the middle of an edge, a centre, a point of a surface, an edge or a face. Three points give an angle (#633). No person tested this in a headset.
 - If you select three or more edges or faces, the hand panel shows their full length or area (#633). No person tested this in a headset.
+
+## 0.28.0 (2027-01-02)
+
 - "This headset" in the table "From network": the headset can be a server with a page for a browser and with SFTP. The switches are off until you set your own user name and password, which replace the code of 6 digits. With SFTP, you can also copy parts to the PC. No person tested this in a headset.
 - Saved servers: the switch "Save the password" keeps the password with encryption. If not, the app asks one time after each start.
 - Mesh tools, similar to Blender: "Slide" (points and edges), "Knife", "Make circle", "Point in face", "Make triangles", "Select path", "Select flat area", "Select border", "Select corner edges" and "Select with ball". No person tested this in a headset.
