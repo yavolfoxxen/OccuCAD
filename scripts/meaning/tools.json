@@ -2864,6 +2864,17 @@
     "screw thread"
    ]
   },
+  "to_next": {
+   "about": "Ends a pad or a pocket at the next face.",
+   "phrases": [
+    "up to next face",
+    "up to next",
+    "to next face",
+    "up to the next face",
+    "to the next face",
+    "stop at the next face"
+   ]
+  },
   "torus": {
    "about": "Makes a solid ring.",
    "phrases": [

@@ -2,7 +2,7 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.31.0 (2027-01-02)
 
 - "Pad" and "Pocket" can stop at a round face, or at the next face (#616). Hold A and point to the face, or say "up to next". No person tested this in a headset.
 - "Pad" and "Pocket" can start at a distance from the sketch, or at a face. Use the rows "Start, from the sketch" and "Start at a face" in the table (#616).
