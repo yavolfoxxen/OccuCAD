@@ -2,6 +2,12 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- Correction: a fillet does not stop the app when its edges do not make a closed border (#563).
+- Correction: a ring that is mirrored or patterned on itself stays visible (#564).
+- Correction: a scale with a different factor for each axis gives a correct solid (#565).
+
 ## 0.24.0 (2027-01-02)
 
 - Correction: in a sketch, "Same point" on the ends of the two axes of an ellipse made the ellipse almost zero. Now the app refuses it.

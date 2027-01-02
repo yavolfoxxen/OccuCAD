@@ -1258,6 +1258,15 @@ static TopoDS_Shape withoutLoose(TopoDS_Shape r) {
         r = out.Apply(r);
     }
 }
+// If the parts of a full ring become one face again, UnifySameDomain gives a face without edges. Such a face is valid, but it gets no triangles. This gives it its two closed edges again.
+static TopoDS_Shape withBorders(const TopoDS_Shape& r) {
+    BRepTools_ReShape out; bool found = false;
+    for (TopExp_Explorer e(r, TopAbs_FACE); e.More(); e.Next()) if (e.Current().NbChildren() == 0) {
+        const TopoDS_Face old = TopoDS::Face(e.Current()); BRepBuilderAPI_MakeFace f(BRep_Tool::Surface(old), 1e-7); if (!f.IsDone()) continue;
+        out.Replace(old, f.Face().Oriented(old.Orientation())); found = true;
+    }
+    return found ? out.Apply(r) : r;
+}
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op, bool apart) {
     return guard("Boolean", [&]() -> TopoDS_Shape {
         TopTools_ListOfShape args, tools; args.Append(a);
@@ -1289,6 +1298,7 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op, bool
         // Some faces are not valid after UnifySameDomain. Then the divided faces stay. Only the new faces need the examination.
         TopExp::MapShapes(o->Shape(), TopAbs_FACE, old);
         for (TopExp_Explorer e(r, TopAbs_FACE); e.More(); e.Next()) if (!old.Contains(e.Current()) && !BRepCheck_Analyzer(e.Current()).IsValid()) { r = o->Shape(); break; }
+        r = withBorders(r);
         // Threads of the same pitch can have the same surfaces, but not the same borders. Then OpenCASCADE gives an incorrect solid.
         if (threads && ((op != '-' && !hasSolid(r)) || !BRepCheck_Analyzer(r).IsValid())) fail("The threads of the two solids do not fit together");
         if (!hasSolid(r)) fail(op == '-' ? "The cut removes the full body" : "The bodies do not touch");
