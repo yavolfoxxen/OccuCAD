@@ -2,8 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.31.0 (2027-01-02)
 
+- "Pad" and "Pocket" can stop at a round face, or at the next face (#616). Hold A and point to the face, or say "up to next". No person tested this in a headset.
+- "Pad" and "Pocket" can start at a distance from the sketch, or at a face. Use the rows "Start, from the sketch" and "Start at a face" in the table (#616).
 - New in "Change" > "Guides": "Middle line", "Line across curve" and "Equal points", which puts points at equal distances along a curve. "Guide line" is now also in this group. A long pull of a point can succeed in small steps if one step has no solution (#603). No person tested this in a headset.
 - "Parallel", "Equal", "Horizontal" and "Vertical" accept many elements, and "Symmetric" accepts lines, circles and arcs. New: "Same line", "Same centre" and "Equal distances". The hand panel marks a constraint that is already there, and a push removes it (#602). No person tested this in a headset.
 - "Tangent circle", "Tangent arc" and "Tangent line" draw a curve that touches two or three curves (#600). They are in "Circle", "More circles", together with the circle through three points. No person tested this in a headset.

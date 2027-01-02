@@ -40,6 +40,8 @@ func prompt() -> String:
 		h += "  Thumbstick left or right: %s." % part.LOFTS[part.loft_type].to_lower()
 	elif part.want() == "path" and not part.picks.is_empty():
 		h = "%d edges are the path. Select more edges, or push A." % part.picks.size() if part.picks.size() > 1 else "One edge is the path. Select more edges, or push A."
+	elif part.tool == "edit_plane" and part.data.get("key", "") == "begin":
+		h = "Select a flat face or a construction plane. It must be parallel to the sketch. The shape starts there."
 	elif part.tool == "edit_body":
 		h = "Select the last solid of the screws." if part.data.get("key", "") == "last" else "Select the solid that the feature changes."
 	elif part.want() == "pin" and part.pins.is_lid(int(part.data["feature"])):
@@ -56,7 +58,7 @@ func prompt() -> String:
 		h += " To type distances or angles for %s, push A." % ui.part.solid_name(int(part.data["body"]))
 	if part.want() == "pull":
 		if part.tool != "hole":
-			h = "Pull to the length, or hold A and point to a flat face. Pull the trigger to accept. Push the thumbstick in to type a value."
+			h = "Pull to the length, or hold A and point to a face. Pull the trigger to accept. Push the thumbstick in to type a value."
 		h += "  Thumbstick: %s." % _option()
 	if not part._ops().is_empty() and (part.tool == "copy_sketch" or not part.bodies.is_empty()):
 		h += "  Thumbstick up or down: %s." % _op_names()[part.op]

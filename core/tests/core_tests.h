@@ -104,3 +104,9 @@ static inline json item(int g, int p = 0) { return {{"geo", g}, {"pos", p}}; }
 static inline int setVar(Session& s, const char* n, const char* e) { return ok(s, {{"cmd", "var.set"}, {"name", n}, {"expr", e}}).size(); }
 static inline json pointOf(Session& s, int k, int g, int pos) { const json z = sk(s, k)["geos"]; for (auto& q : z) if (q["id"] == g) for (auto& p : q["points"]) if (p["pos"] == pos) return p["p"]; return {1e9, 1e9}; }
 static inline double solid(Session& s, int k) { int f = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "1"}, {"op", "new"}})["feature"]; noErrors(s); ok(s, {{"cmd", "sketch.open"}, {"sketch", k}}); return vol(s, f); }
+// The volume between a sketch at the height 0 and the height z(x, y), for a circle or a rectangle around (x0, y0)
+static inline double under(double x0, double y0, double a, double b, bool round, const std::function<double(double, double)>& z) {
+    double v = 0; const int n = 600; for (int i = 0; i < n; ++i) for (int j = 0; j < n; ++j) {
+        const double p = (i + 0.5) / n, q = (j + 0.5) / n; if (round) { const double r = a * p, t = 2 * std::numbers::pi * q; v += z(x0 + r * std::cos(t), y0 + r * std::sin(t)) * r * a * 2 * std::numbers::pi; } else v += z(x0 + a * (p - 0.5), y0 + b * (q - 0.5)) * a * b;
+    } return v / n / n;
+}

@@ -329,6 +329,9 @@ func action(t: String) -> void:
 		"wall" when tool in ["pad", "pocket"] and want() == "pull":   # The tool continues with a wall and not with a full shape.
 			asking._ask_wall()
 			return
+		"to_next":
+			asking.to_next()
+			return
 		"taper":
 			asking._ask_taper()
 			return
@@ -1091,7 +1094,7 @@ func _pull(o: Vector3, d: Vector3, main: Variant) -> void:
 		elif tool == "hole":
 			side = THROUGH - side
 		else:
-			var all := [0, 1, TWO_LENGTHS, THROUGH] if tool == "pocket" else [0, 1, TWO_LENGTHS]
+			var all := [0, 1, TWO_LENGTHS, TO_NEXT, THROUGH] if tool == "pocket" else [0, 1, TWO_LENGTHS, TO_NEXT]
 			side = all[posmod(all.find(side) + main.step.x, all.size())]
 		ui.tick(0.3)
 	if main.step.y != 0 and tool == "hole":
@@ -1106,7 +1109,7 @@ func _pull(o: Vector3, d: Vector3, main: Variant) -> void:
 	if length != was:
 		ui.tick(0.08)
 	if main.trigger_down:
-		if absf(length) < 1e-6 and side != THROUGH and not data.get("through2", false):
+		if absf(length) < 1e-6 and not side in [THROUGH, TO_NEXT] and not data.get("through2", false):
 			ui.toast("The length must be more than 0.", true)
 			return
 		_pull_done(U.expr(length if data.has("second") else maxf(absf(length), 0.001)))
@@ -1135,7 +1138,7 @@ func _pull_to_face(main: Variant) -> void:
 	if not main.trigger_down:
 		return
 	if hover == null:
-		ui.toast("Point to a flat face or a construction plane that the shape can stop at.", true)
+		ui.toast("Point to a face or a construction plane that the shape can stop at.", true)
 		return
 	var k := "2" if data.has("second") else ""
 	if hover["kind"] == "datum":
@@ -1143,6 +1146,8 @@ func _pull_to_face(main: Variant) -> void:
 	else:
 		data["to_body" + k] = hover["body"]
 		data["to_face" + k] = hover["n"]
+		if hover.has("round") and length < 0.0 and k == "":   # The surface can be on the two sides of the sketch.
+			data["reversed"] = true
 	_pull_done("")
 
 

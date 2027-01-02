@@ -87,9 +87,9 @@ struct Builder {
         auto bevel = [&](const json& e, const char* size) { return add({{"type", o.round ? "fillet" : "chamfer"}, {"edges", e}, {"radius", size}}); };
         auto mid = [](double z) { return gp_Pnt(0, 0, z); }; int f = 0; const gp_Pnt top(c[0], c[1], H); const gp_Dir up(0, 0, 1);
         switch (o.kind) {
-            case Boss: open(top, up); circle(to(c[0], c[1], H), "bd/2", r); f = block(); break;
+            case Boss: open(top, up); circle(to(c[0], c[1], H), "bd/2", r); f = block(); if (o.option & 8) run({{"cmd", "feature.edit"}, {"feature", f}, {"begin", "-bh/4"}, {"length", "bh*1.25"}}); break;   // It starts in the solid
             case Pocket: open(top, up); rect(to(c[0] - 4, c[1] - 3, H), to(c[0] + 4, c[1] + 3, H)); f = cut("kd"); break;
-            case Hole: open(top, up); circle(to(c[0], c[1], H), "bd/4", r / 2); f = side ? add({{"type", "pocket"}, {"sketch", sketch}, {"through", true}}) : cut("kd"); break;
+            case Hole: open(top, up); circle(to(c[0], c[1], H), "bd/4", r / 2); f = side ? add({{"type", "pocket"}, {"sketch", sketch}, {o.option & 4 ? "to_next" : "through", true}}) : cut("kd"); break;
             case SideHole: open({x(side), c[1], H / 2}, {out, 0, 0}); circle(to(x(side), c[1], 4), "bd/4", r / 2); f = cut("kd"); break;
             case CornerEdges: f = bevel(some([&](int i) { return gp_Pnt(x(i & 1), y(i >> 1), H / 2); }), "fr"); if (o.round && o.option & 8) run({{"cmd", "feature.edit"}, {"feature", f}, {"radius2", "fr/2"}}); break;   // Two radii
             case TopEdges: f = bevel(some([&](int i) { return i < 2 ? gp_Pnt(c[0], y(i), H) : gp_Pnt(x(i - 2), c[1], H); }), "fr/2"); break;

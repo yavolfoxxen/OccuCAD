@@ -145,7 +145,7 @@ func use(list: Array) -> bool:
 	if now == "pull":
 		part._pull_from = null   # An angle of the sides changes the shape. The pull continues from the same length.
 		if said.has("pull"):
-			if part.side == part.THROUGH:   # The spoken length has priority over "Through all".
+			if part.side in [part.THROUGH, part.TO_NEXT]:   # The spoken length has priority over "Through all".
 				part.side = 0
 			part.data.erase("through2")
 			part._pull_done(take("pull"))

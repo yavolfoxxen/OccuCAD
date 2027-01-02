@@ -73,6 +73,9 @@ func _finish() -> void:
 				d["symmetric"] = one == 1
 				if t == "pocket" and one == part.THROUGH:
 					d["through"] = true
+				if one == part.TO_NEXT:
+					d["to_next"] = true
+					d.erase("length")
 			if t != "pocket":
 				d["op"] = op_
 		"hole":

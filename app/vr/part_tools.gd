@@ -93,9 +93,10 @@ const ASK := {
 	"pitch": ["Pitch: distance between two turns", "5", "mm"], "turns": ["Number of turns", "5", ""],
 }
 const NOT_CLOSED := "This sketch has no closed shape, or its lines cross. Select a closed sketch."
-const SIDES := ["One side", "Two sides", "Through all", "Two lengths"]
+const SIDES := ["One side", "Two sides", "Through all", "Two lengths", "Up to the next face"]
 const THROUGH := 2
 const TWO_LENGTHS := 3       # The user pulls the two directions, one after the other.
+const TO_NEXT := 4           # The core finds the face that closes the shape.
 const OPS := ["new", "add", "cut"]
 const LINK_NAME := {"new": "Independent copy", "follow": "The copy follows the first sketch"}   # For "Copy sketch"
 const WAYS := {"": "Closed on all sides", "z": "Open up", "-z": "Open down", "x": "Open to the X side", "-x": "Open away from X", "y": "Open to the Y side", "-y": "Open away from Y"}   # For "Subtract"
