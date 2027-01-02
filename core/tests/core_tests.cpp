@@ -814,6 +814,24 @@ static void gearJoints() {   // Two gears with perpendicular axes turn together.
         for (double by : {7.0}) { double v = 0; try { v = exactVolume(boolean(turned(a, all[0], by), turned(b, all[1], by * ratio), '&')); } catch (const KernelError&) {} CHECK(v < 1e-4); try { v = exactVolume(boolean(turned(a, all[0], by), turned(b, all[1], -by * ratio), '&')); } catch (const KernelError&) {} CHECK(v > 1e-3); }
     }
 }
+static void rackJoints() {   // A rack moves along a line when its gear turns.
+    {   // One command makes the joints for each type of gear.
+        Session s; auto add = [&](json c) { c["cmd"] = "feature.add"; c["type"] = "gear"; c["op"] = "new"; return ok(s, c)["feature"].get<int>(); }; const int a = add({{"module", "2"}, {"teeth", "15"}, {"height", "5"}, {"helix", "8"}}), b = add({{"mate", a}, {"teeth", "20"}}), c = add({{"mate", a}, {"teeth", "9"}, {"rack", true}, {"around", "90"}}), d = add({{"mate", a}, {"teeth", "1"}, {"worm", true}, {"around", "180"}});
+        const int e = add({{"module", "2"}, {"teeth", "15"}, {"height", "5"}, {"bevel", "20"}, {"at", {100, 0, 0}}}), f = add({{"mate", e}}); ok(s, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", f}, {"rx", "30"}, {"dx", "5"}}); noErrors(s); for (int k : {b, c, d, f}) ok(s, {{"cmd", "joint.teeth"}, {"feature", k}});
+        const json all = s.state()["joints"]; CHECK(all.size() == 6); int linked = 0; for (auto& j : all) { linked += j.contains("gear"); CHECK(j["kind"] == (j["body"] == c ? "slide" : "hinge")); if (j.contains("gear")) NEAR(std::fabs(j["ratio"].get<double>()), j["body"] == b ? 20. / 15 : j["body"] == d ? 1. / 15 : j["body"] == f ? 20. / 15 : 360 / (PI * 30 / std::cos(8 * PI / 180)), 1e-9); } CHECK(linked == 4);
+        err(s, {{"cmd", "joint.teeth"}, {"feature", a}}); ok(s, {{"cmd", "undo"}}); CHECK(s.state()["joints"].size() == 4); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"teeth", "17"}}); noErrors(s); for (auto& j : s.state()["joints"]) CHECK(!j.value("gone", false));
+    }
+    for (const char* slant : {"0", "20"}) for (bool first : {false, true}) for (bool flip : {false, true}) {
+        Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "gear"}, {"op", "new"}, {"module", "2"}, {"teeth", "15"}, {"height", "5"}, {"bore", "5"}, {"backlash", "0.15"}, {"helix", slant}})["feature"], b = ok(s, {{"cmd", "feature.add"}, {"type", "gear"}, {"op", "new"}, {"mate", a}, {"around", "30"}, {"rack", true}, {"teeth", "12"}})["feature"]; noErrors(s); auto r = s.wait();
+        auto joint = [&](int i, GeomAbs_SurfaceType type, const char* kind, auto good) { TopTools_IndexedMapOfShape m; TopExp::MapShapes(r->bodies.at(i).shape, TopAbs_FACE, m); int f = 0; for (int n = 1; n <= m.Extent(); ++n) { BRepAdaptor_Surface q(TopoDS::Face(m(n))); if (q.GetType() == type && good(q)) f = n; } return ok(s, {{"cmd", "joint.set"}, {"body", i}, {"to", 0}, {"on", i}, {"face", f}, {"kind", kind}, {"flip", flip}})["joint"].get<int>(); };
+        const gp_Dir bar(-0.5, std::sqrt(0.75), 0); const int x = joint(a, GeomAbs_Cylinder, "hinge", [](auto& q) { return q.Cylinder().Radius() < 2.6; }), y = joint(b, GeomAbs_Plane, "slide", [&](auto& q) { return q.Plane().Axis().Direction().IsParallel(bar, 1e-6); });
+        ok(s, {{"cmd", "joint.set"}, {"joint", first ? y : x}, {"gear", first ? x : y}}); const double round = PI * 30 / std::cos(std::atof(slant) * PI / 180);
+        json n = ok(s, {{"cmd", "joint.move"}, {"joint", x}, {"angle", 90}}); NEAR(std::fabs(n["values"][std::to_string(y)][1].get<double>()), round / 4, 1e-9); CHECK(n["values"][std::to_string(y)][0] == 0.0);
+        auto at = [&](int i, const json& t) { return r->bodies.at(i).shape.Moved(TopLoc_Location([&] { gp_Trsf q; if (!t.is_null()) q.SetValues(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], t[9], t[10], t[11]); return q; }())); }; auto both = [&](const json& p) { try { return exactVolume(boolean(at(a, p.value(std::to_string(a), json())), at(b, p.value(std::to_string(b), json())), '&')); } catch (const KernelError&) { return 0.0; } }; CHECK(both(n["poses"]) < 1e-4);
+        n = ok(s, {{"cmd", "joint.move"}, {"joint", y}, {"distance", round / 8}}); NEAR(std::fabs(n["values"][std::to_string(x)][0].get<double>()), 45, 1e-9); CHECK(both(n["poses"]) < 1e-4);
+        ok(s, {{"cmd", "joint.set"}, {"joint", y}, {"distance", {-10, 10}}}); n = ok(s, {{"cmd", "joint.move"}, {"joint", x}, {"angle", 300}}); NEAR(std::fabs(n["values"][std::to_string(y)][1].get<double>()), 10, 1e-9); NEAR(std::fabs(n["values"][std::to_string(x)][0].get<double>()), 3600 / round, 1e-9);
+    }
+}
 static void pointPattern() {   // One copy at each point of a sketch (#243)
     auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
     auto inside = [](Session& s, double x, double y, double z) { auto r = s.wait(); for (auto& [i, b] : r->bodies) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) { BRepClass3d_SolidClassifier c(e.Current(), gp_Pnt(x, y, z), 1e-6); if (c.State() == TopAbs_IN) return true; } return false; };
@@ -4941,7 +4959,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"many tools", manyTools},
         {"gears", gears},
         {"gear mates", gearMates},
-        {"slanted gears", slantedGears}, {"racks", racks}, {"bevel gears", bevelGears}, {"worm gears", wormGears}, {"gear joints", gearJoints},
+        {"slanted gears", slantedGears}, {"racks", racks}, {"bevel gears", bevelGears}, {"worm gears", wormGears}, {"gear joints", gearJoints}, {"rack joints", rackJoints},
         {"new planes", newPlanes},
         {"stop", stops},
         {"edge paths", edgePaths},

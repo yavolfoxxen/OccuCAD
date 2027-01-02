@@ -38,7 +38,7 @@ const OPTIONS_OF := {"screw_post": ["reversed"], "grid_box": ["flat", "magnets"]
 
 const BUTTONS := ["largest", "solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
 	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "pattern_way", "bolt_head", "bolt_start", "bolt_nut",
-	"second_gear", "clone_gear", "bevel_gear", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
+	"second_gear", "clone_gear", "bevel_gear", "gears_turn", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
 	"base_point", "elements", "wall", "chamfer_type", "section_up", "section_off", "orientation", "wall_side", "plane_axis",
 	"plane_turn", "plane_over", "release", "plane_tool", "copy", "mesh_level"]
@@ -181,7 +181,7 @@ func feature_rows() -> Array:
 	if f.get("type") == "screw_post":
 		rows = rows.slice(0, sizes_at) + PostTool.rows(f) + rows.slice(sizes_at)
 	if f.has("mate"):
-		rows.append([{"text": "It turns with", "w": 0.5}, {"text": ui._feature(int(f["mate"])).get("name", ""), "w": 0.5}])
+		rows.append([{"text": "It turns with %s" % ui._feature(int(f["mate"])).get("name", ""), "w": 0.65}, {"id": "gears_turn", "text": "Turn them", "w": 0.35, "align": 1, "bg": Color("20734a")}])
 	if f.get("type") == "hinge":
 		rows.append_array(HingeTool.rows(f))
 	if f.get("type") == "pins":
@@ -387,14 +387,23 @@ func press(k: String, a: String) -> void:
 			if a == "worm":
 				ui.ask("Number of starts of the worm", "1", func(e: String) -> void:
 					var r := {}
+					ui.exec({"cmd": "group.begin"})   # One step for Undo
 					for c: Dictionary in GearTool.worm(ui.state["features"], gid, e):
 						r = ui.exec(c)
 						if not r.get("ok", false):
+							ui.exec({"cmd": "group.cancel"})
 							return
+					ui.exec({"cmd": "group.end"})
 					_made(r), "")
 				return
 			ui.ask("Number of teeth of the rack" if a == "rack" else "Number of teeth of the second gear", "20" if not ui._feature(gid).get("internal", false) else "12", func(e: String) -> void:
 				_made(ui.exec(GearTool.rack(ui.state["features"], gid, e) if a == "rack" else GearTool.second(ui.state["features"], gid, e))), "")
+		"gears_turn":
+			var turn: Dictionary = ui.exec({"cmd": "joint.teeth", "feature": ui._shown})
+			if turn.get("ok", false):
+				ui.table.visible = false
+				ui.action("joint")
+				ui.toast("Pull a gear. The other one moves with it.")
 		"bevel_gear":
 			_made(ui.exec(GearTool.bevel(ui.state["features"], ui._shown)))
 		"clone_gear":

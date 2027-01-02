@@ -349,7 +349,7 @@ Use this to see if a mechanism operates before you print it, for example a lid o
 
 The movement is only for the view. The part, the exports and the measurements always use the normal positions. The part file keeps the joints. Each solid can have one joint. A solid on a moving solid goes with it, but a closed chain, for example four bars, is not possible.
 
-For two gears, make a hinge for each one. Then select "Turn together", and select the two gears.
+For a second gear or a rack, select "Turn them" in its table. The app makes the joints, and you can pull the gear immediately. For other solids, make a joint for each one. Then select "Turn together", and select the two solids. A slide can also move with a hinge.
 
 The red parts come from triangles, so they are not exact. For the exact overlap at the normal position, use "Examine fit".
 

@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The commands for the print plate, the joints and the sculptures.
 #include "session_util.h"
+#include <cmath>
+#include <numbers>
+#include <gp_Lin.hxx>
+#include <TopoDS.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopExp.hxx>
+#include <BRepAdaptor_Surface.hxx>
 namespace vrcad {
 // The joints. The movement is only for the view, so the interface keeps the angles and the distances.
 std::vector<Joint> Session::joints(const json& all) {
@@ -14,9 +21,15 @@ std::vector<Joint> Session::joints(const json& all) {
     for (auto& j : out) if (j.gear && j.ratio == 0) for (auto& k : out) if (k.id == j.gear) {   // From the teeth. Two outer gears turn in opposite directions.
         const Feature *f = doc_.find(j.body), *g = doc_.find(k.body); if (!f || !g || f->type != "gear" || g->type != "gear") continue;
         try {   // The direction is relative to the axis of each gear. A right-hand worm turns its gear as an outer gear does.
-            const auto v = vars(); const GearPlace p = gearPlace(doc_, *f, v), q = gearPlace(doc_, *g, v); const GearShape &a = p.shape, &b = q.shape; if (!b.teeth || a.rack || b.rack) continue; double way = a.internal != b.internal ? 1 : -1;
+            const auto v = vars(); const GearPlace p = gearPlace(doc_, *f, v), q = gearPlace(doc_, *g, v); const GearShape &a = p.shape, &b = q.shape; if (!b.teeth || (a.rack && b.rack)) continue; const auto r = result();
+            auto along = [&](const Joint& k, const GearPlace& o, const gp_Dir& to) { const double c = k.axis.Direction().Dot(to.Transformed(r ? movedAfter(*r, k.body, k.body) : gp_Trsf())); return o.shape.rack && std::fabs(c) < 0.999 ? 0 : c < 0 ? -1 : 1; };
+            if (a.rack || b.rack) {   // The pitch line of the rack has the speed of the pitch circle of the gear.
+                const Joint &bar = a.rack ? j : k, &wheel = a.rack ? k : j; const GearPlace &at = a.rack ? p : q, &w = a.rack ? q : p; if (bar.turns || !wheel.turns) continue; const double turn = at.shape.angle * std::numbers::pi / 180;
+                const double f = gearSize(w.shape).pitch / 2 * std::numbers::pi / 180 * along(bar, at, gp_Dir(gp_Vec(at.ax.XDirection()) * std::cos(turn) + gp_Vec(at.ax.YDirection()) * std::sin(turn))) * along(wheel, w, w.ax.Direction()); if (f != 0) j.ratio = a.rack ? 1 / f : f; continue;
+            }
+            if (!j.turns || !k.turns) continue; double way = a.internal != b.internal ? 1 : -1;
             if (a.worm != b.worm || (a.bevel && b.bevel)) {
-                const auto r = result(); auto along = [&](const Joint& k, const GearPlace& o) { return k.axis.Direction().Dot(o.ax.Direction().Transformed(r ? movedAfter(*r, k.body, k.body) : gp_Trsf())) < 0 ? -1 : 1; }; way *= along(j, p) * along(k, q) * ((a.worm ? a : b).helix < 0 ? -1 : 1);
+                way *= along(j, p, p.ax.Direction()) * along(k, q, q.ax.Direction()) * ((a.worm ? a : b).helix < 0 ? -1 : 1);
             } else way *= j.axis.Direction().Dot(k.axis.Direction()) < 0 ? -1 : 1;
             j.ratio = (double)a.teeth / b.teeth * way;
         } catch (...) {}
@@ -44,6 +57,17 @@ json Session::jointCmd(const std::string& op, const json& c) {
         const auto now = joints(all); if (const std::string e = wrongJoints(now); !e.empty()) bad(e);
         for (auto& j : now) if (j.id == o["id"] && j.gear && j.ratio == 0) bad("The app knows the ratio of two gears only. Type the ratio");
         doc_.joints = all; if (!id) ++doc_.nextId; return {{"joint", o["id"]}};
+    }
+    if (op == "teeth") {   // Makes the joints of two gears that fit, and connects them. A joint that is there already stays.
+        const Feature* f = doc_.find(num(c, "feature")); if (!f || f->type != "gear" || !num(f->p, "mate")) bad("Select a gear that turns with a different gear"); const Feature* g = doc_.find(num(f->p, "mate")); if (!g) bad("The first gear does not exist before this gear"); const auto v = vars();
+        auto make = [&](const Feature& k) {
+            for (auto& x : doc_.joints) if (x["body"] == k.id) return x["id"].get<int>();
+            const auto b = r->bodies.find(k.id); if (b == r->bodies.end()) bad("The gear is not a solid now"); const TopoDS_Shape& s = b->second.shape; const GearPlace o = gearPlace(doc_, k, v); const gp_Trsf t = movedAfter(*r, k.id, k.id); gp_Dir along = o.ax.Direction(); const gp_Pnt at = o.ax.Location().Transformed(t); const bool rack = o.shape.rack;
+            if (rack) along = gp_Dir(gp_Vec(o.ax.XDirection()).Rotated(o.ax.Axis(), o.shape.angle * std::numbers::pi / 180)); along.Transform(t); TopTools_IndexedMapOfShape m; TopExp::MapShapes(s, TopAbs_FACE, m); int face = 0;
+            for (int i = 1; i <= m.Extent() && !face; ++i) { const BRepAdaptor_Surface q(TopoDS::Face(m(i)), false); gp_Ax1 a; if (q.GetType() == GeomAbs_Plane ? rack && q.Plane().Axis().Direction().IsParallel(along, 1e-6) : !rack && axisOf(s, {i, 0}, a) && a.Direction().IsParallel(along, 1e-6) && gp_Lin(a).Distance(at) < 1e-5) face = i; }
+            if (!face) bad("The app cannot find the axis of this gear. Make its joint with the tool Joint"); return jointCmd("set", {{"body", k.id}, {"to", 0}, {"on", k.id}, {"face", face}, {"kind", rack ? "slide" : "hinge"}})["joint"].get<int>();
+        };
+        const int first = make(*g), second = make(*f); jointCmd("set", {{"joint", second}, {"gear", first}, {"ratio", 0}}); return {{"joint", second}, {"first", first}};
     }
     if (op == "delete") {
         const int id = num(c, "joint"); bool found = false;

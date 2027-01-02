@@ -6,6 +6,7 @@ extends SceneTree
 const GearTool := preload("res://vr/gear_tool.gd")
 const FeatureTable := preload("res://vr/feature_table.gd")
 const PullHandle := preload("res://vr/pull_handle.gd")
+const Joints := preload("res://vr/joint_editor.gd")
 const Shell := preload("part_shell.gd")
 
 var ui: Shell
@@ -83,6 +84,12 @@ func run() -> void:
 	for x: Dictionary in GearTool.worm(ui.state["features"], int(k["id"]), "1"):
 		await add(x)
 	check(last()["worm"] and absf(float(last()["pitch_diameter"]) - 20.0) < 1e-2 and GearTool.buttons(last()).is_empty() and FeatureTable._size_name(last(), "teeth") == "Number of starts", "the worm: %s" % last())
+	# "Turn them" makes the joints. The table of the joints tells the movement.
+	check(ui.exec({"cmd": "joint.teeth", "feature": int(bar["id"])}).get("ok", false), "the joints of a rack")
+	var all: Array = ui.state["joints"]
+	var line: Dictionary = all.filter(func(j: Dictionary) -> bool: return j["kind"] == "slide")[0]
+	var wheel: Dictionary = all.filter(func(j: Dictionary) -> bool: return j["kind"] == "hinge")[0]
+	check(Joints.link_text(line, wheel, "Gear 1").begins_with("Turns Gear 1 ") and Joints.link_text({"kind": "hinge", "ratio": 0.5}, line, "Rack").begins_with("Moves Rack 180") and Joints.question(wheel, line)[2] == 1.0 / 360.0, "the text of the movement: %s" % Joints.link_text(line, wheel, "Gear 1"))
 	# The arrow goes around the first gear.
 	var h := PullHandle.new()
 	h._axis = Vector3.BACK

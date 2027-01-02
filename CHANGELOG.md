@@ -4,7 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
-- "Add a worm" in the table of a gear makes a screw that turns the gear. "Turn together" also operates for bevel gears and worms. No person tested this in a headset or printed it.
+- "Add a worm" in the table of a gear makes a screw that turns the gear. "Turn together" also operates for bevel gears, worms and racks. "Turn them" in the table of a second gear makes the joints for you. No person tested this in a headset or printed it.
 - Bevel gears: type the teeth of the second gear in the table, and then select "Add the second gear". No person tested this in a headset or printed it.
 - "Add a rack" in the table of a gear makes a straight bar with teeth that fit the gear. No person tested this in a headset or printed it.
 - A gear can have slanted teeth or herringbone teeth ("Slant of the teeth" in its table). A second gear gets the correct slant. No person tested this in a headset or printed it.
