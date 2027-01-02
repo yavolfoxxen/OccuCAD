@@ -69,6 +69,15 @@ func run() -> void:
 	var bar := await add(GearTool.rack(ui.state["features"], a, "9"))
 	check(bar["rack"] and bar["around"] == "-90" and absf(float(bar["length"]) - 9.0 * 2.0 * PI / cos(deg_to_rad(25.0))) < 1e-6, "the rack is at a free side of the gear: %s" % bar)
 	check(GearTool.buttons(bar).is_empty() and not GearTool.has_option(bar, "internal") and FeatureTable._size_name(bar, "rim") == "Height of the bar", "the table of a rack")
+	# A bevel gear. Its second gear needs no number of teeth.
+	var e := await add({"cmd": "feature.add", "type": "gear", "op": "new", "module": "2", "teeth": "20", "height": "6", "bore": "5", "at": [200, 0, 0]})
+	check(FeatureTable._more_sizes(e).has("bevel") and not FeatureTable._more_sizes(b).has("bevel"), "a first gear can become a bevel gear")
+	ui.exec({"cmd": "feature.edit", "feature": int(e["id"]), "bevel": "15"})
+	await ui.ready_()
+	check(GearTool.buttons(last()).map(func(x: Dictionary) -> String: return x["id"]) == ["bevel_gear"] and FeatureTable._size_name(last(), "height") == "Length of the teeth" and not GearTool.has_option(last(), "internal"), "the table of a bevel gear")
+	var g := await add(GearTool.bevel(ui.state["features"], int(e["id"])))
+	check(int(g["usual"]["teeth"]) == 15 and g["bore"] == "5" and GearTool.is_bevel(g) and not FeatureTable._more_sizes(g).has("bevel"), "the second bevel gear: %s" % g)
+	check((await add(GearTool.bevel(ui.state["features"], int(g["id"]))))["around"] == "180", "a third bevel gear is opposite to the first one")
 	# The arrow goes around the first gear.
 	var h := PullHandle.new()
 	h._axis = Vector3.BACK

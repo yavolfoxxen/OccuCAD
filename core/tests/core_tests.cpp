@@ -774,6 +774,18 @@ static void racks() {   // A straight bar with teeth, alone and beside a gear
         if (std::string(angle) == "0") { err(s, {{"cmd", "feature.add"}, {"type", "gear"}, {"op", "new"}, {"mate", b}, {"teeth", "20"}}); err(s, {{"cmd", "feature.edit"}, {"feature", b}, {"internal", true}}); }
     }
 }
+static void bevelGears() {   // Two axes that cross. The teeth go to the point where they cross.
+    auto add = [](Session& s, json c) { c["cmd"] = "feature.add"; c["type"] = "gear"; c["op"] = "new"; return ok(s, c)["feature"].get<int>(); };
+    for (auto [x, y, shaft, angle] : {std::tuple{"20", "20", "90", "0"}, {"12", "30", "90", "77.7"}, {"30", "12", "90", "-90"}, {"15", "22", "60", "10"}, {"14", "18", "110", "200"}}) {
+        Session s; const int a = add(s, {{"module", "2"}, {"teeth", x}, {"height", "6"}, {"bevel", y}, {"shaft", shaft}, {"bore", "4"}, {"backlash", "0.1"}, {"angle", "5"}, {"at", {1, 2, 3}}}), b = add(s, {{"mate", a}, {"around", angle}}); noErrors(s); auto r = s.wait(); const json q = s.state()["features"];
+        for (int i : {a, b}) { const TopoDS_Shape& k = r->bodies.at(i).shape; CHECK(BRepCheck_Analyzer(k).IsValid()); int solids = 0; for (TopExp_Explorer e(k, TopAbs_SOLID); e.More(); e.Next()) ++solids; CHECK(solids == 1); CHECK(exactVolume(k) > 100); }
+        CHECK(q[1]["usual"]["teeth"] == std::atoi(y)); NEAR(q[1]["pitch_diameter"], 2 * std::atof(y), 1e-9); Vec3 lo, hi; exactBounds(r->bodies.at(a).shape, lo, hi); NEAR(lo.z, 3, 1e-5); CHECK(hi.x - lo.x < q[0]["tip_diameter"].get<double>() + 1e-3 && hi.x - lo.x > q[0]["tip_diameter"].get<double>() * 0.97);
+        // A half of the gap is 0.05 mm at the pitch circle. After a larger turn to each side, the teeth go into each other.
+        const json h = ok(s, {{"cmd", "feature.handle"}, {"feature", b}}); CHECK(h["field"] == "around"); auto both = [&](double turn) { gp_Trsf t; t.SetRotation(gp_Ax1(gp_Pnt(1, 2, 3), gp_Dir(0, 0, 1)), turn / std::atof(x)); try { return exactVolume(boolean(r->bodies.at(a).shape.Moved(TopLoc_Location(t)), r->bodies.at(b).shape, '&')); } catch (const KernelError&) { return 0.0; } };   // No common volume is an error.
+        CHECK(both(0) < 1e-4); CHECK(both(-0.14) > 1e-3 && both(0.14) > 1e-3);
+        if (std::string(x) == "20") { err(s, {{"cmd", "feature.edit"}, {"feature", b}, {"teeth", "30"}}); err(s, {{"cmd", "feature.edit"}, {"feature", a}, {"bore", "30"}}); err(s, {{"cmd", "feature.edit"}, {"feature", a}, {"helix", "20"}}); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"bevel", "25"}}); noErrors(s); CHECK(s.state()["features"][1]["usual"]["teeth"] == 25); }
+    }
+}
 static void pointPattern() {   // One copy at each point of a sketch (#243)
     auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
     auto inside = [](Session& s, double x, double y, double z) { auto r = s.wait(); for (auto& [i, b] : r->bodies) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) { BRepClass3d_SolidClassifier c(e.Current(), gp_Pnt(x, y, z), 1e-6); if (c.State() == TopAbs_IN) return true; } return false; };
@@ -4885,7 +4897,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"many tools", manyTools},
         {"gears", gears},
         {"gear mates", gearMates},
-        {"slanted gears", slantedGears}, {"racks", racks},
+        {"slanted gears", slantedGears}, {"racks", racks}, {"bevel gears", bevelGears},
         {"new planes", newPlanes},
         {"stop", stops},
         {"edge paths", edgePaths},

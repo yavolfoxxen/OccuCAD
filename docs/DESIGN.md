@@ -360,6 +360,8 @@ Our external gear has the shape that the standard rack (ISO 53) cuts. The corner
 
 `rack.cpp` makes a rack. Its spaces have the shape of the rack that cuts the gears, so the contact is correct. With slanted teeth, the bar is longer at first, and a box cuts its ends square. In a pair, the teeth move along the bar to fit, and the bar does not move.
 
+`bevel.cpp` makes a bevel gear. All lines of a tooth go to the point where the two axes cross. The outline is on the back cone. This cone, made flat, is a part of a usual gear with teeth / cos(cone angle) teeth (the method of Tredgold). The sides of the teeth are thus not exact spherical involutes, but the gap in the tests is correct to 0.01 mm. The faces are made directly. The same gear from a boolean needs 50 times more time.
+
 The teeth of an internal gear are 0.6 modules high at the tip, not 1. If not, they touch the root of the gear inside. FreeCAD uses the same value.
 
 ## Colors in STEP files

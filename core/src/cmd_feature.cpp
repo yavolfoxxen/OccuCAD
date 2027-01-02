@@ -342,8 +342,8 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "screw_post") { want({"sketch", "height"}); if (const std::string o = text(f.p, "op", "add"); o != "add" && o != "new") bad("A post adds material"); postShape(f.p, v); }
     if (f.type == "grid_box") { if (const std::string k = text(f.p, "kind", "box"); k != "box" && k != "plate") bad("The type must be box or plate"); gridSize(gridOf(f.p, v)); }
     if (f.type == "gear") {
-        if (num(f.p, "mate")) { want({"teeth"}); const Feature* q = before(num(f.p, "mate")); if (!q || q->type != "gear") bad("Select a gear that is before this one in the history"); } else want({"module", "teeth", "height"});
-        const GearShape g = gearPlace(doc_, f, v).shape; const GearSize q = gearSize(g); if (!g.internal && !g.rack && g.bore > q.root - 0.02 * g.module) bad("The hole is too large for this gear"); }
+        if (num(f.p, "mate")) { const Feature* q = before(num(f.p, "mate")); if (!q || q->type != "gear") bad("Select a gear that is before this one in the history"); if (!gearPlace(doc_, *q, v).shape.bevel) want({"teeth"}); } else want({"module", "teeth", "height"});
+        const GearShape g = gearPlace(doc_, f, v).shape; const GearSize q = gearSize(g); if (!g.internal && !g.rack && !g.bevel && g.bore > q.root - 0.02 * g.module) bad("The hole is too large for this gear"); }
     if (f.type == "linear") want({"count", "step"});
     if (f.type == "path_pattern") { if (!f.p.contains("path_sigs")) want({"path"}); want({"count"}); }
     if (f.type == "point_pattern") {
@@ -515,8 +515,8 @@ json Session::featureCmd(const std::string& op, const json& c) {
             if (text(f.p, "kind", "box") == "box") f.p.erase("kind"); for (auto* k : {"flat", "magnets"}) if (!flag(f.p, k)) f.p.erase(k);
         }
         if (f.type == "gear") {   // An empty text gives the default value.
-            for (auto* k : {"pressure", "backlash", "bore", "rim", "angle", "helix", "around"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
-            if (num(f.p, "mate")) { for (auto* k : {"module", "pressure", "angle", "helix", "herringbone", "plane", "at", "down"}) { if (c.contains(k)) bad("This gear gets its module, its pressure angle, the slant of its teeth and its position from the first gear"); f.p.erase(k); } if (text(f.p, "height").empty()) f.p.erase("height"); }
+            for (auto* k : {"pressure", "backlash", "bore", "rim", "angle", "helix", "bevel", "shaft", "around"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
+            if (num(f.p, "mate")) { for (auto* k : {"module", "pressure", "angle", "helix", "herringbone", "bevel", "shaft", "plane", "at", "down"}) { if (c.contains(k)) bad("This gear gets its module, its pressure angle, the slant of its teeth and its position from the first gear"); f.p.erase(k); } if (text(f.p, "height").empty()) f.p.erase("height"); }
         }
         if (f.type == "hole" && c.contains("screw")) {   // The screw gives the sizes, or the sizes replace the screw.
             if (text(c, "screw").empty()) for (auto* k : {"screw", "fit", "head", "insert", "insert_diameter"}) f.p.erase(k);

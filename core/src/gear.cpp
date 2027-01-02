@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Gears with straight or slanted teeth. This is our own calculation, not the code of FreeCAD. "Gears" in docs/DESIGN.md tells why.
 #include "kernel.h"
+#include "bevel.h"
 #include "twist.h"
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -26,6 +27,8 @@
 namespace vrcad {
 namespace {
 constexpr double kPi = 3.14159265358979323846, kRoot = 1.25, kRound = 0.38;   // The depth below the pitch circle and the radius of the corner of the standard rack (ISO 53), for the module 1
+constexpr double kBase = 2.25;   // The bottom of a bevel gear is this number of modules below its pitch circle, along the back cone.
+constexpr double kFront = 1.5;   // The flat front of a bevel gear is this number of modules below the pitch circle at the small end.
 constexpr double kRingTip = 0.6;   // The teeth of an internal gear are shorter than 1. If not, their tips touch the root of the gear inside.
 [[noreturn]] void fail(const char* t) { throw KernelError{t}; }
 double inv(double a) { return std::tan(a) - a; }
@@ -35,7 +38,7 @@ P2 turned(P2 p, double a) { return {p.x * std::cos(a) - p.y * std::sin(a), p.x *
 // Half of one space between two teeth, from the end of the root circle to the tip. The middle of the space is on the X axis, and y is positive.
 struct Half { std::vector<P2> corner, side; P2 middle{}; double root = 0, tip = 0; };   // The corner of an internal gear is an arc: its start, a point on it, and its end.
 struct Tooth {   // m, a and backlash are in the plane of the outline. deep: the module for the height of the teeth. With slanted teeth, it is smaller than m.
-    double m, a, r, rb; int z; double backlash, deep;
+    double m, a, r, rb, z; double backlash, deep;
     // Half of the angle of the space at the radius R
     double outside(double R) const { return kPi / (2 * z) + backlash / (2 * r) + inv(std::acos(std::min(1.0, rb / R))) - inv(a); }
     double inside(double R) const { return kPi / (2 * z) + backlash / (2 * r) - inv(std::acos(std::min(1.0, rb / R))) + inv(a); }
@@ -74,16 +77,33 @@ Half ring(const Tooth& g) {
 }
 // The pressure angle in the plane of the outline. Across the slanted teeth, it is g.pressure.
 static double flatPressure(const GearShape& g) { return g.helix == 0 ? g.pressure * kPi / 180 : std::atan(std::tan(g.pressure * kPi / 180) / std::cos(g.helix * kPi / 180)); }
+// The teeth of a bevel gear go to the tip of the pitch cone. At their outer end they are on the back cone, which is perpendicular to the pitch cone.
+BevelSize bevelSize(const GearShape& g) {
+    const double w = g.shaft * kPi / 180, cone = std::atan2(std::sin(w), (double)g.bevel / g.teeth + std::cos(w)), side = g.module * g.teeth / 2 / std::sin(cone);
+    return {cone, side, side * std::cos(cone) + kBase * g.module * std::sin(cone)};
+}
 GearSize gearSize(const GearShape& g) {
     if (g.teeth < (g.rack ? 2 : 6) || g.teeth > 400) fail(g.rack ? "The number of teeth must be from 2 to 400" : "The number of teeth must be from 6 to 400"); if (!(g.module >= 0.05)) fail("The module must be 0.05 mm or more");
     if (!(g.pressure >= 10 && g.pressure <= 35)) fail("The pressure angle must be from 10 to 35 degrees"); if (g.backlash < 0 || g.backlash > g.module) fail("The backlash must be from zero to one module");
     if (!(std::fabs(g.helix) <= 45)) fail("The slant of the teeth must be from -45 to 45 degrees");
+    if (g.bevel) {
+        if (g.bevel < 6 || g.bevel > 400) fail("The number of teeth must be from 6 to 400"); if (g.internal || g.rack || g.helix != 0) fail("A bevel gear has straight teeth on the outside"); if (!(g.shaft >= 20 && g.shaft <= 160)) fail("The angle between the axes must be from 20 to 160 degrees");
+        const BevelSize b = bevelSize(g); const double k = std::cos(b.cone), q = g.module * g.teeth; if (!(g.height < 0.7 * b.side)) fail("The teeth are too long for this bevel gear");
+        if (!(g.bore / 2 < std::min(q / 2 - kBase * g.module * k, (q / 2 - kFront * g.module * k) * (1 - g.height / b.side)) - 0.02 * g.module)) fail("The hole is too large for this gear"); if (b.cone + std::atan(g.module / b.side) > 88 * kPi / 180) fail("This gear is too flat. Use a smaller angle between the axes, or a different number of teeth"); return {q, q + 2 * g.module * k, q - 2 * kRoot * g.module * k};
+    }
     const double r = g.module / std::cos(g.helix * kPi / 180) * g.teeth / 2, rb = r * std::cos(flatPressure(g)); return {2 * r, 2 * (g.internal ? std::max(r - kRingTip * g.module, rb * (1 + 1e-6)) : r + g.module), 2 * (g.internal ? r + kRoot * g.module : r - kRoot * g.module)};
 }
 TopoDS_Shape makeGear(const gp_Ax3& ax, const GearShape& g) {
     const GearSize size = gearSize(g); if (!(g.height > 1e-6)) fail("The height must be more than zero");
-    const double slant = std::cos(g.helix * kPi / 180), press = flatPressure(g); const Tooth t{g.module / slant, press, size.pitch / 2, size.pitch / 2 * std::cos(press), g.teeth, g.backlash / slant, g.module}; const Half h = g.internal ? ring(t) : cut(t);
-    const double step = 2 * kPi / g.teeth, half = std::atan2(h.side.back().y, h.side.back().x); if (!(step / 2 - half > 1e-4 * step)) fail("The teeth have no width at the tip. Decrease the backlash or the pressure angle");
+    const double slant = std::cos(g.helix * kPi / 180), press = flatPressure(g); const BevelSize cone = g.bevel ? bevelSize(g) : BevelSize{}; const double lean = std::cos(cone.cone);   // The back cone, made flat, is a part of a gear with teeth / lean teeth.
+    const Tooth t = g.bevel ? Tooth{g.module, press, size.pitch / 2 / lean, size.pitch / 2 / lean * std::cos(press), g.teeth / lean, g.backlash, g.module} : Tooth{g.module / slant, press, size.pitch / 2, size.pitch / 2 * std::cos(press), (double)g.teeth, g.backlash / slant, g.module}; const Half h = g.internal ? ring(t) : cut(t);
+    const double step = 2 * kPi / t.z, half = std::atan2(h.side.back().y, h.side.back().x); if (!(step / 2 - half > 1e-4 * step)) fail("The teeth have no width at the tip. Decrease the backlash or the pressure angle");
+    if (g.bevel) try {
+        const double turn = 2 * kPi / g.teeth, begin = g.angle * kPi / 180 + turn / 2; std::vector<std::vector<ConePoint>> o;
+        auto at = [&](P2 p, double w, bool back) { return ConePoint{std::hypot(p.x, p.y), w + std::atan2(back ? -p.y : p.y, p.x) / lean}; }; auto curve = [&](std::vector<P2> q, bool back, double w) { if (back) std::reverse(q.begin(), q.end()); o.emplace_back(); for (auto& p : q) o.back().push_back(at(p, w, back)); };
+        for (int i = 0; i < g.teeth; ++i) { const double w = begin + i * turn; const P2 foot = h.corner.front(), tip = h.side.back(); if (foot.y > 1e-6 * g.module) o.push_back({at(foot, w, true), at(foot, w, false)}); curve(h.corner, false, w); curve(h.side, false, w); o.push_back({at(tip, w, false), at(tip, w + turn, true)}); curve(h.side, true, w + turn); curve(h.corner, true, w + turn); }
+        return bevelSolid(ax, o, cone, 1 - g.height / cone.side, t.r - kBase * g.module, t.r - kFront * g.module, g.bore / 2);
+    } catch (const Standard_Failure&) { fail("A gear with these values is not possible"); }
     try {
         auto P = [&](P2 p) { return gp_Pnt(ax.Location().XYZ() + ax.XDirection().XYZ() * p.x + ax.YDirection().XYZ() * p.y); };
         auto mirrored = [](P2 p) { return P2{p.x, -p.y}; };

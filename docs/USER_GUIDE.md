@@ -201,6 +201,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - "Gap between the teeth" starts with 0.1 mm for a 3D print. "Diameter of the middle hole" makes a hole for the shaft.
   - "Teeth on the inside" makes a ring with internal teeth.
   - For slanted teeth, type "Slant of the teeth" in the table. They make less noise, but they push the gear along its axis. "Herringbone teeth" removes this push. A second gear gets the correct slant automatically.
+  - Bevel gears turn an axis to a different direction. Type "Bevel: teeth of the second gear" in the table. Then select "Add the second gear". "Angle between the axes" is 90 degrees if you do not change it.
   - A rack is a straight bar with teeth. Select "Add a rack" in the table of a gear, or "Straight bar (rack)" for one without a gear.
   - "Clone" in the table of a gear makes the same gear again. "Add a gear that fits" asks for a different number of teeth. The new gear is on a circle around the first gear, and its teeth fit at each angle.
   - To move the new gear around the first one, select it in the history and pull its arrow. Hold the grip for small steps. As an alternative, type "Angle around the first gear" in the table.

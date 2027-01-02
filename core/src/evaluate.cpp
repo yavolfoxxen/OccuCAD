@@ -708,7 +708,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             track.emplace(movedPast(q->second, moved));
         } else track.emplace(std::vector<Track::Past>{});   // An inserted part must not use the solids of the open part.
         try { key = resolved(f).dump(); } catch (const std::exception&) { key = "?" + std::to_string(f.id); stepErr = "The feature data is not correct"; }
-        if (f.type == "gear" && num(f.p, "mate")) try { const GearPlace g = gearPlace(d, f, vars, cur.moves); key += jv(g.ax.Location().XYZ()).dump() + jv(g.ax.Direction().XYZ()).dump() + jv(g.ax.XDirection().XYZ()).dump() + json{g.shape.module, g.shape.pressure, g.shape.height, g.shape.backlash, g.shape.angle, g.shape.helix, g.shape.twice, g.shape.shift}.dump(); } catch (const KernelError&) { key += "?"; }   // The first gear is not in the key.
+        if (f.type == "gear" && num(f.p, "mate")) try { const GearPlace g = gearPlace(d, f, vars, cur.moves); key += jv(g.ax.Location().XYZ()).dump() + jv(g.ax.Direction().XYZ()).dump() + jv(g.ax.XDirection().XYZ()).dump() + json{g.shape.module, g.shape.pressure, g.shape.height, g.shape.backlash, g.shape.angle, g.shape.helix, g.shape.twice, g.shape.shift, g.shape.teeth, g.shape.bevel, g.shape.shaft}.dump(); } catch (const KernelError&) { key += "?"; }   // The first gear is not in the key.
         if (f.type == "sketch" && !f.suppressed) {
             solved[f.id] = f.sketch;
             if (const Feature* q = f.p.contains("follows") ? d.find(num(f.p, "follows")) : nullptr) if (auto k = solved.find(q->id); k != solved.end() && k->second != q->sketch) solved[f.id] = std::make_shared<Sketch>(freeCopy(*k->second));   // The first sketch changed in this run.
