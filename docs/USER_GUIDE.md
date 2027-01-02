@@ -376,9 +376,10 @@ Use this to print more than one solid at the same time, or to see if a solid fit
 2. Open the wheel. Select "Combine", "Print", then "Print plate". You can also say "print plate".
 3. The first time, a table asks for the size of your printer. Push a size, for example 220 x 220 x 250, or type the width, the depth and the height. Then push "Show the plate".
 4. The app puts all visible solids and sculptures on the plate. To move a solid, point to it, hold the trigger and pull. To turn it, move the thumbstick left or right. "Arrange" puts all solids on the plate again.
-5. To print a solid more than one time, select it and push "Copies".
-6. A red solid does not fit: it is too high, it is outside the plate, or it touches a different solid. Point to it to read the reason and its size.
-7. Push "Export plate", then 3MF, STL or OBJ. The file has these places. Push "Finish plate" to go back to the part.
+5. To put a different side down, select the solid and push "Next side down". Push it again for the next flat side. Then push "Arrange" if the solid is red.
+6. To print a solid more than one time, select it and push "Copies".
+7. A red solid does not fit: it is too high, it is outside the plate, or it touches a different solid. Point to it to read the reason and its size.
+8. Push "Export plate", then 3MF, STL or OBJ. The file has these places. Push "Finish plate" to go back to the part.
 
 The model does not move. The part file keeps the places. In the table "Export", the first row lets you export without the print plate. A file with only one solid does not use the places.
 

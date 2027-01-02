@@ -424,6 +424,7 @@ These tools are on the wheel while the print plate is open. To move a solid, poi
 | Arrange | Puts all solids and their copies on the plate, without overlaps. It turns a solid by 90 degrees if this is better. | A solid that does not fit goes next to the plate and is red. | "arrange", "auto arrange" |
 | Copies | Sets how many times a solid is printed. 0 takes it off the plate. | Select a solid on the plate. The maximum is 100 copies of one solid, and 200 objects on the plate. | "copies", "number of copies" |
 | Turn 90° | Turns the selected solid on the plate. | Select a solid on the plate. | "turn", "rotate" |
+| Next side down | Puts the next flat side of the selected solid on the plate. | Select a solid on the plate. All its copies change. This tool is on the hand panel, not on the wheel. | "next side down", "turn over", "other side" |
 | Distance | Sets the smallest distance between two solids for "Arrange". | Type the distance. The app keeps it. | "distance", "gap" |
 | Printer size | Opens a table with the size of the printer, and a list of the solids with their copies. | Select a usual size, or push "Width", "Depth" or "Height" to type it. The app keeps the size. | "printer size", "bed size", "plate size" |
 | Take off | Takes the selected copy off the plate. The part keeps the solid. | Select a solid on the plate. To bring it back, use the list in "Printer size". | "take off", "remove" |

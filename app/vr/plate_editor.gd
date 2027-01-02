@@ -12,12 +12,14 @@ const LIST := {
 	"plate_arrange": {"label": "Arrange", "icon": [["l", 0.8,0.8, 7.2,0.8, 7.2,7.2, 0.8,7.2, 0.8,0.8], ["l", 2,2, 3.6,2, 3.6,3.6, 2,3.6, 2,2], ["l", 4.6,2, 6,2, 6,3.6, 4.6,3.6, 4.6,2], ["l", 2,4.6, 6,4.6, 6,6, 2,6, 2,4.6]], "hint": "Puts all solids on the plate, without overlaps."},
 	"plate_copies": {"label": "Copies", "icon": [["l", 1,3.4, 4.6,3.4, 4.6,7, 1,7, 1,3.4], ["l", 2.2,2.2, 5.8,2.2, 5.8,5.8], ["l", 3.4,1, 7,1, 7,4.6]], "hint": "Sets how many times the selected solid is printed."},
 	"plate_turn": {"label": "Turn 90\u00b0", "icon": [["a", 4,4,3, -60,210], ["l", 5.6,3, 5.4,1.2, 7.2,1.2]], "hint": "Turns the selected solid on the plate."},
+	"plate_side": {"label": "Next side down", "icon": [["l", 0.8,7, 7.2,7], ["l", 2,5.6, 5,5.6, 5,2.6, 2,2.6, 2,5.6], ["a", 4.4,3.6,2.6, -80,20], ["l", 6,3.6, 6.9,4.6, 7.4,3.4]], "hint": "Puts the next flat side of the selected solid on the plate."},
 	"plate_gap": {"label": "Distance", "icon": [["l", 2.4,1.6, 0.8,1.6, 0.8,6.4, 2.4,6.4], ["l", 5.6,1.6, 7.2,1.6, 7.2,6.4, 5.6,6.4], ["l", 2.6,4, 5.4,4]], "hint": "Sets the smallest distance between two solids."},
 	"plate_size": {"label": "Printer size", "icon": [["l", 1,6.6, 7,6.6, 7,1, 1,1, 1,6.6], ["l", 4,1, 4,3, 3.4,3.8, 4.6,3.8, 4,3], ["l", 2,5.4, 6,5.4]], "hint": "Sets the width, the depth and the height of your printer."},
 	"plate_remove": {"label": "Take off", "icon": [["l", 0.8,7, 7.2,7], ["l", 2.4,5.8, 2.4,3.6, 5.6,3.6, 5.6,5.8, 2.4,5.8], ["l", 4,2.8, 4,0.6], ["l", 3.2,1.4, 4,0.6, 4.8,1.4]], "hint": "Takes the selected copy off the plate. The part keeps the solid."},
 	"plate_export": {"label": "Export plate", "icon": [["l", 1,4, 1,7, 7,7, 7,4], ["l", 4,5.4, 4,0.8], ["l", 2.6,2.2, 4,0.8, 5.4,2.2]], "hint": "Makes an STL, 3MF or OBJ file with these places."},
 	"plate_done": {"label": "Finish plate", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]], "hint": "Goes back to the part. The part keeps the places."},
 }
+## "Next side down" is not on the wheel: it has no free place.
 const WHEEL := ["plate_arrange", "plate_copies", "plate_turn", "plate_gap", "plate_done", "plate_size", "plate_remove", "plate_export"]
 const SPOKEN := {
 	"place automatically": "plate_arrange",
@@ -26,6 +28,8 @@ const SPOKEN := {
 	"more copies": "plate_copies",
 	"turn": "plate_turn",
 	"rotate": "plate_turn",
+	"turn over": "plate_side",
+	"other side": "plate_side",
 	"gap": "plate_gap",
 	"bed size": "plate_size",
 	"plate size": "plate_size",
@@ -308,6 +312,8 @@ func bounds() -> AABB:
 func can(id: String) -> bool:
 	if id in ["plate_turn", "plate_remove"]:
 		return _is(sel)
+	if id == "plate_side":
+		return _is(sel) and ui.part.bodies.has(sel[0])
 	if id == "plate_copies":
 		return _is(sel) or objects.size() == 1
 	if id == "plate_export":
@@ -315,12 +321,17 @@ func can(id: String) -> bool:
 	return LIST.has(id)
 
 func need(id: String) -> String:
+	if id == "plate_side" and _is(sel):
+		return "Only a solid can get a different side."
 	return "The plate is empty." if id == "plate_export" else "Select a solid on the plate first."
 
 func suggestions() -> Array[String]:
 	var out: Array[String] = ["plate_arrange"]
 	if _is(sel):
-		out.append_array(["plate_copies", "plate_turn", "plate_remove"])
+		out.append_array(["plate_copies", "plate_turn"])
+		if can("plate_side"):
+			out.append("plate_side")
+		out.append("plate_remove")
 	else:
 		out.append_array(["plate_gap", "plate_size"])
 	out.append_array(["plate_export", "plate_done"])
@@ -339,6 +350,8 @@ func action(id: String) -> void:
 			var p: Array = places[sel[0]][sel[1]]
 			p[2] = fposmod(p[2] + 90.0, 360.0)
 			_send(sel[0])
+		"plate_side":
+			_next_side(sel[0])
 		"plate_gap":
 			ui.ask("Distance between two solids", U.start_value(U.num(gap), "mm"), func(e: String) -> void:
 				var v := _value(e, 0.0)
@@ -360,6 +373,16 @@ func action(id: String) -> void:
 			ui._show_table("exports")
 		"plate_done":
 			finish()
+
+## The side becomes the print side of the solid, also for its other copies.
+func _next_side(body: int) -> void:
+	var r: Dictionary = ui.cad.exec({"cmd": "print_sides", "body": body})
+	var all: Array = r.get("faces", []).map(func(n: Variant) -> int: return int(n))
+	var now := int(ui.part.look(body).get("print_face", r.get("down", 0)))
+	if all.is_empty() or all == [now]:
+		ui.toast("%s has no other flat side to stand on." % ui.part.solid_name(body), true)
+		return
+	ui.exec({"cmd": "solid.set", "body": body, "print_face": all[(all.find(now) + 1) % all.size()]})   # update() reads the objects again.
 
 ## The value of an expression, or -1 after an error. least: the smallest permitted value
 func _value(e: String, least: float) -> float:

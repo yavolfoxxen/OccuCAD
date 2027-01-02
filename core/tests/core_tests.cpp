@@ -4152,6 +4152,15 @@ static void scalePostsTest() {
     const TopoDS_Shape was = s.wait()->bodies.at(b).shape; const double v = exactVolume(was);
     for (double x : {1.1, 0.9, 1.3, 2.0}) for (double z : {0.9, 1.2, 0.7}) { const TopoDS_Shape q = stretch(was, x, 1, z, gp_Pnt(0, 0, 0)); CHECK(BRepCheck_Analyzer(q).IsValid()); NEAR(exactVolume(q) / (v * x * z), 1, 1e-4); }
 }
+// The sides on which a solid can stand. The bottom of a pocket is not one of them.
+static void printSidesTest() {
+    Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"]; noErrors(s);
+    ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"body", b}, {"x", "28"}, {"y", "18"}, {"z", "8"}, {"at", {0, 0, 2}}, {"op", "cut"}}); noErrors(s);
+    json r = ok(s, {{"cmd", "print_sides"}, {"body", b}}); CHECK(r["faces"].size() == 6 && r["faces"][0] == r["down"]);   // The bottom is complete. The top is only the edge of the box.
+    const TopoDS_Shape k = s.wait()->bodies.at(b).shape; CHECK(faceInfo(k, r["down"]).normal.z < -0.99); CHECK(faceInfo(k, r["faces"][5]).normal.z > 0.99);
+    const int c = ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"radius", "5"}, {"op", "new"}})["feature"]; noErrors(s); r = ok(s, {{"cmd", "print_sides"}, {"body", c}}); CHECK(r["faces"].empty() && r["down"] == 0);
+    CHECK(s.exec({{"cmd", "print_sides"}, {"body", 99}})["ok"] == false);
+}
 // The volume of a screw thread with flat ends, each of them cut by the thread. Before, one end needed more than 60 s.
 static void threadVolumeTest() {
     Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "19.6"}, {"height", "19"}, {"op", "new"}})["feature"]; noErrors(s);
@@ -5011,7 +5020,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},
