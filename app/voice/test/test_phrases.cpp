@@ -48,7 +48,7 @@ int main() {
         {"make a point", "point,,"}, {"hello", "?"}, {"set width to", "?"},
         {"move solid", "move_solid,,"}, {"move solid eight", "?"}, {"fewer points two", "scan_thin,,2"}, {"delete points two", "?"}};
     for (const auto& t : c) { Command x; same(t[0], wordsToCommand(t[0], v, k, x) ? x.id + "," + x.name + "," + x.expr : "?", t[1]); }
-    const Commands t2 = {{"box", "rect"}, {"slot", "slot"}, {"cylinder", "cylinder"}, {"sphere", "sphere"}, {"chamfer", "chamfer"}, {"circle", "circle"}, {"offset", "offset"}, {"center box", "rect_center"}};
+    const Commands t2 = {{"box", "rect"}, {"slot", "slot"}, {"cylinder", "cylinder"}, {"sphere", "sphere"}, {"chamfer", "chamfer"}, {"fillet", "fillet"}, {"circle", "circle"}, {"offset", "offset"}, {"center box", "rect_center"}};
     const std::vector<std::string> v2 = {"width", "height", "radius"};
     const char* d[][2] = {{"box forty by twenty", "rect|40|20"}, {"draw a box forty by twenty millimeters", "rect|40 mm|20 mm"}, {"box two by three inches", "rect|2 in|3 in"},
         {"box width by three inches", "rect|width|3 in"}, {"box two millimeters by three inches", "rect|2 mm|3 in"}, {"box two by three inches plus one", "rect|2|3 in + 1"},
