@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Draws random sketches with direct commands to the core, and examines each result with its own calculation.
-// Usage: sketch_fuzz <first seed> <number of seeds> [steps]    TRACE=1 shows the commands. JUMP=1 also shows small changes of a size that move a point far.
+// Usage: sketch_fuzz <first seed> <number of seeds> [steps]    TRACE=1 shows the commands. LOAD=1 saves and loads after each step. JUMP=1 also shows small changes of a size that move a point far.
 #include "session.h"
 #include <chrono>
 #include <cmath>
@@ -123,6 +123,12 @@ int main(int n, char** a) {
             else if (kind == 27) { if (R(2)) c = {{"cmd", "sketch.delete"}, {"ids", ids()}}; else c = {{"cmd", "sketch.unconstrain"}, {"constraint", pick(co)}}; if (R(2)) c = {{"cmd", "sketch.construction"}, {"ids", ids()}, {"on", R(2) > 0}}; }
             else if (kind == 28) { if (R(2)) c = {{"cmd", "sketch.add_point"}, {"geo", typed(Geo::Spline)}, {"point", {X(), X()}}}; else c = {{"cmd", "sketch.remove_point"}, {"geo", typed(Geo::Spline)}, {"pos", R(2) ? 1 + R(2) : 10 + R(4)}}; if (!R(3)) c = {{"cmd", "sketch.reference"}, {"constraint", pick(co)}, {"on", R(2) > 0}}; }
             else c = {{"cmd", "var.set"}, {"name", "w"}, {"expr", number(U(3, 40))}};
+            if (seed >= 20000 && !g.empty() && !R(7)) switch (R(4)) {   // "Complete sketch", "All sizes" and "Free pull"
+                case 0: c = {{"cmd", "sketch.complete"}, {"constraints", R(4) > 0}, {"sizes", R(4) > 0}}; if (!R(3)) c["ids"] = ids(); break;
+                case 1: { json v = json::array(); const double f = U(0.7, 1.4); for (auto& x : k.cons) if (!x.expr.empty() && !x.reference && R(2)) v.push_back({{"constraint", x.id}, {"expr", number(x.value * (R(3) ? f : U(0.8, 1.2)))}}); if (v.empty()) continue; c = {{"cmd", "sketch.set_values"}, {"values", v}}; if (!R(3)) c["factor"] = f; break; }
+                case 2: c = {{"cmd", "sketch.free"}, {"refs", {end()}}, {"formulas", R(2) > 0}}; break;
+                default: { json v = json::array(); for (auto& x : k.cons) if (x.reference) v.push_back(x.id); if (v.empty()) continue; c = {{"cmd", "sketch.hold"}, {"constraints", v}, {"step", R(2)}}; }
+            }
             if (c.is_null()) continue;
             const std::string before = text(s); if (getenv("TRACE")) { std::printf("%d/%d %s\n", seed, step, c.dump().c_str()); std::fflush(stdout); }
             const auto t = std::chrono::steady_clock::now(); const json o = s.exec(c); const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); const bool ok = o["ok"] == true;
@@ -131,6 +137,7 @@ int main(int n, char** a) {
             if (c.contains("live")) s.exec({{"cmd", "group.end"}});
             const std::string after = text(s); if (!ok) { if (before != after) fault("changed by an error"); continue; }
             const SketchShown is = shown(s); const Sketch& q = *is.sketch; std::set<int> known; for (auto& x : q.geos) { if (!known.insert(x.id).second) fault("two curves with one id"); for (double v : x.v) if (!std::isfinite(v) || std::fabs(v) > 1e6) { fault("no number, or too large"); break; } if (x.type == Geo::Line && len(sub(x.at(1), x.at(2))) < 1e-6) { fault("line without length"); break; } if ((x.type == Geo::Circle || x.type == Geo::Arc) && x.v[2] < 1e-6) { fault("radius is not more than zero"); break; } }
+            if (c["cmd"] == "sketch.complete" || c["cmd"] == "sketch.free") for (size_t i = 0; i < k.geos.size(); ++i) for (int e : {Start, End, Center}) if (const double d = len(sub(k.geos[i].at(e), q.geos[i].at(e))); d > 0.2) { fault("the sketch moved " + std::to_string(d)); break; }
             if (broken) break;
             const Examine ex{q}; for (auto& x : q.cons) {
                 for (Ref z : {x.a, x.b, x.c}) if (z.geo > 0 && !known.count(z.geo)) { fault("constraint without its curve"); break; } if (broken) break;
@@ -142,7 +149,7 @@ int main(int n, char** a) {
             if (!c.contains("live") && !R(3)) {
                 if (before != after) { if (s.exec({{"cmd", "undo"}})["ok"] != true || text(s) != before) fault("undo is different"); else if (s.exec({{"cmd", "redo"}})["ok"] != true || text(s) != after) fault("redo is different"); }
             }
-            if (!broken && !R(8)) {   // Save and load. A second calculation must not move the curves.
+            if (!broken && (!R(8) || getenv("LOAD"))) {   // Save and load. A second calculation must not move the curves.
                 const std::string path = "/tmp/sketch_fuzz" + std::to_string(getpid()) + ".vrcad"; s.exec({{"cmd", "save"}, {"path", path}}); Session b; if (b.exec({{"cmd", "load"}, {"path", path}})["ok"] != true) fault("load failed"); else { const SketchShown z = shown(b); if (!z.sketch) fault("no sketch after load"); else if (const double d = near(q, *z.sketch); d > 1e-4) fault("moved by load: " + std::to_string(d)); else if (std::abs(z.dof - is.dof) > 2)   // In a special position, one constraint more can seem redundant.
                     fault("free movements after load: " + std::to_string(is.dof) + " and " + std::to_string(z.dof)); } std::remove(path.c_str());
             }

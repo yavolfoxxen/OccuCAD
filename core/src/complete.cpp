@@ -59,8 +59,10 @@ Sketch::Completed Sketch::complete(const std::map<std::string, double>& vars, co
     auto use = [&](int a, int b = -1) { return in(a) && in(b) && (open.count(a) || open.count(b)); };
     auto step = [&](const Wish& w) {
         if (w.empty() || !r.dof) return;
-        const Wish good = independentOf(w, vars); if (good.empty()) return;
-        const Sketch was = *this; const SolveResult q = addWishes(good, vars);
+        const Wish good = independentOf(w, vars, 1e-3); if (good.empty()) return;
+        const Sketch was = *this; const int from = nextId; SolveResult q = addWishes(good, vars);
+        // Near a special position, the next solve can find that a new constraint is redundant. Then it goes away.
+        for (int i = 0; i < 3 && q.ok; ++i) { q = solve(vars); std::set<int> no; for (int k : q.redundant) if (k >= from) no.insert(k); if (no.empty()) break; for (int k : no) removeConstraint(k); q = solve(vars); }
         bool ok = q.ok && q.redundant.size() <= r.redundant.size();
         for (size_t i = 0; ok && i < geos.size(); ++i) for (int p : points(geos[i])) ok = ok && dist(geos[i].at(p), was.geos[i].at(p)) < kMoved;
         if (ok) { r = q; see(); } else *this = was;

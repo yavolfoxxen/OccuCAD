@@ -147,7 +147,8 @@ struct Sketch {
     void connectEnd(int id, int pos, int other);   // The end is on the curve "other" now. Adds the constraint.
     void freeEnd(int id, int pos, bool copies);    // Removes the constraints that hold this end. copies: keep the constraints of its copies.
     std::vector<int> offset(const std::vector<int>& ids, double d, const std::string& text = "", Wish* wish = nullptr); // Copies closed or open chains at a distance. + is out.
-    Wish independentOf(const Wish& wish, const std::map<std::string, double>& vars) const;   // Those that are not redundant, in the sequence of the list
+    // Those that are not redundant, in the sequence of the list. least: a larger value also refuses those that are almost redundant.
+    Wish independentOf(const Wish& wish, const std::map<std::string, double>& vars, double least = 1e-7) const;
     struct Completed { SolveResult result; std::vector<int> constraints, sizes; };
     // Adds the missing constraints, then the missing sizes. It uses only these curves. Empty: all. The sketch does not move.
     Completed complete(const std::map<std::string, double>& vars, const std::set<int>& ids, bool constraints, bool sizes);

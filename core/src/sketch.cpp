@@ -387,7 +387,7 @@ static Geometry between(const Geometry& a, const Geometry& b, double t) {
 // sketches. During a drag, the constraints do not change. Thus the result of the sparse method must agree with the last
 // result of the dense method. If it does not, the dense method does the work again.
 static thread_local int tQuick = 0;
-static thread_local struct Pick { int first; std::set<int> good; }* tPick = nullptr;   // See Sketch::addWishes.
+static thread_local struct Pick { int first; std::set<int> good; double least = 1e-7; }* tPick = nullptr;   // See Sketch::addWishes.
 static thread_local bool tStep = false;   // One small step of solve(). It does not need the message of a failure.
 // The time of a live pull. It is the time of the thread, so that other programs have no effect on the result.
 static thread_local double tEnd = 0;
@@ -645,20 +645,20 @@ struct Sketch::Shared {
 // Finds the constraints from number "first" that remove a free movement at the present position. The others have priority.
 // Each constraint is a row with the change of its error for each value. A good row has a part that no combination of the
 // good rows before it gives (method of Gram and Schmidt). This needs approximately the time of one examination by the solver.
-static void independent(const std::vector<GCS::Constraint*>& all, const std::vector<double*>& unknown, int first, std::set<int>& good) {
+static void independent(const std::vector<GCS::Constraint*>& all, const std::vector<double*>& unknown, int first, std::set<int>& good, double least) {
     const Eigen::Index n = (Eigen::Index)unknown.size(); Eigen::MatrixXd base(n, n); Eigen::Index rank = 0;
     std::map<double*, std::vector<Eigen::Index>> at; for (Eigen::Index i = 0; i < n; ++i) at[unknown[(size_t)i]].push_back(i);
-    auto add = [&](GCS::Constraint* c) {
+    auto add = [&](GCS::Constraint* c, double limit = 1e-7) {
         if (rank == n) return false;
         Eigen::VectorXd v = Eigen::VectorXd::Zero(n); for (double* p : c->params()) if (auto it = at.find(p); it != at.end()) for (auto i : it->second) v[i] = c->grad(p);
         const double size = v.norm(); if (!(size > 1e-12)) return false; v /= size;
         for (int i = 0; i < 2; ++i) { const auto q = base.leftCols(rank); const Eigen::VectorXd k = q.transpose() * v; v.noalias() -= q * k; }   // The second time removes the rounding error.
-        const double rest = v.norm(); if (!(rest > 1e-7)) return false;
+        const double rest = v.norm(); if (!(rest > limit)) return false;
         base.col(rank++) = v / rest; return true;
     };
     std::map<int, std::vector<GCS::Constraint*>> wishes;   // A wish can have some rows.
     for (auto* c : all) if (c->getTag() >= first) wishes[c->getTag()].push_back(c); else add(c);
-    for (auto& [id, rows] : wishes) { const auto before = rank; bool ok = true; for (auto* c : rows) ok = ok && add(c); if (ok) good.insert(id); else rank = before; }
+    for (auto& [id, rows] : wishes) { const auto before = rank; bool ok = true; for (auto* c : rows) ok = ok && add(c, least); if (ok) good.insert(id); else rank = before; }
 }
 SolveResult Sketch::solveGroup(const std::map<std::string, double>& vars, const Pulls& pulls, const std::map<int, double>* fixed) {
     if (!shareValues || tPick || tStep || !pulls.empty() || cons.size() < 30) return examineGroup(vars, pulls, fixed);   // A small group is quick.
@@ -1004,7 +1004,7 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
         }
     }
     if (unknown.empty()) { res.ok = true; res.dof = 0; return res; }
-    if (tPick) { independent(sys.constraints(), unknown, tPick->first, tPick->good); res.ok = true; return res; }
+    if (tPick) { independent(sys.constraints(), unknown, tPick->first, tPick->good, tPick->least); res.ok = true; return res; }
     if (mostEquations && sys.constraints().size() > mostEquations) { res.error = "These are too many connected curves for one step. Select fewer curves"; return res; }
     sys.declareUnknowns(unknown);
     // The test for redundant constraints solves the full group again. One step needs a time in proportion to the third power
@@ -1830,8 +1830,8 @@ static bool sameCurve(const Geometry& a, const Geometry& b) {
     }
     return false;
 }
-Sketch::Wish Sketch::independentOf(const Wish& wish, const std::map<std::string, double>& vars) const {
-    const int first = nextId; Pick pick{first, {}}; struct Mark { Mark(Pick* p) { tPick = p; } ~Mark() { tPick = nullptr; } } mark(&pick);
+Sketch::Wish Sketch::independentOf(const Wish& wish, const std::map<std::string, double>& vars, double least) const {
+    const int first = nextId; Pick pick{first, {}, least}; struct Mark { Mark(Pick* p) { tPick = p; } ~Mark() { tPick = nullptr; } } mark(&pick);
     Sketch z = *this; for (auto& k : wish) z.addConstraint(k.type, k.a, k.b, k.c, k.expr); z.solveOnce(vars, {});
     Wish out; for (size_t i = 0; i < wish.size(); ++i) if (pick.good.count(first + (int)i)) out.push_back(wish[i]); return out;
 }
