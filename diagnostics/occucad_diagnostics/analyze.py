@@ -24,6 +24,8 @@ LINE = re.compile(r"(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)  (.*)")
 START = re.compile(r"Start of version (\S+) on (.*), OpenXR (\w+)")
 FRAMES = re.compile(r"(\d+) frames per second, (\d+) slow frames of (\d+), longest (\d+) ms, (\d+) draw calls, (\d+) MB")
 DETAILS = re.compile(r"\s+\d+ frames per second, \d+ slow of \d+, longest")
+STOPPED = re.compile(r"The picture stopped for (\d+) ms\. Open: (.*)")
+NEAREST = re.compile(r"Voice: the nearest phrase had a difference of (-?[\d.]+)")
 SOLIDS = re.compile(r"Solids: (\d+) ms")
 VOICE = re.compile(r"Voice: (\d+) ms for ([\d.]+) s of sound, mode (\w+), (\w+)")
 
@@ -66,7 +68,7 @@ def app_log(text):
         if s or not sessions:
             sessions.append({"start": time, "end": time, "version": s[1] if s else "", "model": s[2] if s else "", "openxr": s[3] if s else "",
                              "frames": [], "details": [], "solids": [], "voice": [], "other": [],
-                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": [], "pads": [], "buttons": [], "pulls": [], "clay": [], "limits": [], "modes": []})
+                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": [], "pads": [], "buttons": [], "pulls": [], "clay": [], "limits": [], "stops": [], "modes": []})
         now = sessions[-1]
         now["end"] = time
         if s:
@@ -127,6 +129,11 @@ def app_log(text):
         elif f := WORDS.match(words):
             if now["voice"]:
                 now["voice"][-1]["words"] = int(f[1])
+        elif f := STOPPED.match(words):
+            now["stops"].append({"time": time, "ms": int(f[1]), "open": f[2], "after": (now["commands"] or [{"name": ""}])[-1]["name"]})
+        elif f := NEAREST.match(words):
+            if now["voice"]:
+                now["voice"][-1]["nearest"] = float(f[1])
         elif f := SOLIDS.match(words):
             now["solids"].append({"time": time, "ms": int(f[1])})
         elif f := VOICE.match(words):
@@ -533,8 +540,10 @@ def summary(r, missing=()):
             if ms:
                 o += [f"- Time until the microphone is {name}: usually {statistics.median(ms):.0f} ms, maximum {max(ms)} ms"]
         o += [f"- Sounds that were too weak: {sum(map(_weak, voice))} of {len(voice)}", ""]
-        o += _table(["Time", "Sound (s)", "Answer (ms)", "Result", "Words", "Loudest", "Noise", "Longest frame (ms)", "Longest frame after the answer (ms)"],
-                    [[v["time"], v["sound"], v["ms"], "accepted" if v["accepted"] else "too weak" if _weak(v) else "refused", v.get("words", ""), v["loudest"], v["noise"], v["frame"], v.get("after", "")] for v in voice[-40:]])
+        if any("nearest" in v for v in voice):
+            o += ["A small difference means that the sound was near to a phrase. The limit is 3 for \"okay\", 8 for a number, 9 for an action, and 10 or 11 for a tool.", ""]
+        o += _table(["Time", "Sound (s)", "Answer (ms)", "Result", "Words", "Difference to the nearest phrase", "Loudest", "Noise", "Longest frame (ms)", "Longest frame after the answer (ms)"],
+                    [[v["time"], v["sound"], v["ms"], "accepted" if v["accepted"] else "too weak" if _weak(v) else "refused", v.get("words", ""), v.get("nearest", ""), v["loudest"], v["noise"], v["frame"], v.get("after", "")] for v in voice[-40:]])
     if r["headset_frames"]:
         o += ["## Frame data of the headset", "", "The system writes one line each second. A stale frame is a picture that the headset showed again, because the next one was late.", ""]
         rows = []
@@ -547,6 +556,8 @@ def summary(r, missing=()):
     if slow := slow_periods(r):
         o += ["## Periods with a slow picture", ""] + _table(["Start", "End", "Slow seconds", "Frames per second", "Use of the graphics processor (0 to 1)", "Mode"],
                                                              [[p["start"][:14], p["end"][6:14], p["seconds"], round(p["fps"]), p["gpu"], ", ".join(p["modes"])] for p in slow[-20:]])
+    if stops := [x for s in r["sessions"] for x in s["stops"]]:
+        o += ["## Stops in the log of the app", ""] + _table(["Time", "Length (ms)", "Open", "Last command"], [[x["time"], x["ms"], x["open"], x["after"]] for x in stops[-40:]])
     if frozen := freezes(r):
         o += ["## Stops of the picture", "", "The headset writes the line up to two seconds after the stop.", ""] + _table(["Time", "Length (ms)"], [[f["time"], f["ms"]] for f in frozen[-40:]])
     details = [d for s in r["sessions"] for d in s["details"]]

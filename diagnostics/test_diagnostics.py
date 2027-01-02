@@ -127,7 +127,7 @@ class Analysis(unittest.TestCase):
         text = ("2027-01-01T10:00:00  Voice: the microphone is on after 95 ms\n2027-01-01T10:00:02  Voice: the microphone is off after 20 ms\n"
                 "2027-01-01T10:00:02  Voice: 120 ms for 1.6 s of sound, mode command, accepted\n2027-01-01T10:00:02  Voice: loudest 0.0312, noise 0.0011, longest frame 14 ms\n"
                 "2027-01-01T10:00:09  Voice: 5 ms for 1.8 s of sound, mode command, refused\n2027-01-01T10:00:09  Voice: loudest 0.0020, noise 0.0011, longest frame 15 ms\n"
-                "2027-01-01T10:00:09  Voice: refused with 0 words\n2027-01-01T10:00:10  Voice: a frame of 80 ms after the answer\n2027-01-01T10:00:10  Voice: a frame of 40 ms after the answer\n")
+                "2027-01-01T10:00:09  Voice: refused with 0 words\n2027-01-01T10:00:09  Voice: the nearest phrase had a difference of 4.2\n2027-01-01T10:00:10  Voice: a frame of 80 ms after the answer\n2027-01-01T10:00:10  Voice: a frame of 40 ms after the answer\n")
         s, = analyze.app_log(text)
         self.assertEqual([(m["on"], m["ms"]) for m in s["microphone"]], [(True, 95), (False, 20)])
         self.assertEqual([(v["loudest"], v["noise"], v["frame"], analyze._weak(v)) for v in s["voice"]], [(0.0312, 0.0011, 14, False), (0.002, 0.0011, 15, True)])
@@ -135,6 +135,8 @@ class Analysis(unittest.TestCase):
         self.assertEqual([(v.get("words"), v.get("after")) for v in s["voice"]], [(None, None), (0, 80)])
         out = analyze.summary(analyze.examine({"app-log.txt": text}))
         self.assertIn("too weak: 1 of 2", out)
+        self.assertIn("| too weak | 0 | 4.2 |", out)
+        self.assertIn("The limit is 3", out)
         self.assertIn("usually 95 ms", out)
 
     def test_second_real_report(self):
@@ -183,6 +185,11 @@ class Analysis(unittest.TestCase):
         self.assertEqual(r["sessions"][0]["commands"][0]["name"], "clay.ball")
         self.assertIn("The start of the mode clay stopped the picture for 1.5 s at 2027-01-01 10:00:00.", r["problems"])
         self.assertIn("| clay | 2027-01-01 10:00:00 | 10:05:00 | 1500 |  |", analyze.summary(r))
+
+    def test_stop_of_the_picture(self):
+        text = "2027-01-01T10:00:00  Command: sketch.close\n2027-01-01T10:00:03  The picture stopped for 1329 ms. Open: part, button texts\n"
+        out = analyze.summary(analyze.examine({"app-log.txt": text}))
+        self.assertIn("| 2027-01-01 10:00:03 | 1329 | part, button texts | sketch.close |", out)
 
     def test_clay_triangles(self):
         text = ("2027-01-01T10:00:00  Mode clay: start\n2027-01-01T10:00:03  Start of mode clay: longest frame 159 ms, 1.4 s after the start\n"
