@@ -89,7 +89,7 @@ inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One
     {"cone", {"radius", "radius2", "height"}},
     {"torus", {"radius", "radius2"}},
     {"sweep", {"twist", "scale_end"}},
-    {"gear", {"module", "teeth", "pressure", "height", "backlash", "bore", "rim", "angle", "around"}},
+    {"gear", {"module", "teeth", "pressure", "height", "backlash", "bore", "rim", "angle", "helix", "bevel", "shaft", "around"}},
     {"screw_post", {"height", "post", "post_depth", "foot", "nut_angle"}},
     {"grid_box", {"columns", "rows", "units", "spaces_x", "spaces_y", "grid", "unit", "wall", "floor", "magnet_diameter", "magnet_depth"}},
     {"boolean", {"clearance"}},

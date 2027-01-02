@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-## Calls the functions of "Clone" and "Add a gear that fits" directly, with the core. It does not simulate the headset, the hands or the controllers.
+## Calls the functions of "Clone" and "Add a gear" directly, with the core. It does not simulate the headset, the hands or the controllers.
 ## Run: godot --headless --path app -s res://tests/gear_tool_test.gd
 extends SceneTree
 
@@ -46,7 +46,7 @@ func run() -> void:
 	ui = Shell.new()
 	ui.start(root)
 	var a := int((await add({"cmd": "feature.add", "type": "gear", "op": "new", "module": "2", "teeth": "20", "height": "6", "bore": "5"}))["id"])
-	check(GearTool.buttons(last()).map(func(b: Dictionary) -> String: return b["id"]) == ["clone_gear", "second_gear"], "a gear has the two buttons")
+	check(GearTool.buttons(last()).map(func(b: Dictionary) -> String: return b["id"]) == ["clone_gear", "second_gear", "second_gear:rack", "second_gear:worm"], "a gear has the two buttons")
 	var b := await add(GearTool.clone(ui.state["features"], a))
 	check(int(b["mate"]) == a and b["teeth"] == "20" and b["bore"] == "5" and b["around"] == "0" and absf(float(b["distance"]) - 40.0) < 1e-9, "the clone is beside the gear: %s" % b)
 	check(FeatureTable._feature_sizes(b) == ["teeth", "bore", "around"] or FeatureTable._feature_sizes(b).has("around"), "the table has the angle: %s" % [FeatureTable._feature_sizes(b)])
@@ -58,6 +58,31 @@ func run() -> void:
 	var d := await add(GearTool.clone(ui.state["features"], int(b["id"])))
 	check(int(d["mate"]) == int(b["id"]) and d["around"] == "30", "the clone of a clone continues the line: %s" % d)
 	check((await add(GearTool.clone(ui.state["features"], int(b["id"]))))["around"] == "120", "the next clone is at the side: %s" % last())
+	# Slanted teeth. The second gear has the opposite slant.
+	check(not GearTool.has_option(ui.state["features"][0], "herringbone") and FeatureTable._more_sizes(ui.state["features"][0]).has("helix"), "straight teeth have no herringbone")
+	ui.exec({"cmd": "feature.edit", "feature": a, "helix": "25"})
+	ui.exec({"cmd": "feature.edit", "feature": a, "herringbone": true})
+	await ui.ready_()
+	check(ui.state["features"].all(func(f: Dictionary) -> bool: return f["error"] == ""), "all gears follow the slant")
+	check(GearTool.has_option(ui.state["features"][0], "herringbone") and not GearTool.has_option(ui.state["features"][1], "herringbone"), "only the first gear has the option")
+	check(float(ui.state["features"][1]["usual"]["helix"]) == -25.0 and FeatureTable._unit("helix", "gear") == "\u00b0", "the slant of the second gear")
+	var bar := await add(GearTool.rack(ui.state["features"], a, "9"))
+	check(bar["rack"] and bar["around"] == "-90" and absf(float(bar["length"]) - 9.0 * 2.0 * PI / cos(deg_to_rad(25.0))) < 1e-6, "the rack is at a free side of the gear: %s" % bar)
+	check(GearTool.buttons(bar).is_empty() and not GearTool.has_option(bar, "internal") and FeatureTable._size_name(bar, "rim") == "Height of the bar", "the table of a rack")
+	# A bevel gear. Its second gear needs no number of teeth.
+	var e := await add({"cmd": "feature.add", "type": "gear", "op": "new", "module": "2", "teeth": "20", "height": "6", "bore": "5", "at": [200, 0, 0]})
+	check(FeatureTable._more_sizes(e).has("bevel") and not FeatureTable._more_sizes(b).has("bevel"), "a first gear can become a bevel gear")
+	ui.exec({"cmd": "feature.edit", "feature": int(e["id"]), "bevel": "15"})
+	await ui.ready_()
+	check(GearTool.buttons(last()).map(func(x: Dictionary) -> String: return x["id"]) == ["bevel_gear"] and FeatureTable._size_name(last(), "height") == "Length of the teeth" and not GearTool.has_option(last(), "internal"), "the table of a bevel gear")
+	var g := await add(GearTool.bevel(ui.state["features"], int(e["id"])))
+	check(int(g["usual"]["teeth"]) == 15 and g["bore"] == "5" and GearTool.is_bevel(g) and not FeatureTable._more_sizes(g).has("bevel"), "the second bevel gear: %s" % g)
+	check((await add(GearTool.bevel(ui.state["features"], int(g["id"]))))["around"] == "180", "a third bevel gear is opposite to the first one")
+	# A worm. The straight gear gets a slant.
+	var k := await add({"cmd": "feature.add", "type": "gear", "op": "new", "module": "2", "teeth": "24", "height": "8", "at": [0, 300, 0]})
+	for x: Dictionary in GearTool.worm(ui.state["features"], int(k["id"]), "1"):
+		await add(x)
+	check(last()["worm"] and absf(float(last()["pitch_diameter"]) - 20.0) < 1e-2 and GearTool.buttons(last()).is_empty() and FeatureTable._size_name(last(), "teeth") == "Number of starts", "the worm: %s" % last())
 	# The arrow goes around the first gear.
 	var h := PullHandle.new()
 	h._axis = Vector3.BACK

@@ -22,23 +22,23 @@ const SIZES := {"columns": "Cells in X", "rows": "Cells in Y", "units": "Height 
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
 	"step": "Distance between copies", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
-	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "around": "Angle around the first gear", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
+	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "around": "Angle around the first gear", "helix": "Slant of the teeth", "bevel": "Bevel: teeth of the second gear", "shaft": "Angle between the axes", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
 const SIZES_OF := {"screw_post": {"height": "Height of the posts", "nut_angle": "Turn of the nuts"}, "hinge": {"clearance": "Gap between the round parts", "border": "Distance from the ends", "count": "Number of round parts"}, "bolt": {"diameter": "Diameter of the thread", "length": "Length without the head", "width": "Width of the head", "height": "Height of the head", "clearance": "Gap of this thread"},
 	"nut": {"diameter": "Diameter of the thread", "width": "Width of the nut", "height": "Height of the nut", "clearance": "Gap of this thread"}, "thread": {"clearance": "Gap of this thread"}, "boolean": {"clearance": "Gap around the second solid"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "fill": {"wall": "Wall between the shapes", "length": "Length of one slot", "angle": "Turn of the pattern"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "lid": {"distance": "Height of the cut, from the face", "thickness": "Thickness"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
-const MORE := {"foot": "1.5", "border": "5", "count": "5", "length": "20", "bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
+const MORE := {"foot": "1.5", "border": "5", "count": "5", "length": "20", "bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "helix": "20", "bevel": "20", "shaft": "90", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"clearance": "0.2", "distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
-const OPTIONS := {"flat": "No edge at the top", "magnets": "Holes for magnets", "partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
+const OPTIONS := {"flat": "No edge at the top", "magnets": "Holes for magnets", "partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "herringbone": "Herringbone teeth", "rack": "Straight bar (rack)", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
 const OPTIONS_OF := {"screw_post": ["reversed"], "grid_box": ["flat", "magnets"], "pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
-	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
+	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal", "rack", "herringbone"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
 const BUTTONS := ["largest", "solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
 	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "pattern_way", "bolt_head", "bolt_start", "bolt_nut",
-	"second_gear", "clone_gear", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
+	"second_gear", "clone_gear", "bevel_gear", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
 	"base_point", "elements", "wall", "chamfer_type", "section_up", "section_off", "orientation", "wall_side", "plane_axis",
 	"plane_turn", "plane_over", "release", "plane_tool", "copy", "mesh_level"]
@@ -68,6 +68,8 @@ func feature_rows() -> Array:
 	if f.has("pitch_diameter"):
 		rows.append([{"text": "Pitch diameter", "w": 0.5}, {"text": U.length(float(f["pitch_diameter"])), "w": 0.5, "col": U.C_ACCENT}])
 		rows.append([{"text": "Inside diameter" if f.get("internal", false) else "Outside diameter", "w": 0.5}, {"text": U.length(float(f["tip_diameter"])), "w": 0.5, "col": U.C_ACCENT}])
+	elif f.get("type") == "gear" and f.has("length"):
+		rows.append([{"text": "Length", "w": 0.5}, {"text": U.length(float(f["length"])), "w": 0.5, "col": U.C_ACCENT}])
 	var sizes_at := rows.size()
 	var its := _feature_sizes(f)
 	if f.get("type") == "sketch":
@@ -140,6 +142,8 @@ func feature_rows() -> Array:
 		if o == "reversed" and f.get("type") == "fill" and not f.has("sketch"):   # On a face, the cut always goes into the solid.
 			continue
 		if o == "flat" and f.get("kind", "box") == "plate":   # Only a box can have this edge.
+			continue
+		if f.get("type") == "gear" and not GearTool.has_option(f, o):
 			continue
 		if o == "flip" and not f.has("radius2") and not f.has("angle"):
 			continue
@@ -380,8 +384,19 @@ func press(k: String, a: String) -> void:
 				ui._show_table("feature", false)
 		"second_gear":
 			var gid: int = ui._shown
-			ui.ask("Number of teeth of the second gear", "20" if not ui._feature(gid).get("internal", false) else "12", func(e: String) -> void:
-				_made(ui.exec(GearTool.second(ui.state["features"], gid, e))), "")
+			if a == "worm":
+				ui.ask("Number of starts of the worm", "1", func(e: String) -> void:
+					var r := {}
+					for c: Dictionary in GearTool.worm(ui.state["features"], gid, e):
+						r = ui.exec(c)
+						if not r.get("ok", false):
+							return
+					_made(r), "")
+				return
+			ui.ask("Number of teeth of the rack" if a == "rack" else "Number of teeth of the second gear", "20" if not ui._feature(gid).get("internal", false) else "12", func(e: String) -> void:
+				_made(ui.exec(GearTool.rack(ui.state["features"], gid, e) if a == "rack" else GearTool.second(ui.state["features"], gid, e))), "")
+		"bevel_gear":
+			_made(ui.exec(GearTool.bevel(ui.state["features"], ui._shown)))
 		"clone_gear":
 			_made(ui.exec(GearTool.clone(ui.state["features"], ui._shown)))
 		"percent":
@@ -561,7 +576,7 @@ static func _more_sizes(f: Dictionary) -> Array:
 		"sweep":
 			return (["twist"] if f.get("orientation", "path") == "path" else []) + ["scale_end"]
 		"gear":
-			return GearTool.more_sizes(f) if f.has("mate") else ["pressure", "backlash", "rim" if f.get("internal", false) else "bore", "angle"]
+			return GearTool.more_sizes(f)
 		"hole":
 			return ["insert_diameter"] if f.get("fit") == "insert" else ["nut_gap", "nut_angle", "nut_offset", "nut_slot", "nut_width", "nut_depth"] if str(f.get("nut", "")) != "" and str(f.get("screw", "")) != "" else []
 	return []
@@ -570,7 +585,11 @@ static func _chamfer_type(f: Dictionary) -> int:
 	return 1 if f.has("radius2") else 2 if f.has("angle") else 0
 
 static func _size_name(f: Dictionary, k: String) -> String:
-	return "Width" if k == "pin_size" and f.get("shape", "round") != "round" else SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
+	if f.get("type") == "gear" and k == "height" and GearTool.is_bevel(f):
+		return "Length of the teeth"
+	if f.get("type") == "gear" and f.get("worm", false) and k in ["teeth", "height"]:
+		return "Number of starts" if k == "teeth" else "Length"
+	return "Height of the bar" if k == "rim" and f.get("rack", false) else "Width" if k == "pin_size" and f.get("shape", "round") != "round" else SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
 
 ## Shows the table of a new feature.
 func _made(r: Dictionary) -> void:
@@ -593,7 +612,7 @@ static func _place(f: Dictionary, i: int) -> String:
 	return v if v is String else U.num(float(v))
 
 static func _unit(size: String, type: String = "") -> String:
-	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "around", "angle2", "nut_angle", "pin_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["columns", "rows", "units", "spaces_x", "spaces_y", "count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
+	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "around", "angle2", "nut_angle", "pin_angle", "pressure", "helix", "shaft", "twist", "rx", "ry", "rz"] else "" if size in ["columns", "rows", "units", "spaces_x", "spaces_y", "count", "turns", "teeth", "bevel", "scale", "factor", "scale_end"] else "mm"
 
 ## The cells for the position of one point of a pipe
 static func _pipe_cells(n: int, q: Variant) -> Array:

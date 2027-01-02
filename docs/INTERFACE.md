@@ -358,7 +358,7 @@ The core only stores `material` and `density`. The weight in grams is `volume * 
 
 #### Gears
 
-`gear` makes a solid with straight teeth. All values except `internal` are `expr` texts.
+`gear` makes a gear. All values except `internal` and `herringbone` are `expr` texts.
 
 - `module` (mm) and `teeth` (6 to 400) give the pitch diameter: `module` x `teeth`. Two gears turn together if they have the same `module` and `pressure`. The distance between their centers is half of the sum of the two pitch diameters. For an internal gear, it is half of the difference.
 - `pressure` (degrees, default 20, 10 to 35) is the pressure angle.
@@ -366,9 +366,13 @@ The core only stores `material` and `density`. The weight in grams is `volume * 
 - `internal` (true): the teeth are inside a ring. `rim` (mm) is the width of the ring outside the teeth. The default is 2.5 modules. The gear inside must have at least 8 teeth less than the ring.
 - `bore` (mm): the diameter of a hole in the middle of an external gear.
 - `angle` (degrees): the direction of the middle of a tooth, from the X axis.
+- `helix` (degrees, default 0, -45 to 45): the slant of the teeth at the pitch circle. A positive value makes a right-hand gear. `module`, `pressure` and `backlash` are then measured across the teeth. Thus the pitch diameter is `module` x `teeth` / cos(`helix`).
+- `herringbone` (true): the upper half has the opposite slant.
+- `rack` (true): a straight bar with 2 to 400 teeth. Its pitch line goes through `at` in the direction `angle`, and the teeth point to the left of it. The middle of the bar is at `at`. `rim` (default 2.5 modules) is the height of the bar below the teeth. `bore` is not used.
+- `bevel` (a number of teeth) makes a bevel gear for a second gear with this number of teeth. `shaft` (degrees, default 90, 20 to 160) is the angle between the two axes. `height` is then the length of the teeth along the pitch cone, and `module` is the size at the outer end. The teeth are straight. `at` is the center of the flat bottom.
 
-An empty text removes an optional value. In the state, `pitch_diameter`, `tip_diameter` and `root_diameter` (mm) show the result. 
-With `mate` (the id of a gear before this one), the gear is on a circle around that gear, and its teeth fit at each angle. `around` (degrees, default 0) is the angle on the circle, from the X axis of the first gear. `teeth` is necessary. `height` and `backlash` are optional: without them, the gear has the values of the first gear. `bore`, `rim` and `internal` are its own. `module`, `pressure`, `angle`, `plane`, `at` and `down` give an error, because they come from the first gear. One of the two gears can be internal. The gear follows each change of the first gear. It also follows a `transform` or `place` of the first gear that is before it in the history. In the state, `distance` is the distance between the centers, and `usual` has the module and the other values of the first gear.
+An empty text removes an optional value. In the state, `pitch_diameter`, `tip_diameter` and `root_diameter` (mm) show the result. For a rack, `length` shows it. 
+With `mate` (the id of a gear before this one), the gear is on a circle around that gear, and its teeth fit at each angle. `around` (degrees, default 0) is the angle on the circle, from the X axis of the first gear. `teeth` is necessary. `height` and `backlash` are optional: without them, the gear has the values of the first gear. `bore`, `rim` and `internal` are its own. `module`, `pressure`, `angle`, `helix`, `herringbone`, `plane`, `at` and `down` give an error, because they come from the first gear. An outer pair has opposite slants. Herringbone gears must have the same height. One of the two gears can be internal. With `rack`, the bar touches the pitch circle, and its teeth point to the first gear. A rack or a worm cannot be the first gear. With `worm` (true), it is a worm with `teeth` starts (1 to 12) and the length `height` (default 16 modules). The first gear must have slanted teeth. The axis of the worm is perpendicular to the axis of this gear, and the slant gives the diameter: `module` x `teeth` / sin(`helix`). If the first gear has `bevel`, the second one is its bevel gear, and `teeth` gives an error. The gear follows each change of the first gear. It also follows a `transform` or `place` of the first gear that is before it in the history. In the state, `distance` is the distance between the centers, and `usual` has the module and the other values of the first gear.
 
 #### Grid boxes
 

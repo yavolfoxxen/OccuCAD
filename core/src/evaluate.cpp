@@ -632,7 +632,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         if (f.type == "box") t = makeBox(a, value(p, "x", vars), value(p, "y", vars), value(p, "z", vars));
         else if (f.type == "cylinder") t = makeCylinder(a, value(p, "radius", vars), value(p, "height", vars));
         else if (f.type == "grid_box") t = makeGrid(a, gridOf(p, vars));
-        else if (f.type == "gear") { const GearPlace g = gearPlace(d, f, vars, s.moves); t = makeGear(g.ax, g.shape); }
+        else if (f.type == "gear") { const GearPlace g = gearPlace(d, f, vars, s.moves); t = g.shape.rack ? makeRack(g.ax, g.shape) : makeGear(g.ax, g.shape); }
         else if (f.type == "bolt") t = makeBolt(a, boltOf(f, vars));
         else if (f.type == "nut") t = makeNut(a, boltOf(f, vars));
         else if (f.type == "sphere") t = makeSphere(a, value(p, "radius", vars));
@@ -708,7 +708,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             track.emplace(movedPast(q->second, moved));
         } else track.emplace(std::vector<Track::Past>{});   // An inserted part must not use the solids of the open part.
         try { key = resolved(f).dump(); } catch (const std::exception&) { key = "?" + std::to_string(f.id); stepErr = "The feature data is not correct"; }
-        if (f.type == "gear" && num(f.p, "mate")) try { const GearPlace g = gearPlace(d, f, vars, cur.moves); key += jv(g.ax.Location().XYZ()).dump() + jv(g.ax.Direction().XYZ()).dump() + jv(g.ax.XDirection().XYZ()).dump() + json{g.shape.module, g.shape.pressure, g.shape.height, g.shape.backlash, g.shape.angle}.dump(); } catch (const KernelError&) { key += "?"; }   // The first gear is not in the key.
+        if (f.type == "gear" && num(f.p, "mate")) try { const GearPlace g = gearPlace(d, f, vars, cur.moves); key += jv(g.ax.Location().XYZ()).dump() + jv(g.ax.Direction().XYZ()).dump() + jv(g.ax.XDirection().XYZ()).dump() + json{g.shape.module, g.shape.pressure, g.shape.height, g.shape.backlash, g.shape.angle, g.shape.helix, g.shape.twice, g.shape.shift, g.shape.teeth, g.shape.bevel, g.shape.shaft, g.shape.worm}.dump(); } catch (const KernelError&) { key += "?"; }   // The first gear is not in the key.
         if (f.type == "sketch" && !f.suppressed) {
             solved[f.id] = f.sketch;
             if (const Feature* q = f.p.contains("follows") ? d.find(num(f.p, "follows")) : nullptr) if (auto k = solved.find(q->id); k != solved.end() && k->second != q->sketch) solved[f.id] = std::make_shared<Sketch>(freeCopy(*k->second));   // The first sketch changed in this run.
