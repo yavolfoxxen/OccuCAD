@@ -1493,6 +1493,7 @@ TopoDS_Shape shell(const TopoDS_Shape& s, const std::vector<int>& open, double t
     const bool curved = t > 0 && curvedWalls(s); bool thick = false;
     if (curved) if (const auto q = threadsOf(s); !q.empty()) return threadShell(s, open, t, q);
     if (curved) { if (TopoDS_Shape r = prismShell(s, open, t, &thick); !r.IsNull()) return r; if (thick) fail("The wall is too thick for this solid. Use a thinner wall"); }
+    if (TopoDS_Shape r = ballShell(s, open, t, thick); !r.IsNull()) return r; if (thick) fail("The wall is too thick for this solid. Use a thinner wall");
     // For such a solid, the general function calculates for up to 40 s. It gave an error for 36 of 36 random solids.
     // With more than 1500 round faces, it needs more than the 120 s that a feature can use.
     { int faces = 0, free = 0, round = 0; for (TopExp_Explorer e(s, TopAbs_FACE); e.More(); e.Next()) { ++faces; const auto k = BRepAdaptor_Surface(TopoDS::Face(e.Current()), false).GetType(); free += k >= GeomAbs_BezierSurface; round += k != GeomAbs_Plane; }
