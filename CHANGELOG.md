@@ -8,6 +8,11 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Correction: a fillet does not stop the app when its edges do not make a closed border (#563).
 - Correction: a ring that is mirrored or patterned on itself stays visible (#564).
 - Correction: a scale with a different factor for each axis gives a correct solid (#565).
+## Not released
+
+- "Save" of a part with a sculpture or a picture does not stop the picture of the headset (#571). No person tested this in a headset.
+- The first solid and the first save do not stop the picture, because the app prepares them at the start (#571). No person tested this in a headset.
+- The texts at X and Y tell which step Undo or Redo changes. If there is no step for Y, the app tells that X is Undo (#571). No person tested this in a headset.
 
 ## 0.24.0 (2027-01-02)
 

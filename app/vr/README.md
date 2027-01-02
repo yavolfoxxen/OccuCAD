@@ -169,6 +169,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `lessons.gd` | The list of the lessons, and the steps of the other lessons |
 | `view_cube.gd` | Small cube for the standard views |
 | `picture.gd` | Picture of a part for the Files panel |
+| `slow_save.gd` | "Save" in a different thread, for a part with a sculpture or a picture |
 | `shaders.gd` | Shader code for the section view and the magnifier. `warm()` compiles it, and the other special materials, at the start. |
 | `frame_times.gd` | The display of the frame times |
 | `transfer.gd` | Files from and to the folder Download |

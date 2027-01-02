@@ -79,6 +79,7 @@ static var _made := {}
 ## Keep the node: the shaders stay in memory with it.
 static func warm() -> Node3D:
 	var all: Array[Material] = []
+	var plain := {}   # Material -> type of the mesh. The meshes of the CAD core have no texture coordinates, and a driver can compile again for this.
 	for lens: bool in [false, true]:
 		for kind: String in MODES:
 			all.append(material(kind, lens))
@@ -88,6 +89,7 @@ static func warm() -> Node3D:
 		m.roughness = 0.55
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if clear else BaseMaterial3D.TRANSPARENCY_DISABLED
 		all.append(m)
+		plain[m] = Mesh.PRIMITIVE_TRIANGLES
 	for f: String in ["clay", "inside"]:   # The sculpture, refer to sculpt_editor.gd.
 		var m := ShaderMaterial.new()
 		m.shader = load("res://sculpt/%s.gdshader" % f)
@@ -97,12 +99,22 @@ static func warm() -> Node3D:
 	brush.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	brush.cull_mode = BaseMaterial3D.CULL_DISABLED
 	all.append(brush)
+	var edge := StandardMaterial3D.new()   # The edges of the solids, refer to part_editor.gd.
+	edge.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	all.append(edge)
+	plain[edge] = Mesh.PRIMITIVE_LINES
 	all.append_array(ControllerModel.materials())
 	var top := Node3D.new()
 	for m in all:
 		var n := MeshInstance3D.new()
-		n.mesh = BoxMesh.new()
-		(n.mesh as BoxMesh).size = Vector3.ONE * 1.0e-4
+		if plain.has(m):
+			n.mesh = small_mesh(plain[m])
+		elif m in ControllerModel.materials():
+			n.mesh = ControllerModel.button_mesh()
+			n.scale = Vector3.ONE * 0.001
+		else:
+			n.mesh = BoxMesh.new()
+			(n.mesh as BoxMesh).size = Vector3.ONE * 1.0e-4
 		n.material_override = m
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.custom_aabb = AABB(Vector3.ONE * -0.1, Vector3.ONE * 0.2)
@@ -115,6 +127,20 @@ static func warm() -> Node3D:
 	l.pixel_size = 1.0e-6
 	top.add_child(l)
 	return top
+
+## A very small mesh with the same data as a solid or its edges
+static func small_mesh(type: Mesh.PrimitiveType) -> ArrayMesh:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT * 1.0e-4, Vector3.UP * 1.0e-4])
+	if type == Mesh.PRIMITIVE_TRIANGLES:
+		a[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK])
+		a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 1])
+	else:
+		a[Mesh.ARRAY_VERTEX].resize(2)
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(type, a)
+	return m
 
 ## kind: "SOLID", "LINE" (edges of a solid) or "FLAT" (drawings that are always on top).
 static func material(kind: String, in_lens: bool, priority: int = 0) -> ShaderMaterial:
