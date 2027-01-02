@@ -110,8 +110,9 @@ static const std::set<std::string> kNew9 = {
 };
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
+    for (auto& f : d.features) if (f.p.contains("to_next") || f.p.contains("to_round") || (f.type != "datum" && f.p.contains("begin")) || f.p.contains("begin_sig") || f.p.contains("begin_datum") || (f.part && fileVersion(f.part->doc()) > 20)) return 21;
     if (!d.measures.empty() || !d.views.empty()) return 20;
-    for (auto& f : d.features) if (f.type == "screws" || f.p.contains("to_next") || f.p.contains("to_round") || (f.type != "datum" && f.p.contains("begin")) || f.p.contains("begin_sig") || f.p.contains("begin_datum") || (f.part && fileVersion(f.part->doc()) > 19)) return 20;
+    for (auto& f : d.features) if (f.type == "screws" || (f.part && fileVersion(f.part->doc()) > 19)) return 20;
     for (auto& s : d.sculptures) if (s.format > 3) return 19;
     for (auto& f : d.features) if (f.part && fileVersion(f.part->doc()) > 18) return 19;
     auto needs18 = [&](const Sketch& s) {
@@ -256,7 +257,7 @@ void sculptureUse(const json& j, Sculpture& s) {
 Document documentFromJson(const json& j, int level) {
     if (level > Inserted::kMostLevels) bad("The part has too many parts in parts");
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
-    if (j.at("version").get<int>() > 20) bad("The file is from a newer version of the app");
+    if (j.at("version").get<int>() > 21) bad("The file is from a newer version of the app");
     Document d; d.nextId = j.at("next");
     for (auto& v : j.at("vars")) d.vars.push_back({v.at(0), v.at(1)});
     for (auto& o : j.at("features")) {
