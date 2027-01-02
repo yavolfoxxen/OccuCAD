@@ -493,7 +493,7 @@ After a line, a circle, an ellipse, an arc or a box, a number pad opens at the s
 4. Type the height of the letters, and push OK. This is the height of a capital letter. To keep the present size, continue to work.
 5. Complete the sketch. "Pad" makes solid letters. "Pocket" engraves the text in a solid. For an engraving, start the sketch on a face of the solid.
 
-A text has a base line. You can move its ends, and use constraints on it as on a line. To change the words, select the text and push "Edit text" on the hand panel. "Dimension" changes the height.
+A text has a base line. You can move its ends, and use constraints on it as on a line. To change the words, select the text and push "Edit text" on the hand panel. "Dimension" changes the height. "Centre on face" puts the text in the middle of the face. If you change the words or the height later, push it again.
 
 ## Draw over a photo
 

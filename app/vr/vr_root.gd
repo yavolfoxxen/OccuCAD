@@ -729,8 +729,8 @@ func action(id: String) -> void:
 		_ when SculptEditor.LIST.has(id):
 			toast("This command is for a sculpture. Start the tool Sculpture first.", true)
 		_:
-			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends", "edit_text", "reference"]):
-				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text", "reference"]:
+			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends", "edit_text", "center_shapes", "reference"]):
+				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text", "center_shapes", "reference"]:
 					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "same_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):

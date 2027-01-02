@@ -3986,6 +3986,21 @@ static void screws() {   // Issue 13
     NEAR(edit({{"diameter", "5"}}), cut(5, 10), 1e-3); NEAR(edit({{"screw", "M4"}}), cut(4.5, 10), 1e-3); NEAR(edit({{"screw", ""}, {"diameter", "5"}}), cut(5, 10), 1e-3); NEAR(edit({{"head_diameter", "9"}, {"head_depth", "2"}}), cut(5, 8) + cut(9, 2), 1e-3);
     NEAR(edit({{"screw", "M5"}}), cut(5.5, 10), 1e-3);   // The screw replaces the sizes of the head too.
 }
+static void middleTest() {   // The middle of letters or other shapes, and the middle of the face below them
+    Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "60"}, {"y", "20"}, {"z", "5"}, {"at", {50, 30, 0}}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "10"}, {"y", "10"}, {"z", "5"}, {"at", {0, 0, 0}}}); noErrors(s);
+    int top = 0; for (int i = 1; i <= 6; ++i) if (faceInfo(s.wait()->bodies.at(b).shape, i).normal.z > 0.9) top = i;
+    ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", top}}); s.wait();
+    auto origin = s.wait()->planes.begin()->second.Location(); const double ox = 50 - origin.X(), oy = 30 - origin.Y();
+    auto mid = [&](json ids) { return ok(s, {{"cmd", "sketch.middle"}, {"ids", ids}}); };
+    // A triangle on a base line of 10 mm: x from 0 to 10, y from 2 to 7
+    json outline = json::array({json::array({{0, 0.2}, {1, 0.2}, {0.5, 0.7}})});
+    const int text = ok(s, {{"cmd", "sketch.add"}, {"kind", "text"}, {"text", "A"}, {"outline", outline}, {"points", {{ox + 3, oy}, {ox + 13, oy}}}})["ids"][0];
+    json m = mid({text}); CHECK(m["face"] == true); NEAR(m["from"][0], ox + 8, 1e-6); NEAR(m["from"][1], oy + 4.5, 1e-6); NEAR(m["to"][0], ox, 1e-6); NEAR(m["to"][1], oy, 1e-6);
+    const int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{ox - 50, oy - 30}, {ox - 48, oy - 30}}}})["ids"][0];   // On the second solid
+    m = mid({c}); NEAR(m["to"][0], ox - 50, 1e-6); NEAR(m["to"][1], oy - 30, 1e-6); err(s, {{"cmd", "sketch.middle"}, {"ids", json::array()}});
+    Session q; ok(q, {{"cmd", "sketch.begin"}, {"plane", "XZ"}}); const int l = ok(q, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{2, 2}, {8, 6}}}})["ids"][0]; q.wait();
+    m = ok(q, {{"cmd", "sketch.middle"}, {"ids", {l}}}); CHECK(m["face"] == false); NEAR(m["from"][0], 5, 1e-9); NEAR(m["to"][0], 0, 1e-9); NEAR(m["to"][1], 0, 1e-9);
+}
 static void sameEdgesTest() {   // The vertical edges of a box with a pocket: the outer and the inner corners are different.
     Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "10"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "cut"}, {"x", "20"}, {"y", "10"}, {"z", "10"}}); noErrors(s);
     auto at = [&](double x, double y, double z) { for (int i = 1; i <= 24; ++i) { const Vec3 m = edgeSig(s.wait()->bodies.at(b).shape, i).mid; if (std::hypot(m.x - x, m.y - y, m.z - z) < 1e-6) return i; } return 0; };
@@ -4818,6 +4833,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
+        {"middle", middleTest},
         {"point pattern", pointPattern},
         {"many tools", manyTools},
         {"gears", gears},

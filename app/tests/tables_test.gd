@@ -69,6 +69,7 @@ func run() -> void:
 	_against(v)
 	await _centers(v)
 	await _real_size(v)
+	await _center_shapes(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -442,3 +443,29 @@ func _type_size(v: Node, id: int, axis: int, value: String) -> void:
 	v.keypad.text = value
 	v.keypad.key("ok")
 	await _ready_(v)
+
+
+## A text goes to the middle of its face in one step, and one Undo puts it back.
+func _center_shapes(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var box := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "60", "y": "20", "z": "5", "at": [50, 30, 0]})["feature"])
+	await _ready_(v)
+	var top := 0
+	for n in range(1, 7):
+		if v.cad.exec({"cmd": "face_info", "body": box, "face": n})["normal"][2] > 0.9:
+			top = n
+	v.exec({"cmd": "sketch.begin", "body": box, "face": top})
+	await _ready_(v)
+	var s: Dictionary = preload("res://vr/letters.gd").shape("Yavi")
+	var id := int(v.exec({"cmd": "sketch.add", "kind": "text", "text": "Yavi", "outline": s["outline"], "points": [[3, 4], [33, 4]]})["ids"][0])
+	v.sketch.selection.assign([{"geo": id, "pos": 0}])
+	check("center_shapes" in v.sketch.suggestions(), "the button for a text")
+	var before: Vector2 = v.sketch.view.lines[id][0]
+	v.action("center_shapes")
+	var m: Dictionary = v.cad.exec({"cmd": "sketch.middle", "ids": [id]})
+	check(m["face"] and Vector2(m["from"][0], m["from"][1]).distance_to(Vector2(m["to"][0], m["to"][1])) < 1e-3, "the text is in the middle: %s" % m)
+	check(is_equal_approx((v.sketch.view.lines[id][1] as Vector2).distance_to(v.sketch.view.lines[id][0]), 30.0), "the size stays")
+	check(v.state["undo_name"] == "Centre on face", "the name of the undo step: %s" % v.state.get("undo_name"))
+	v.action("undo")
+	check((v.sketch.view.lines[id][0] as Vector2).distance_to(before) < 1e-4, "one Undo puts it back")
+	v.exec({"cmd": "sketch.close"})

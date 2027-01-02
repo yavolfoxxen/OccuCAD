@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## 0.21.0 (2027-01-02)
 
+- "Centre on face" on the hand panel, for a text or a drawing in a sketch: it moves to the middle of the face in one step (#518). No person tested this in a headset.
 - The table of a scale or an import shows the size of the solid. Type one real size, and the app calculates the factor (#516). No person tested this in a headset.
 - One selected face also shows the full size of its solid along X, Y and Z (#514). No person tested this in a headset.
 - Very large sculptures: the app shows full detail only for the areas near you, and needs much less memory. Clay with 25 million triangles now uses 0.8 GB on a PC (#454). No person tested this in a headset.
