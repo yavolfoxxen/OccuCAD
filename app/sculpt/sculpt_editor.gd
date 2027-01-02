@@ -96,11 +96,42 @@ const SPOKEN := {
 	"finish": "clay_done",
 	"done": "clay_done",
 }
+## Words for functions that are not on the wheel
+const SPOKEN_ONLY := {
+	"remove clay": "say_remove",
+	"remove": "say_remove",
+	"erase": "say_remove",
+	"larger brush": "say_larger",
+	"bigger brush": "say_larger",
+	"larger": "say_larger",
+	"bigger": "say_larger",
+	"smaller brush": "say_smaller",
+	"smaller": "say_smaller",
+	"size of the brush": "say_brush",
+	"brush size": "say_brush",
+	"new sculpture": "say_new",
+	"new clay": "say_new",
+	"start again": "say_new",
+	"start over": "say_new",
+	"delete sculpture": "say_delete",
+	"delete the sculpture": "say_delete",
+	"delete clay": "say_delete",
+	"delete all": "say_delete",
+	"delete everything": "say_delete",
+	"delete": "say_delete",
+	"clear clay": "say_delete",
+	"clear all": "say_delete",
+	"close sculpture": "clay_done",
+	"leave sculpture": "clay_done",
+}
+const BRUSH_MIN := 0.002        # Radius of the brush, in metres in the room
+const BRUSH_MAX := 0.15
 ## The brush tools: the name in the library, and the function after a push of A. "" is no second function.
 const BRUSH := {"clay_add": ["clay", "remove clay", "add clay"], "clay_smooth": ["smooth", "", ""], "clay_move": ["move", "", ""], "clay_inflate": ["inflate", "make thinner", "make thicker"],
 	"clay_flatten": ["flatten", "", ""], "clay_crease": ["crease", "make a ridge", "make a groove"], "clay_pinch": ["pinch", "spread", "pinch"], "clay_twist": ["twist", "turn right", "turn left"],
 	"clay_mask": ["mask", "remove the mask", "protect the clay"]}
 const BUSY := {"load": "Open the sculpture", "solid": "Calculate the solid", "resolution": "Change the resolution", "place": "Move the clay", "smooth": "Smooth the clay", "loose": "Find loose pieces", "cut": "Cut the clay", "write": "Calculate the triangles", "ball": "Make the clay", "inside": "Calculate the empty space"}
+const FULL := "The memory for the clay is full. The app makes the clay less fine: %d %%."
 ## The function of a sculpture in the final part
 const HOW := {"add": "Join", "cut": "Cut", "common": "Intersect", "": "Separate"}
 const TIPS := ["ball", "cube", "cylinder", "stamp"]
@@ -184,6 +215,7 @@ static func phrases() -> Dictionary:
 	for i: String in LIST:
 		out[(LIST[i]["label"] as String).to_lower()] = i
 	out.merge(SPOKEN, true)
+	out.merge(SPOKEN_ONLY, true)
 	return out
 
 # --- The sculptures of the part ---
@@ -407,6 +439,9 @@ func start() -> void:
 	var r := 40.0
 	var at := Vector3.ZERO
 	var b := _solids_box()
+	var clay := box()
+	if clay.size != Vector3.ZERO:   # The ball must not be inside a different sculpture.
+		b = clay if b.size == Vector3.ZERO else b.merge(clay)
 	if b.size != Vector3.ZERO:
 		r = maxf(5.0, b.get_longest_axis_size() * 0.25)
 		at = Vector3(b.get_center().x, b.get_center().y, b.end.z + r)
@@ -747,6 +782,31 @@ func action(i: String) -> void:
 			node.call("exec", {"cmd": "write", "path": _solid_file(), "most": SOLID_MOST})
 		"clay_done":
 			_keep("done")
+		"say_remove":
+			tool = "clay_add"
+			reverse = true
+		"say_larger", "say_smaller":
+			radius = clampf(radius * (1.5 if i == "say_larger" else 1.0 / 1.5), BRUSH_MIN, BRUSH_MAX)
+			ui.toast("Radius of the brush: %s" % U.length(radius * _mm()))
+		"say_brush":
+			if not BRUSH.has(tool):
+				tool = "clay_add"
+			next()
+		"say_new":   # The part keeps this sculpture.
+			finish()
+			if not active:
+				ui.action("sculpture")
+		"say_delete":
+			_delete()
+
+## Deletes this sculpture. The part gets the last strokes first. Thus one Undo gives all of the clay back.
+func _delete() -> void:
+	finish()
+	if active:   # The part did not get the clay. The user sees the error.
+		return
+	if not _data(_last).is_empty():
+		ui.exec({"cmd": "sculpture.delete", "sculpture": _last})
+	ui.toast("The sculpture is deleted. Push X to undo.")
 
 # --- Stamps ---
 
@@ -1068,7 +1128,7 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 		ui.toast(str(r.get("error", "")), true)
 		ui.tick(0.9, 0.12)
 		return
-	if cmd in ["stroke.end", "resolution", "undo", "redo"]:
+	if cmd in ["stroke.end", "coarser", "resolution", "undo", "redo"]:
 		display.write(_nodes())
 	match cmd:
 		"ball":
@@ -1081,9 +1141,8 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 				ui.import_clay(_solid_file())
 		"loose":
 			ui.toast("%d loose pieces removed." % r["count"] if r["count"] > 0 else "There are no loose pieces.")
-		"stroke.end":
-			if r.get("coarser", false):
-				ui.toast("The memory for the clay is full. Its smallest detail is now approximately %s. Undo cannot go back before this." % U.length(float(state["step"]) * 2.0), true)
+		"coarser":
+			ui.toast("The memory for the clay is full. Its smallest detail is now approximately %s. Undo cannot go back before this." % U.length(float(state["step"]) * 2.0), true)
 		"resolution", "place":
 			ui.toast("Size: %s. Smallest detail: approximately %s." % [_size(), U.length(float(state["step"]) * 2.0)])
 
@@ -1125,7 +1184,7 @@ func update(main: Variant, free: bool, dt: float) -> void:
 	var d: Vector3 = -main.aim.basis.z.normalized()
 	if free and _hold == null and not main.muted:
 		if absf(main.stick.y) > 0.3 and absf(main.stick.y) > absf(main.stick.x):
-			radius = clampf(radius * exp(main.stick.y * dt * 1.6), 0.002, 0.15)
+			radius = clampf(radius * exp(main.stick.y * dt * 1.6), BRUSH_MIN, BRUSH_MAX)
 		elif absf(main.stick.x) > 0.3 and not _stroke:
 			reach = clampf(reach + main.stick.x * dt * 0.3, 0.02, 0.8)
 	var at := o + d * reach
@@ -1275,7 +1334,7 @@ func number_field() -> Callable:
 ## Push of the thumbstick: type the size of the brush.
 func next() -> void:
 	if BRUSH.has(tool):
-		_ask("Radius of the brush", radius * _mm(), func(v: float) -> void: radius = clampf(v / _mm(), 0.002, 0.15))
+		_ask("Radius of the brush", radius * _mm(), func(v: float) -> void: radius = clampf(v / _mm(), BRUSH_MIN, BRUSH_MAX))
 	elif tool == "clay_hole":
 		_ask("Diameter of the opening", _hole, _set_hole)
 
@@ -1312,6 +1371,8 @@ func back() -> bool:
 func prompt() -> String:
 	if viewing:
 		return _text + " Trigger: go back."
+	if state.get("command", "") == "coarser":
+		return FULL % int(float(state["progress"]) * 100.0)
 	if BUSY.has(state.get("command", "")):
 		return "%s: %d %%. Push B to stop." % [BUSY[state["command"]], int(float(state["progress"]) * 100.0)]
 	if _commit == "done":

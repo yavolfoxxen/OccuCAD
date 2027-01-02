@@ -82,6 +82,16 @@ If the user did not say a unit, the text has no unit. The VR interface then uses
 
 If the app refuses one word alone, `nearCommand()` in `src/understand.cpp` compares it with the one-word commands. It accepts a word with one different letter or with the same consonants. Thus "delight" starts "delete".
 
+The voice training (`app/vr/voice_training.gd`) adds the texts that the model hears for the voice of this user. It does not change the model. It uses `heard`, the words without a list of the last sound. The interface puts the learned texts in the list for `set_commands()`. The file `user://voice_training.cfg` has only words.
+
+- The model must hear a text two times, because the user can say a wrong word. For a command that removes something, the two texts must be equal.
+- A learned text must not have a number.
+- A learned text must not be almost the same as a phrase of a different tool in one of the modes.
+- A phrase of the app always has priority.
+- The app does not keep the sound. The log has only the number of words.
+
+A change of the model for one user (LoRA) is not possible on the headset, because ONNX Runtime only runs the model there. It needs the training tools of icefall on a PC and recordings of the user.
+
 `model/commands.txt` has the initial command list. In the app, the VR interface replaces it with the list in `app/vr/actions.gd`.
 A new name can use all words after "set" or "new variable", for example "set antenna to forty". The words in `nameWords()` in `src/phrases.cpp` are the most reliable.
 

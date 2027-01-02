@@ -2,6 +2,7 @@
 # Makes a small picture of the solids for the Files panel. It uses its own space, so the panels and the hands are not in the picture.
 extends SubViewport
 
+const Shaders := preload("shaders.gd")
 const SIZE := 128
 
 func _init() -> void:
@@ -9,6 +10,10 @@ func _init() -> void:
 	own_world_3d = true
 	transparent_bg = true
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+## The first picture is slow, because it uses other shaders than the headset. Thus the app takes one of a small mesh at the start.
+func prepare() -> void:
+	take([Shaders.small_mesh(Mesh.PRIMITIVE_TRIANGLES)], [Color.WHITE], "", Callable())
 
 ## meshes: the meshes of the solids. colors: a color for each mesh. path: a PNG file. done: a function that starts when the file is ready.
 func take(meshes: Array, colors: Array, path: String, done: Callable) -> void:
@@ -25,7 +30,8 @@ func take(meshes: Array, colors: Array, path: String, done: Callable) -> void:
 		add_child(n)
 		box = m.get_aabb() if box.size == Vector3.ZERO else box.merge(m.get_aabb())
 	if meshes.is_empty() or DisplayServer.get_name() == "headless":
-		DirAccess.remove_absolute(path)   # A picture of an earlier state is not correct.
+		if path != "":
+			DirAccess.remove_absolute(path)   # A picture of an earlier state is not correct.
 		return
 	var from := Vector3(1.0, -1.6, 1.1).normalized()   # The Z axis of the part points up.
 	var far := maxf(box.size.length(), 0.01)
@@ -50,7 +56,7 @@ func take(meshes: Array, colors: Array, path: String, done: Callable) -> void:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var i := get_texture().get_image()
-	if i != null and not i.is_empty():
+	if path != "" and i != null and not i.is_empty():
 		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 		i.save_png(path)
 		done.call()

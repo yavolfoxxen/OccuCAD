@@ -124,6 +124,8 @@ func show_page() -> void:
 				items.append({"rect": Rect2(20, y, 210, 40), "text": r[0], "size": 24, "col": U.C_ACCENT, "align": 0})
 				items.append({"rect": Rect2(230, y, 650, 40), "text": r[1], "size": 23, "align": 0})
 				y += 44
+			items.append({"id": "train", "rect": Rect2(20, y + 6, 860, 56), "text": "Voice training: teach the app how you say the tools", "bg": Color("20734a")})
+			y += 66
 		"about":
 			for t: String in ABOUT:
 				for l in _cut_text(t, 76):

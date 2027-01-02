@@ -290,7 +290,15 @@ void Clay::coarser(int f) {
         putShade(k, s);
     }
 }
+bool Clay::fit(size_t most, const std::function<void()>& before) {
+    if (surface_ <= most) return false;
+    const bool draws = drawing_; const Stroke s = stroke_;
+    before(); if (draws) end();
+    halve(); if (draws) begin(s);
+    return true;
+}
 void Clay::halve() {
+    forget();                                   // The old blocks use memory.
     change([&] { coarser(2); bool thin = hollow.wall < 2 * step; for (const Hole& h : hollow.holes) thin |= h.radius < 1.5f * step; if (thin) hollow = {}; });
     forget();
 }

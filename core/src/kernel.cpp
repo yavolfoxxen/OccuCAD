@@ -1258,11 +1258,44 @@ static TopoDS_Shape withoutLoose(TopoDS_Shape r) {
         r = out.Apply(r);
     }
 }
+// If the parts of a full ring become one face again, UnifySameDomain gives a face without edges. Such a face is valid, but it gets no triangles. This gives it its two closed edges again.
+static TopoDS_Shape withBorders(const TopoDS_Shape& r) {
+    BRepTools_ReShape out; bool found = false;
+    for (TopExp_Explorer e(r, TopAbs_FACE); e.More(); e.Next()) if (e.Current().NbChildren() == 0) {
+        const TopoDS_Face old = TopoDS::Face(e.Current()); BRepBuilderAPI_MakeFace f(BRep_Tool::Surface(old), 1e-7); if (!f.IsDone()) continue;
+        out.Replace(old, f.Face().Oriented(old.Orientation())); found = true;
+    }
+    return found ? out.Apply(r) : r;
+}
+// If a pole of a ball is on a curved side of the other solid, OpenCASCADE does not find the full intersection. Then this gives the same ball with a different axis.
+// Other balls stay as they are. If all balls had this axis, "Shell" would give some incorrect solids.
+static bool fullBall(const TopoDS_Shape& s, gp_Sphere& q) {
+    TopTools_IndexedMapOfShape f; TopExp::MapShapes(s, TopAbs_FACE, f); if (f.Extent() != 1) return false;
+    const BRepAdaptor_Surface a(TopoDS::Face(f(1)), false); if (a.GetType() != GeomAbs_Sphere) return false;
+    q = a.Sphere(); const double r = q.Radius(), all = 4 * kPi * r * r * r / 3; return std::fabs(volume(s) - all) < 1e-6 * all;
+}
+static TopoDS_Shape turnedBall(const TopoDS_Shape& s, const TopoDS_Shape& other) {
+    gp_Sphere q, o; if (!fullBall(s, q)) return s; const double r = q.Radius();
+    // Two balls: the axis goes through the two centers. If not, the seam of a ball can go through a small intersection, and the result is incorrect.
+    if (fullBall(other, o) && q.Location().Distance(o.Location()) > 1e-3) return BRepPrimAPI_MakeSphere(gp_Ax2(q.Location(), gp_Dir(gp_Vec(q.Location(), o.Location()))), r).Solid();
+    const gp_Ax3 p = q.Position(); bool near = false; Bnd_Box box;
+    for (double k : {-r, r}) {
+        const gp_Pnt at = q.Location().Translated(gp_Vec(p.Direction()) * k); const TopoDS_Shape pole = BRepBuilderAPI_MakeVertex(at).Shape();
+        for (TopExp_Explorer e(other, TopAbs_FACE); e.More() && !near; e.Next()) {
+            if (BRepAdaptor_Surface(TopoDS::Face(e.Current()), false).GetType() == GeomAbs_Plane) continue;
+            box.SetVoid(); BRepBndLib::Add(e.Current(), box, false); box.Enlarge(0.1); if (box.IsOut(at)) continue;
+            BRepExtrema_DistShapeShape d(pole, e.Current()); near = d.IsDone() && d.Value() < 0.1;
+        }
+    }
+    if (!near) return s;
+    const gp_Vec z = 0.31 * gp_Vec(p.XDirection()) + 0.57 * gp_Vec(p.YDirection()) + 0.76 * gp_Vec(p.Direction());
+    return BRepPrimAPI_MakeSphere(gp_Ax2(q.Location(), gp_Dir(z)), r).Solid();
+}
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op, bool apart) {
     return guard("Boolean", [&]() -> TopoDS_Shape {
-        TopTools_ListOfShape args, tools; args.Append(a);
+        TopTools_ListOfShape args, tools; args.Append(turnedBall(a, b));
         if (apart && op != '+') tools.Append(b);   // One object: OpenCASCADE does not calculate the intersections between its solids.
-        else { for (TopExp_Explorer e(b, TopAbs_SOLID); e.More(); e.Next()) tools.Append(e.Current()); if (op != '&') joinNear(tools); }
+        else { for (TopExp_Explorer e(b, TopAbs_SOLID); e.More(); e.Next()) tools.Append(turnedBall(e.Current(), a)); if (op != '&') joinNear(tools); }
         const int threads = threadsCross(a, b); if (threads == 2) fail("Two threads with a different pitch or direction are at the same place");
         BRepAlgoAPI_BooleanOperation* o;
         BRepAlgoAPI_Fuse f; BRepAlgoAPI_Cut c; BRepAlgoAPI_Common m;
@@ -1289,6 +1322,7 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op, bool
         // Some faces are not valid after UnifySameDomain. Then the divided faces stay. Only the new faces need the examination.
         TopExp::MapShapes(o->Shape(), TopAbs_FACE, old);
         for (TopExp_Explorer e(r, TopAbs_FACE); e.More(); e.Next()) if (!old.Contains(e.Current()) && !BRepCheck_Analyzer(e.Current()).IsValid()) { r = o->Shape(); break; }
+        r = withBorders(r);
         // Threads of the same pitch can have the same surfaces, but not the same borders. Then OpenCASCADE gives an incorrect solid.
         if (threads && ((op != '-' && !hasSolid(r)) || !BRepCheck_Analyzer(r).IsValid())) fail("The threads of the two solids do not fit together");
         if (!hasSolid(r)) fail(op == '-' ? "The cut removes the full body" : "The bodies do not touch");
@@ -1662,6 +1696,22 @@ std::vector<uint32_t> flatTriangles(const std::vector<std::vector<std::array<dou
 static std::atomic<int> slowMeshes{0};
 int slowMeshCount() { return slowMeshes; }
 TopoDS_Shape ownEdges(const TopoDS_Shape& s) { return BRepBuilderAPI_Copy(s, false, false).Shape(); }
+// The same face without the lines inside it. Such a line stays where a hole only touches a plane. OpenCASCADE makes no triangles for some of these faces.
+// The two faces on the other side of the line close the surface there. Gives a null face if there is no such line.
+static TopoDS_Face withoutInnerLines(const TopoDS_Face& f) {
+    auto inner = [](const TopoDS_Shape& e) { return e.Orientation() == TopAbs_INTERNAL || e.Orientation() == TopAbs_EXTERNAL; };
+    bool any = false; for (TopExp_Explorer e(f, TopAbs_EDGE); e.More() && !any; e.Next()) any = inner(e.Current());
+    if (!any) return {};
+    BRep_Builder bb; TopoDS_Face r = TopoDS::Face(f.EmptyCopied());
+    for (TopoDS_Iterator w(f); w.More(); w.Next()) {
+        if (w.Value().ShapeType() != TopAbs_WIRE) { bb.Add(r, w.Value()); continue; }
+        TopoDS_Shape wire = w.Value().EmptyCopied(); int n = 0;
+        for (TopoDS_Iterator e(w.Value()); e.More(); e.Next()) if (!inner(e.Value())) { bb.Add(wire, e.Value()); ++n; }
+        if (n) { wire.Closed(w.Value().Closed()); bb.Add(r, wire); }
+    }
+    bb.NaturalRestriction(r, BRep_Tool::NaturalRestriction(f)); TopLoc_Location l; if (const Handle(Poly_Triangulation) t = BRep_Tool::Triangulation(f, l); !t.IsNull()) bb.UpdateFace(r, t);
+    return r;
+}
 Mesh tessellate(const TopoDS_Shape& s, double defl, bool quickFlat) {
     return guard("Display", [&] {
         // Do not use the Delabella method. It is fast on a PC, but it stopped the app on ARM64 (docs/DESIGN.md).
@@ -1672,15 +1722,21 @@ Mesh tessellate(const TopoDS_Shape& s, double defl, bool quickFlat) {
         IMeshTools_Parameters par; par.Deflection = defl; par.Angle = 0.35; par.InParallel = true;
         TopTools_IndexedMapOfShape faces; TopExp::MapShapes(s, TopAbs_FACE, faces);
         TopTools_IndexedDataMapOfShapeListOfShape edges; TopExp::MapShapesAndAncestors(s, TopAbs_EDGE, TopAbs_FACE, edges);
+        std::vector<TopoDS_Face> plain(1); bool inside = false; for (int i = 1; i <= faces.Extent(); ++i) { plain.push_back(withoutInnerLines(TopoDS::Face(faces(i)))); inside |= !plain.back().IsNull(); }
         // quick: flat faces get their triangles from flatTriangles. OpenCASCADE needs most of its time for flat faces with many holes.
         auto build = [&](bool quick, Mesh& m) {
             std::vector<std::vector<std::vector<TopoDS_Edge>>> rings(faces.Extent() + 1);
             Progress g;
             if (quick) {
                 BRep_Builder bb; TopoDS_Compound rest; bb.MakeCompound(rest); bool any = false;
-                for (int i = 1; i <= faces.Extent(); ++i) if (!flatRings(TopoDS::Face(faces(i)), rings[i])) { rings[i].clear(); bb.Add(rest, faces(i)); any = true; }
+                for (int i = 1; i <= faces.Extent(); ++i) if (!flatRings(TopoDS::Face(faces(i)), rings[i])) { rings[i].clear(); bb.Add(rest, plain[(size_t)i].IsNull() ? faces(i) : plain[(size_t)i]); any = true; }
                 if (any) BRepMesh_IncrementalMesh mesh(rest, par, g.range());
-            } else { BRepTools::Clean(s); BRepMesh_IncrementalMesh mesh(s, par, g.range()); }   // The triangles of the quick method have no data for the edges, so OpenCASCADE cannot use them.
+            } else {
+                BRepTools::Clean(s); TopoDS_Shape all = s;
+                if (inside) { BRep_Builder bb; TopoDS_Compound c; bb.MakeCompound(c); for (int i = 1; i <= faces.Extent(); ++i) { if (!plain[(size_t)i].IsNull()) BRepTools::Clean(plain[(size_t)i]); bb.Add(c, plain[(size_t)i].IsNull() ? faces(i) : plain[(size_t)i]); } all = c; }
+                BRepMesh_IncrementalMesh mesh(all, par, g.range());
+            }   // The triangles of the quick method have no data for the edges, so OpenCASCADE cannot use them.
+            for (int i = 1; i <= faces.Extent(); ++i) if (!plain[(size_t)i].IsNull() && rings[i].empty()) { TopLoc_Location l; if (const Handle(Poly_Triangulation) t = BRep_Tool::Triangulation(plain[(size_t)i], l); !t.IsNull()) BRep_Builder().UpdateFace(TopoDS::Face(faces(i)), t); }
             // The points of an edge, from the triangles of a face that OpenCASCADE made. Thus the faces have no gap between them.
             std::map<int, std::vector<gp_Pnt>> lines;
             auto line = [&](const TopoDS_Edge& e) -> const std::vector<gp_Pnt>& {
@@ -1695,6 +1751,8 @@ Mesh tessellate(const TopoDS_Shape& s, double defl, bool quickFlat) {
                     BRepAdaptor_Curve c(e);
                     if (c.GetType() == GeomAbs_Line) l = {c.Value(c.FirstParameter()), c.Value(c.LastParameter())};
                     else { GCPnts_TangentialDeflection d(c, par.Angle, defl); for (int k = 1; k <= d.NbPoints(); ++k) l.push_back(d.Value(k)); }
+                    // OpenCASCADE uses the points of the vertices too. The end of the curve can be a little different, and then a small gap stays open.
+                    if (const TopoDS_Vertex p = TopExp::FirstVertex(e), q = TopExp::LastVertex(e); !p.IsNull() && !q.IsNull()) { l.front() = BRep_Tool::Pnt(p); l.back() = BRep_Tool::Pnt(q); }
                 }
                 return l;
             };

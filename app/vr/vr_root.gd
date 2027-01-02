@@ -42,6 +42,7 @@ const JointEditor := preload("joint_editor.gd")
 const ThinWalls := preload("thin_walls.gd")
 const FrameTimes := preload("frame_times.gd")
 const Shaders := preload("shaders.gd")
+const AppLog := preload("res://app_log.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const MeshEditor := preload("res://mesh/mesh_editor.gd")
@@ -200,10 +201,12 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 	_build()
 	cad.connect("state_changed", _on_state)
 	cad.connect("model_changed", _on_model)
+	if not simulated:
+		spoken.training.read()
 	if voice != null:
 		voice.connect("result", spoken._on_voice)
 		voice.connect("partial", func(t: String) -> void: toast("\"%s\"" % t))
-		voice.connect("failed", func(t: String) -> void: toast(t, true))
+		voice.connect("failed", spoken._on_failed)
 		if voice.has_signal("listening_changed"):
 			voice.connect("listening_changed", spoken._on_listening)
 		if voice.has_signal("level"):
@@ -211,7 +214,7 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 		if "auto_stop" in voice:   # The user holds the trigger, so a pause must not stop the microphone.
 			voice.auto_stop = false
 		if voice.has_method("set_commands"):
-			voice.set_commands(Actions.phrases(false))
+			voice.set_commands(spoken._phrases())
 	_on_state(cad.get_state())
 	part.load_bodies(state.get("bodies", []))
 	var c := ConfigFile.new()
@@ -245,6 +248,7 @@ func _build() -> void:
 	real_size.ui = self
 	errors.ui = self
 	part_files.ui = self
+	part_files.slow.ui = self
 	older.ui = self
 	quarter_turn.ui = self
 	exchange.ui = self
@@ -343,6 +347,7 @@ func _build() -> void:
 	small.scale = Vector3.ONE * 0.001
 	small.visible = true
 	_warm.add_child(small)
+	part_files._picture.prepare()
 	_bar = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 0.008)
@@ -538,6 +543,7 @@ func finish_for(id: String) -> void:
 		action("finish_sketch")
 
 func action(id: String) -> void:
+	spoken.training.used(id)
 	finish_for(id)
 	tick(0.5)
 	sketch.drop()   # A command during a pull is a different undo step.
@@ -561,6 +567,11 @@ func action(id: String) -> void:
 			errors.open()
 		"undo", "redo":
 			mesh.stop()
+			if not _has_step(id):
+				var k: Array = hand_labels._names(off)   # The two buttons are near each other.
+				toast("There is nothing to redo. %s: undo" % k[0] if id == "redo" else "There is nothing to undo.", true)
+				AppLog.write("There is nothing to %s" % id)
+				return
 			var was := part_files._signature()
 			if exec({"cmd": id}).get("ok", false):
 				# After Undo, the removed step is the next Redo step. After Redo, it is the next Undo step.
@@ -762,7 +773,7 @@ func _mode_action(m: Object, id: String) -> void:
 	if id == "undo" or id == "redo":
 		if m.undo() if id == "undo" else m.redo():
 			toast("%s: complete." % Actions.label(id))
-	elif m.LIST.has(id):
+	elif m.LIST.has(id) or (m.get("SPOKEN_ONLY") != null and id in m.get("SPOKEN_ONLY").values()):
 		m.action(id)
 	else:
 		toast("This command does not operate here. Select \"%s\" first." % Actions.label(m.END), true)
@@ -1026,6 +1037,9 @@ func _on_help(id: String) -> void:
 				lesson.stop(true)
 			else:
 				_show_table("lessons")
+		"train":
+			help.visible = false
+			spoken.training.open()
 		"swap":
 			_swap()
 			help.show_page()
@@ -1328,6 +1342,7 @@ func frame(dt: float) -> void:
 	if transfer.lost(dt):
 		message("There is no file from the selector", "The headset did not give the file to the app. Open the selector again. If it does not operate, connect the USB cable and copy the file to the folder of the parts: %s" % part_files._path("").trim_prefix("/storage/emulated/0/"),
 			[["Try again", exchange._pick_file, Color("20734a")], ["Close", func() -> void: table.visible = false]])
+	part_files.slow.update()
 	left.update(dt)
 	right.update(dt)
 	_toast_t -= dt

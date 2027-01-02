@@ -21,6 +21,7 @@
 #include <BRep_CurveRepresentation.hxx>
 #include <BRep_TEdge.hxx>
 #include <BRep_TFace.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
@@ -3137,6 +3138,30 @@ static void dividedFaceTest() {   // A round face that other features divide int
         CHECK(threaded()); hide(s, g, true); CHECK(volumeOf(s) > v + 100); hide(s, g, false); NEAR(volumeOf(s), v, 1e-4); CHECK(threaded());
     }
 }
+static void dividedTubeTest() {   // A thread divides the round face with a wrapped shape. Then all sizes change together
+    auto sizes = [](Session& s, const char* r, const char* h) { ok(s, {{"cmd", "group.begin"}}); ok(s, {{"cmd", "var.set"}, {"name", "r"}, {"expr", r}}); ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", h}}); ok(s, {{"cmd", "group.end"}}); };
+    auto part = [&](Session& s, const char* rt, const char* ht) {
+        sizes(s, rt, ht); const double r = std::atof(rt), h = std::atof(ht); ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "r"}, {"height", "h"}, {"op", "new"}}); auto tube = [&](double z) { const auto q = s.wait(); const TopoDS_Shape b = q->bodies.at(1).shape; TopTools_IndexedMapOfShape f; TopExp::MapShapes(b, TopAbs_FACE, f); int best = 0; double low = 1e9; for (int i = 1; i <= f.Extent(); ++i) if (const FaceInfo k = faceInfo(b, i); k.kind == "cylinder" && std::fabs(BRepAdaptor_Surface(TopoDS::Face(f(i))).Cylinder().Radius() - r) < 1e-6 && std::fabs(k.origin.z - z) < low) { low = std::fabs(k.origin.z - z); best = i; } return best; };
+        ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", 1}, {"faces", {tube(h / 2)}}, {"pitch", "1.5"}, {"length", "h/2"}}); noErrors(s);
+        const int k = ok(s, {{"cmd", "sketch.begin"}, {"body", 1}, {"face", tube(h)}, {"at", {0, -r, 10}}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", 1.5}}); ok(s, {{"cmd", "sketch.close"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "wrap"}, {"body", 1}, {"sketch", k}, {"height", "0.6"}, {"op", "add"}}); noErrors(s);
+    };
+    for (auto [r, h] : {std::pair{"12", "20"}, {"11", "31"}, {"8", "26"}}) { Session s, d; part(s, "10", "17"); part(d, r, h); sizes(s, r, h); noErrors(s); NEAR(exactVolume(s.wait()->bodies.at(1).shape), exactVolume(d.wait()->bodies.at(1).shape), 0.05); }
+}
+static void touchingHoleTest() {   // A hole only touches the bottom of a groove or a pocket. The line there is inside the face of the hole
+    for (int kind : {0, 1}) {
+        Session s; ok(s, kind ? json{{"cmd", "feature.add"}, {"type", "box"}, {"x", "26"}, {"y", "26"}, {"z", "16"}, {"op", "new"}} : json{{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "13"}, {"height", "16"}, {"op", "new"}});
+        const int h = profile(s, "XZ", {{"kind", "circle"}, {"points", {{0, 5}}}, {"radius", 2}}); ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", h}, {"body", 1}, {"through", true}, {"through2", true}});
+        const int k = profile(s, "XZ", {{"kind", "rect"}, {"points", {{kind ? -5 : 6, 7}, {kind ? 5 : 40, kind ? 16 : 8.5}}}}); json c = {{"cmd", "feature.add"}, {"type", kind ? "pocket" : "groove"}, {"sketch", k}, {"body", 1}}; if (kind) c["through"] = c["through2"] = true; else c["axis"] = -2, c["angle"] = "360"; ok(s, c); noErrors(s);
+        const TopoDS_Shape q = s.wait()->bodies.at(1).shape; TopTools_IndexedMapOfShape f; TopExp::MapShapes(q, TopAbs_FACE, f);
+        for (bool quick : {true, false}) {
+            const Mesh m = tessellate(BRepBuilderAPI_Copy(q, true, false).Shape(), 0.02, quick); std::set<int> with(m.triFace.begin(), m.triFace.end()); CHECK((int)with.size() == f.Extent()); double v = 0;
+            std::map<std::array<float, 6>, int> sides; auto at = [&](int i) { return std::array<float, 3>{m.pos[3 * (size_t)i], m.pos[3 * (size_t)i + 1], m.pos[3 * (size_t)i + 2]}; };
+            for (size_t i = 0; i < m.tri.size(); i += 3) { const auto a = at(m.tri[i]), b = at(m.tri[i + 1]), d = at(m.tri[i + 2]); v += (a[0] * (b[1] * d[2] - b[2] * d[1]) - a[1] * (b[0] * d[2] - b[2] * d[0]) + a[2] * (b[0] * d[1] - b[1] * d[0])) / 6.0; for (auto [x, y] : {std::pair{a, b}, {b, d}, {d, a}}) { ++sides[{x[0], x[1], x[2], y[0], y[1], y[2]}]; --sides[{y[0], y[1], y[2], x[0], x[1], x[2]}]; } }
+            int open = 0; for (auto& [x, n] : sides) open += n != 0; CHECK(open == 0); NEAR(v, exactVolume(q), 0.003 * exactVolume(q));
+        }
+    }
+}
 static void movedTopTest() {   // All heights change together: the top edge of an inclined round pad stays selected
     Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "20"}}); ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "62"}, {"y", "42"}, {"z", "h"}, {"op", "new"}});
     auto pad = [&](double x, double y, double r, const char* taper) { const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "h"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, y}}}, {"radius", r}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "h / 2"}, {"taper", taper}, {"body", 1}}); };
@@ -4188,6 +4213,36 @@ static void threadChamferTest() {
         ok(s, {{"cmd", "undo"}}); noErrors(s);
     }
 }
+// Balls and rings with other features
+static void ringTest() {
+    for (const char* kind : {"sphere", "torus"}) for (const char* at : {"XY", "XZ", "YZ", "Z"}) {   // A copy at the same place does not change the solid. Before, a ring then had no edges and no triangles.
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", kind}, {"radius", "18"}, {"radius2", "3"}, {"op", "new"}})["feature"]; const double v = volume(s.wait()->bodies.at(b).shape);
+        json c = {{"cmd", "feature.add"}, {"source", 0}, {"body", b}}; if (at[1]) { c["type"] = "mirror"; c["plane"] = at; } else { c["type"] = "polar"; c["axis"] = at; c["count"] = "3"; c["angle"] = "360"; }
+        ok(s, c); noErrors(s); auto r = s.wait(); const auto& q = r->bodies.at(b); NEAR(volume(q.shape), v, 1e-3 * v); CHECK(q.mesh->tri.size() > 300); CHECK(BRepCheck_Analyzer(q.shape).IsValid());
+    }
+    {   // From the random part 100105 of core_mix, where this fillet stopped the program.
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "32.5"}, {"y", "28.2"}, {"z", "13"}})["feature"]; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{12.5500001, 2.469999938}, {19.9500001, 6.169999938}}}}); ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "groove"}, {"sketch", k}, {"axis", -2}, {"angle", "360"}, {"body", b}}); noErrors(s);
+        ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {16, 15, 14}}, {"radius", "1.79"}}); auto r = s.wait(); CHECK(r->bodies.count(b)); CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid());
+    }
+    for (double y : {14.5, 14.501, 14.49, 14.516512563578713}) for (double x : {0.0, 0.3}) for (const char* r : {"5", "7.59"}) {   // A ball with its centre at the side of a cylinder. Before, the cut was often not possible or not valid.
+        double v[3]; int i = 0; for (const char* op : {"cut", "add", "intersect"}) {
+            Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "new"}, {"radius", "14.5"}, {"height", "16.5"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"op", op}, {"body", b}, {"radius", r}, {"at", {x, y, 9}}});
+            noErrors(s); auto q = s.wait(); CHECK(BRepCheck_Analyzer(q->bodies.at(b).shape).IsValid()); v[i++] = exactVolume(q->bodies.at(b).shape);
+        }
+        const double A = PI * 14.5 * 14.5 * 16.5, R = std::stod(r), B = 4 * PI * R * R * R / 3; NEAR(v[0] + v[2], A, 1e-3 * B); NEAR(v[1] + v[2], A + B, 1e-3 * B); CHECK(v[2] > 0.4 * B && v[2] < 0.5 * B);
+    }
+    for (json at : {json{15, 0, 0}, json{15, 0, 5}, json{0, 14, 0}, json{0, 0, 15}, json{9, 9, 9}}) {   // Two balls with a small intersection. Before, the seam of one ball caused an incorrect result.
+        const double d = std::hypot(at[0].get<double>(), at[1].get<double>(), at[2].get<double>()), R = 12, r = 4, A = 4 * PI * R * R * R / 3, B = 4 * PI * r * r * r / 3; double lens = d < R + r ? PI * std::pow(R + r - d, 2) * (d * d + 2 * d * r - 3 * r * r + 2 * d * R + 6 * r * R - 3 * R * R) / (12 * d) : 0;
+        for (const char* op : {"cut", "add"}) { if (lens == 0) continue; Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"op", "new"}, {"radius", "12"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"op", op}, {"body", b}, {"radius", "4"}, {"at", at}}); noErrors(s); NEAR(exactVolume(s.wait()->bodies.at(b).shape), op[0] == 'c' ? A - lens : A + B - lens, 1e-2); }
+    }
+    {   // A different factor for each axis. Before, one face had a border that crossed itself.
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "26.5"}, {"y", "23.5"}, {"z", "23"}})["feature"];
+        const int t = ok(s, {{"cmd", "feature.add"}, {"type", "torus"}, {"op", "cut"}, {"body", b}, {"radius", "10.5"}, {"radius2", "2.28"}, {"at", {-6.635007994018711, -11.770015988037422, 17.26000799401871}}})["feature"];
+        ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"body", b}, {"source", t}, {"axis", "Y"}, {"count", "3"}, {"step", "13.1"}}); noErrors(s); const double v = volume(s.wait()->bodies.at(b).shape);
+        ok(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", b}, {"fixed", "center"}, {"x", "1.1"}, {"y", "1"}, {"z", "0.9"}}); noErrors(s); auto r = s.wait(); CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); NEAR(volume(r->bodies.at(b).shape), 0.99 * v, 1e-3 * v);
+    }
+}
 // The sides on which a solid can stand. The bottom of a pocket is not one of them.
 static void printSidesTest() {
     Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"]; noErrors(s);
@@ -5060,7 +5115,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},
@@ -5124,7 +5179,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"joints", jointsTest},
         {"lid", lidTest},
         {"lid with screws", lidScrewsTest},
-        {"lid with clips", lidClipsTest}, {"divided round faces", dividedFaceTest}, {"chamfers at cones", coneChamferTest}, {"top edge after a new height", movedTopTest},
+        {"lid with clips", lidClipsTest}, {"divided round faces", dividedFaceTest}, {"chamfers at cones", coneChamferTest}, {"top edge after a new height", movedTopTest}, {"hole that touches a groove", touchingHoleTest}, {"round face with a thread", dividedTubeTest},
         {"screw posts", screwPostTest},
         {"pictures", pictures}, {"picture_height", pictureHeight},
         {"scan and cancel", scanAndCancel},

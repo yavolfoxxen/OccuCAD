@@ -13,6 +13,7 @@ tests/sketch_tools_test
 tests/sketch_sizes_test
 tests/solid_sizes_test
 tests/voice_fields_test
+tests/voice_training_test
 tests/start_test
 cloud/test/cloud_node_test
 sculpt/test/clay_keep_test
@@ -39,3 +40,4 @@ tests/autosave_retry_test
 tests/recover_parts_test
 tests/controller_labels_test
 tests/steady_pull_test
+tests/slow_save_test

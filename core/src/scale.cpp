@@ -55,7 +55,14 @@ TopoDS_Shape stretch(const TopoDS_Shape& s, double x, double y, double z, const 
         try {
             TopoDS_Shape now = m.Shape(), out = simple(s, now, g); if (!out.IsSame(now) || BRepCheck_Analyzer(now).IsValid()) return out;
             // Rarely, an edge is farther from its spline face than its tolerance permits. This gives the edge the correct tolerance.
-            now = BRepBuilderAPI_Copy(now).Shape(); BRepLib::SameParameter(now, 1e-6, true); return simple(s, now, g);
+            now = BRepBuilderAPI_Copy(now).Shape(); BRepLib::SameParameter(now, 1e-6, true); out = simple(s, now, g); if (BRepCheck_Analyzer(out).IsValid()) return out;
+            // Rarely, two edges that meet smoothly cross each other beside their common corner, by less than 0.000001 mm. A larger tolerance of the corner permits this.
+            for (double t : {1e-5, 1e-4, 1e-3}) {
+                const TopoDS_Shape q = BRepBuilderAPI_Copy(out).Shape(); BRep_Builder b; const BRepCheck_Analyzer good(q);
+                for (TopExp_Explorer f(q, TopAbs_FACE); f.More(); f.Next()) if (!good.IsValid(f.Current())) for (TopExp_Explorer v(f.Current(), TopAbs_VERTEX); v.More(); v.Next()) b.UpdateVertex(TopoDS::Vertex(v.Current()), t);
+                if (BRepCheck_Analyzer(q).IsValid()) return q;
+            }
+            return out;
         } catch (const Standard_Failure&) { return m.Shape(); }
     } catch (const Standard_Failure&) { throw KernelError{"The app cannot change the scale of this solid"}; }
 }

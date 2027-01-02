@@ -7,6 +7,7 @@ const U := preload("util.gd")
 const Actions := preload("actions.gd")
 const Picture := preload("picture.gd")
 const PartVariants := preload("part_variants.gd")
+const SlowSave := preload("slow_save.gd")
 
 const BUTTONS := ["save", "save_as", "files", "file", "frename", "fcopy", "fdelete", "scan_file", "srename", "sdelete",
 	"open", "clear"]
@@ -20,6 +21,7 @@ var _switches: Array[Dictionary] = []
 var _lost_switch := false  # The list was too long, so the oldest step is not in it.
 var _dirty := false        # The part has changes that are not in its file.
 var _picture := Picture.new()
+var slow := SlowSave.new()
 var _variants := PartVariants.new()
 var _pictures := {}        # Path -> [time of the file, texture]
 var _shown_file := ""      # File in the table of one file.
@@ -73,6 +75,7 @@ func scan_file_rows() -> Array:
 
 ## The buttons of these tables. k: the first part of the id, a: the rest
 func press(k: String, a: String) -> void:
+	slow.finish()
 	match k:
 		"save":   # Also while a scan is open. The action is then for the scan.
 			_save()
@@ -283,6 +286,7 @@ func _signature() -> int:
 	return hash(a)
 
 func _switch_start() -> Dictionary:
+	slow.finish()
 	return {"before": _signature(), "name": _file, "dirty": _dirty}
 
 ## The app opened a file or started a new part. One Undo brings the part before back, with its name.
@@ -302,6 +306,7 @@ func _switch_end(step: Dictionary, name_: String, dirty := false) -> void:
 
 ## Call after Undo or Redo. was is the signature before it.
 func _follow_switch(undo: bool, was: int) -> void:
+	slow.finish()
 	var now := _signature()
 	for i in range(_switches.size() - 1, -1, -1):
 		var s := _switches[i]
@@ -372,15 +377,16 @@ func _ask_save(name_: String, then := Callable()) -> void:
 	ui.ask("Name of the part", name_, func(n: String) -> void: _save_as(n, then), "", Callable(), true)
 
 func _save_as(n: String, then := Callable(), show := true) -> void:
+	slow.finish()
 	ui.clay.keep_copy()
 	var was := _file if _sure and _file.to_lower() != n.to_lower() and _in_use(_file, ["vrcad"]) else ""
 	var other := _in_use(n) and not (_sure and n.to_lower() == _file.to_lower())   # The old file is a different part.
 	var save := func() -> void:
 		ui.older.before_save(n, other)
-		if ui.exec({"cmd": "save", "path": _path(n + ".vrcad")}).get("ok", false):
+		var path := _path(n + ".vrcad")
+		var done := func() -> void:
 			_file = n
 			_sure = true
-			_dirty = false
 			ui.part_saved.emit()
 			_take_picture(n)
 			ui.toast("The part \"%s\" is saved.%s" % [n, " The file \"%s\" stays the same." % was if was != "" else ""])
@@ -388,6 +394,18 @@ func _save_as(n: String, then := Callable(), show := true) -> void:
 				ui._show_table("files", false)
 			if then.is_valid():
 				then.call()
+		if slow.needed():
+			_dirty = false   # The file gets the part as it is now.
+			ui.toast("The app saves the part \"%s\"." % n)
+			slow.start(path, func(error: String) -> void:
+				if error == "":
+					done.call()
+				else:
+					_dirty = true
+					ui.toast(error, true))
+		elif ui.exec({"cmd": "save", "path": path}).get("ok", false):
+			_dirty = false
+			done.call()
 	if other:
 		_ask_replace(n, save, func() -> void: _ask_save(_next_name(n), then), "You can get the old file back in \"Older and deleted files\".")
 	else:

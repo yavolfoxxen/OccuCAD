@@ -38,7 +38,7 @@ func run() -> void:
 		print("FAIL: the core library is not loaded")
 		quit(1)
 		return
-	for t: String in ["pad", "table", "shape", "tools", "polygon", "copies", "dimension", "mesh", "part", "answers", "sizes", "draw"]:
+	for t: String in ["pad", "table", "shape", "tools", "polygon", "copies", "dimension", "mesh", "part", "answers", "sizes", "draw", "modes"]:
 		sh = PadShell.new()
 		ui = sh
 		sh.cad = ClassDB.instantiate("VrCad")
@@ -374,3 +374,59 @@ func t_draw() -> void:
 	check(VoiceFields.mode(sh.keypad, VoiceFields.find(sh), VoiceFields.sizes(sh)) == "pad_sizes", "the pad of a shape accepts all sizes")
 	var box := [{"name": "", "expr": "40"}, {"name": "", "expr": "20"}]
 	check(VoiceFields.use_sizes(sh, VoiceFields.find(sh), box) and not sh.keypad.blocks() and sizes("distance").has("40") and sizes("distance").has("20"), "a width and a height at the pad: %s" % [sizes("distance")])
+
+
+## The interface in the sculpture or in the part
+class ModeShell extends Node3D:
+	class Scan extends RefCounted:
+		func colored() -> bool:
+			return false
+	class NoMesh extends RefCounted:
+		var active := false
+	var mode: Object
+	var mesh := NoMesh.new()
+	var active := 0
+	var scan := Scan.new()
+	var keypad := Keypad.new()
+	var state := {}
+	var said: Array = []
+	var did: Array = []
+	var _toast_t := 0.0
+	func added_mode() -> Object:
+		return mode
+	func _also() -> Array:
+		return ["files", "save"]
+	func toast(t: String, _bad := false) -> void:
+		said.append(t)
+		_toast_t = 1.0
+	func action(id: String) -> void:
+		did.append(id)
+	func exec(c: Dictionary) -> Dictionary:
+		did.append(c["cmd"])
+		return {"ok": true}
+
+
+## A word of the part in a mode: the app tells how to close the mode.
+func t_modes() -> void:
+	var m := ModeShell.new()
+	m.mode = load("res://sculpt/sculpt_editor.gd").new()
+	var v: Object = load("res://vr/voice_commands.gd").new()
+	v.ui = m
+	var l: Dictionary = v._phrases()
+	check(l["fillet"] == "elsewhere" and l["files"] == "files" and l["undo"] == "undo", "the words of the part are known in the sculpture")
+	check(l["smooth"] == "clay_smooth" and l["clay"] == "clay_add" and l["delete"] == "say_delete" and l["done"] == "clay_done" and l["new sculpture"] == "say_new", "the words of the sculpture have priority")
+	v.voice_command("fillet", l["fillet"], "", "")
+	check(m.did.is_empty() and m.said == ["\"fillet\" does not operate here. Say \"finish sculpture\" first."], "the text: %s" % [m.said])
+	v.voice_command("delete all", l["delete all"], "", "")
+	check(m.did == ["say_delete"], "delete in the sculpture")
+	m.mode = null
+	m.did.clear()
+	l = v._phrases()
+	check(l["delete"] == "delete" and l["fillet"] == "fillet", "the words of the part")
+	v.voice_command("delete sculpture", l["delete sculpture"], "", "")
+	check(m.did.is_empty(), "without a sculpture, nothing changes")
+	m.state = {"sculptures": [{"id": 3}]}
+	v.voice_command("delete sculpture", l["delete sculpture"], "", "")
+	check(m.did == ["sculpture.delete"], "delete the only sculpture in the part")
+	m.keypad.queue_free()
+	m.queue_free()
