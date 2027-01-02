@@ -114,7 +114,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot. In "Centre box": Centre box, Box at an angle. In "Slot": Slot, Curved slot |
 | Curve | 3-point arc, Extend, Spline, Picture, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points. In "Picture": Picture, Picture edges, Measure picture |
-| Dimension | Length, distance, diameter, radius or angle |
+| Dimension | Length, distance, diameter, radius or angle. Also from the edge of a circle, and along an arc |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Trim": Trim, Split. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. In "Turn": Turn, Scale. |
 | Finish sketch | Closes the sketch. "Pad", "Pocket", "Revolve" and "Hole" also do this. |
@@ -702,6 +702,9 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 - To use a dimension in other sizes, give it a name. Select the dimension, push "Make variable" on the hand panel, and type the name. A new value for this dimension then changes all sizes that use the name. To remove the name, delete it in the table "Variables". The dimension then keeps its value.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
 - To add a dimension between two points, select them. Then move the pointer above or below them for the horizontal distance, or to the side for the vertical distance. All other positions give the direct distance. The thumbstick left or right also changes this.
+- To add a dimension to a circle and a second element, select the two. The thumbstick left or right selects the nearest edge, the centre or the farthest edge. Then pull the trigger.
+- An arc can have a radius, a diameter, an angle or a length. A point or a line can have a distance or a diameter to an axis or to a guide line. Use the thumbstick in the same way.
+- To change the type later, select the dimension and push the thumbstick left or right. The shape does not change.
 - To select many elements, stop the tool with B. Then pull the trigger on an empty area and move the hand to make a box.
 - To select a full chain of lines, pull the trigger two times fast on one of them.
 

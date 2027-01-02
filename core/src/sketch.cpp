@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "sketch.h"
+#include "edge_dims.h"
 #include "solve_memory.h"
 #include "expr.h"
 #include "spline.h"
@@ -319,6 +320,14 @@ static bool measured(const Sketch& s, const Constraint& k, double& out) {
             if (lb) u = std::atan2(d.y - c.y, d.x - c.x) - u; else if (k.b.geo) return false;
             out = u * 180 / kPi; return true;
         }
+        case Con::Gap: case Con::Far: {
+            const Geometry *g = k.a.pos == Edge ? s.geo(k.a.geo) : nullptr, *h = k.b.pos == Edge ? s.geo(k.b.geo) : nullptr; const bool ra = g && round(*g), rb = h && round(*h);
+            if (!(pa || ra) || !(rb || (ra && lb)) || (pa && !rb)) return false;
+            if (ra) p = g->at(Center); if (rb) q = h->at(Center); const double v[6] = {p.x, p.y, c.x, c.y, d.x, d.y}, D = lb ? std::fabs(beside(v)) : dist(p, q), x = ra ? g->v[2] : 0, y = rb ? h->v[2] : 0;
+            out = edgeValue(edgeForm(k.type, lb, D, x, y), D, x, y); return true;
+        }
+        case Con::Across: { if (!pa || !lb) return false; const double v[6] = {p.x, p.y, c.x, c.y, d.x, d.y}; out = 2 * std::fabs(beside(v)); return true; }
+        case Con::ArcLength: case Con::ArcAngle: { const Geometry* g = s.geo(k.a.geo); if (!g || g->type != Geo::Arc) return false; out = arcSpan(g->v[3], g->v[4]) * (k.type == Con::ArcLength ? g->v[2] : 180 / kPi); return true; }
         default: return false;
     }
 }
@@ -341,7 +350,7 @@ void Sketch::measureReferences() {
 std::string Sketch::control(Constraint& k) const {
     double x = 0; if (!measured(*this, k, x)) return "";
     if (k.type == Con::Angle) x = std::remainder(x, 360);
-    if (x < 0 && k.b.geo) { std::swap(k.a, k.b); x = -x; }   // Angles and horizontal distances have a direction.
+    if (x < 0 && k.b.geo && k.type != Con::Gap) { std::swap(k.a, k.b); x = -x; }   // Angles and horizontal distances have a direction.
     char b[48]; const double shown = k.type == Con::Angle ? shownAngle(*this, k, x) : x;
     std::snprintf(b, sizeof b, std::fabs(shown - std::fabs(x)) > 1e-6 ? "180 - (%.12g)" : "%.12g", shown); return b;
 }
@@ -466,11 +475,11 @@ SolveResult Sketch::solve(const std::map<std::string, double>& vars, const Ref* 
     if (moves) for (auto& k : cons) {   // An edge can move past the geometry that has a distance from it. Thus keep the sides from before.
         Ref l = k.b, p = k.a; const Geometry *g = geo(k.a.geo), *h = geo(k.b.geo); double x, y;
         if (k.type == Con::Tangent && k.a.pos == Edge && k.b.pos == Edge && g && g->type == Geo::Line) { std::swap(l, p); std::swap(g, h); }
-        else if (k.type != Con::Tangent && k.type != Con::Distance) continue;
+        else if (k.type != Con::Tangent && k.type != Con::Distance && k.type != Con::Gap && k.type != Con::Far && k.type != Con::Across) continue;
         if (!h || h->type != Geo::Line || l.pos != Edge) continue;
-        if (g && k.type == Con::Tangent && p.pos == Edge && g->type != Geo::Line && g->type != Geo::Point && g->type != Geo::Spline) { x = g->v[0]; y = g->v[1]; }
-        else if (g && k.type == Con::Distance && (p.pos != Edge || g->type == Geo::Point)) { V2 q = g->at(p.pos); x = q.x; y = q.y; }
-        else if (p.geo == kAxisX && p.pos == Start && k.type == Con::Distance) x = y = 0;
+        if (g && p.pos == Edge && k.type != Con::Distance && g->type != Geo::Line && g->type != Geo::Point && g->type != Geo::Spline) { x = g->v[0]; y = g->v[1]; }
+        else if (g && k.type != Con::Tangent && (p.pos != Edge || g->type == Geo::Point)) { V2 q = g->at(p.pos); x = q.x; y = q.y; }
+        else if (p.geo == kAxisX && p.pos == Start && k.type != Con::Tangent) x = y = 0;
         else continue;
         k.side = (h->v[2] - h->v[0]) * (y - h->v[1]) - (h->v[3] - h->v[1]) * (x - h->v[0]) >= 0 ? 1 : -1;
     }
@@ -823,9 +832,10 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
             if (!evalExpr(k.expr, vars, val, res.error)) return res;
             if (fixed) if (auto it = fixed->find(k.id); it != fixed->end()) val = it->second;
             newValue[i] = val;
-            bool positive = k.type == Con::Distance || k.type == Con::Radius || k.type == Con::Diameter;
+            bool positive = (isLength(k.type) && k.type != Con::DistanceX && k.type != Con::DistanceY) || k.type == Con::ArcAngle;
             if (positive && val < 0) { res.error = "The value must not be negative"; return res; }
-            if ((k.type == Con::Radius || k.type == Con::Diameter) && val == 0) { res.error = "The value must be more than zero"; return res; }
+            if ((k.type == Con::Radius || k.type == Con::Diameter || ofArc(k.type)) && val == 0) { res.error = "The value must be more than zero"; return res; }
+            if (k.type == Con::ArcAngle && val >= 360) { res.error = "The angle of an arc must be less than 360 degrees"; return res; }
         }
         double* d = fixedP(k.type == Con::Angle ? val * kPi / 180 : val);
         GCS::Point *pa = point(k.a), *pb = point(k.b), *pc = point(k.c);
@@ -927,6 +937,30 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
                 if (la && lb) sys.addConstraintL2LAngle(*la, *lb, d, tag);
                 else if (la && !k.b.geo) sys.addConstraintP2PAngle(la->p1, la->p2, d, tag);
                 else ok = false; break;
+            case Con::Gap: case Con::Far: {
+                if (!(ok = (pa || ca) && (cb || (ca && lb)))) break;
+                GCS::Point& p = ca ? ca->center : *pa; double *ra = ca ? ca->rad : nullptr, *rb = cb ? cb->rad : nullptr;
+                auto both = [](double* r) { return GCS::Point(r, r); };   // A radius is one value: only x is in use.
+                if (lb) {
+                    const double s = side(k, p, *lb) ? 1 : -1, r = k.type == Con::Far ? 1 : -1;
+                    equation({p, lb->p1, lb->p2, both(ra)}, {}, tag, [=](const double* v) { return s * beside(v) + r * v[6] - val; }, [=](const double* v, double* g) { beside(v, g, s); g[6] = r; });
+                    break;
+                }
+                GCS::Point& q = cb->center; const EdgeForm f = edgeForm(k.type, false, std::hypot(*p.x - *q.x, *p.y - *q.y), ra ? *ra : 0, *rb);
+                std::vector<GCS::Point> all{p, q, both(rb)}; if (ra) all.push_back(both(ra));
+                equation(all, {}, tag, [=](const double* v) { return edgeValue(f, std::hypot(v[0] - v[2], v[1] - v[3]), ra ? v[6] : 0, v[4]) - val; }, [=](const double* v, double* g) {
+                    const double x = v[0] - v[2], y = v[1] - v[3], D = std::hypot(x, y); g[0] = f.d * (D < 1e-12 ? 1 : x / D); g[1] = D < 1e-12 ? 0 : f.d * y / D; g[2] = -g[0]; g[3] = -g[1]; g[4] = f.b; if (ra) g[6] = f.a;
+                });
+                break;
+            }
+            case Con::Across: if ((ok = pa && lb)) { *d /= 2; sys.addConstraintP2LDistance(*pa, *lb, d, side(k, *pa, *lb), tag); } break;
+            case Con::ArcLength: case Con::ArcAngle: {
+                const Geometry* g = geo(k.a.geo); if (!(ok = g && g->type == Geo::Arc && k.a.pos == Edge)) break;
+                GCS::Arc& a = slot[k.a.geo].a; double turns = 0; arcSpan(*a.startAngle, *a.endAngle, &turns); auto both = [](double* r) { return GCS::Point(r, r); };
+                if (k.type == Con::ArcAngle) { const double to = val * kPi / 180 - turns; equation({both(a.startAngle), both(a.endAngle)}, {}, tag, [to](const double* v) { return v[2] - v[0] - to; }, [](const double*, double* g) { g[0] = -1; g[2] = 1; }); }
+                else equation({both(a.startAngle), both(a.endAngle), both(a.rad)}, {}, tag, [turns, val](const double* v) { return v[4] * (v[2] - v[0] + turns) - val; }, [turns](const double* v, double* g) { g[0] = -v[4]; g[2] = v[4]; g[4] = v[2] - v[0] + turns; });
+                break;
+            }
             case Con::Lock:
                 if ((ok = pa)) { sys.addConstraintCoordinateX(*pa, fixedP(*pa->x), tag); sys.addConstraintCoordinateY(*pa, fixedP(*pa->y), tag); } break;
             case Con::Rotated: case Con::Shifted: {
@@ -1458,7 +1492,8 @@ int Sketch::addFillet(int ia, int ib, double r, const std::string& text, int* cu
         } else if (!c.b.geo && c.a.pos == Edge && (c.a.geo == ia || c.a.geo == ib) && (c.type == Con::Distance || c.type == Con::DistanceX || c.type == Con::DistanceY)) {
             const int id = c.a.geo, e = id == ia ? ea : eb; const Ref far{id, 3 - e};
             c.a = e == Start ? K : far; c.b = e == Start ? far : K;
-        } else if ((c.type == Con::Equal || c.type == Con::Rotated || c.type == Con::Shifted) && ga && gb && ga->type == Geo::Line) {
+        } else if (ofArc(c.type) && (c.a.geo == ia || c.a.geo == ib)) continue;   // The arc becomes shorter.
+        else if ((c.type == Con::Equal || c.type == Con::Rotated || c.type == Con::Shifted) && ga && gb && ga->type == Geo::Line) {
             for (Ref* q : {&c.a, &c.b}) for (int i : {0, 1}) if (q->geo == (i ? ib : ia)) {
                 if (!guide[i]) {
                     const int id = q->geo, e = i ? eb : ea; const Ref far{id, 3 - e}; const V2 f = i ? pb : pa;
@@ -1663,7 +1698,7 @@ void Sketch::freeEnd(int id, int pos, bool copies) {
         if (c.b.geo && c.a.geo != c.b.geo && ((c.type == Con::DistanceY && flat) || (c.type == Con::DistanceX && up))) return false;
         for (Ref r : {c.a, c.b, c.c}) if (r.geo == id && r.pos == pos) return true;
         if (c.type == Con::Equal && line) return c.a.geo == id || c.b.geo == id;   // The line has a different length now.
-        return c.a.geo == id && !c.b.geo && (c.type == Con::Distance || c.type == Con::DistanceX || c.type == Con::DistanceY);
+        return c.a.geo == id && !c.b.geo && (c.type == Con::Distance || c.type == Con::DistanceX || c.type == Con::DistanceY || ofArc(c.type));
     }), cons.end());
 }
 void Sketch::sameEllipse(int id, int other) {
@@ -2003,7 +2038,7 @@ bool Sketch::scale(const std::vector<int>& ids, V2 center, double f) {
     for (Constraint c : cons) {
         bool inside = false, outside = false; for (Ref r : {c.a, c.b, c.c}) if (r.geo) { inside |= in.count(r.geo) > 0; outside |= !stays(r); }
         if (!inside) { keep.push_back(c); continue; }
-        const bool size = c.type == Con::Distance || c.type == Con::DistanceX || c.type == Con::DistanceY || c.type == Con::Radius || c.type == Con::Diameter;
+        const bool size = isLength(c.type);
         if (outside) {
             const bool points = c.a.pos != Edge && c.b.pos != Edge; const V2 p = at(c.a), q = at(c.b); double now = 0; bool good = false;
             switch (c.type) {

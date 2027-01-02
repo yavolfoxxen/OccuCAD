@@ -8,7 +8,7 @@
 #include <gp_Lin.hxx>
 namespace vrcad {
 [[noreturn]] void bad(const std::string& t) { throw KernelError{t}; }
-Con conFrom(const std::string& s) { for (int i = 0; i < 16; ++i) if (s == kCon[i]) return (Con)i; bad("Unknown constraint: " + s); }
+Con conFrom(const std::string& s) { for (int i = 0; i < (int)std::size(kCon); ++i) if (i != 16 && i != 17 && s == kCon[i]) return (Con)i; bad("Unknown constraint: " + s); }
 V2 pt(const json& j) {
     if (!j.is_array() || j.size() != 2 || !j[0].is_number() || !j[1].is_number()) bad("A point must have two numbers");
     V2 p{j[0].get<double>(), j[1].get<double>()};

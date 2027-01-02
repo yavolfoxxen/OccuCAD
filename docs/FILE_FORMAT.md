@@ -27,6 +27,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
+| `18` | A sketch with a constraint type from 18 to 22, also in an inserted part |
 | `17` | A `datum`, a feature or a sketch that uses one, or a solid with `frame` |
 | `16` | A `remove`, also in an inserted part |
 | `15` | An expression with `floor`, `ceil`, `round`, `min` or `max`, or a `gear` with `mate`, `helix`, `herringbone`, `rack` or `bevel`, or a joint with `gear` where one of the two joints is a `slide`, also in an inserted part |
@@ -171,6 +172,9 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | 6 | `tangent` | 14 | `angle` |
 | 7 | `equal` | 15 | `lock` |
 | 16 | `rotated`. `v` is the angle of the copy in degrees. | 17 | `shifted`. `v` is the number of steps from the initial curve. |
+| 18 | `gap` | 19 | `far` |
+| 20 | `axis_diameter` | 21 | `arc_length` |
+| 22 | `arc_angle` | | |
 
 ## Rules for changes
 

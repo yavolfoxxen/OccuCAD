@@ -68,7 +68,7 @@ static Sketch sketchFrom(const json& j) {
         s.geos.push_back(g);
     }
     for (auto& o : j.at("cons")) {
-        Constraint c; c.id = o.at("id"); int t = o.at("t"); if (t < 0 || t > 17) bad("The file is not correct"); c.type = (Con)t; auto& r = o.at("r");
+        Constraint c; c.id = o.at("id"); int t = o.at("t"); if (t < 0 || t > 22) bad("The file is not correct"); c.type = (Con)t; auto& r = o.at("r");
         c.a = {r.at(0), r.at(1)}; c.b = {r.at(2), r.at(3)}; c.c = {r.at(4), r.at(5)}; c.expr = o.at("e"); c.value = o.at("v");
         if (flag(o, "ref")) { c.reference = true; c.expr.clear(); c.name = text(o, "n"); if (!c.name.empty() && !validName(c.name)) bad("The file is not correct"); }
         s.cons.push_back(c);
@@ -107,6 +107,7 @@ static const std::set<std::string> kNew9 = {
 };
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
+    for (auto& f : d.features) if ((f.sketch && std::any_of(f.sketch->cons.begin(), f.sketch->cons.end(), [](auto& k) { return k.type >= Con::Gap; })) || (f.part && fileVersion(f.part->doc()) > 17)) return 18;
     if (!frames(d).empty()) return 17;
     for (auto& f : d.features) if (f.type == "datum" || (f.part && fileVersion(f.part->doc()) > 16)) return 17;
     for (auto& f : d.features) if (f.type == "remove" || (f.part && fileVersion(f.part->doc()) > 15)) return 16;
@@ -242,7 +243,7 @@ void sculptureUse(const json& j, Sculpture& s) {
 Document documentFromJson(const json& j, int level) {
     if (level > Inserted::kMostLevels) bad("The part has too many parts in parts");
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
-    if (j.at("version").get<int>() > 17) bad("The file is from a newer version of the app");
+    if (j.at("version").get<int>() > 18) bad("The file is from a newer version of the app");
     Document d; d.nextId = j.at("next");
     for (auto& v : j.at("vars")) d.vars.push_back({v.at(0), v.at(1)});
     for (auto& o : j.at("features")) {

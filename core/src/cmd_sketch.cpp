@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The commands "sketch.*".
 #include "session_util.h"
+#include "edge_dims.h"
 namespace vrcad {
 // ---------------------------------------------------------------- Evaluator
 // Constraints that hold all of a curve
@@ -356,11 +357,12 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     }
     else if (op == "constrain") {
         Con t = conFrom(text(c, "type")); std::string e = text(c, "expr");
-        const bool dim = t >= Con::Distance && t != Con::Lock, reference = dim && flag(c, "reference"); if (reference) e.clear(); else if (dim && e.empty()) bad("Give a value for the dimension");
+        const bool dim = isDimension(t), reference = dim && flag(c, "reference"); if (reference) e.clear(); else if (dim && e.empty()) bad("Give a value for the dimension");
         if (t == Con::Distance && num(c.value("a", json::object()), "pos") == Edge && num(c.value("b", json::object()), "pos") == Edge)
             if (const Geometry *g = s.geo(ref(c, "a").geo), *h = s.geo(ref(c, "b").geo); g && h && g->type != Geo::Line && h->type != Geo::Line && g->type != Geo::Point && h->type != Geo::Point
                 && std::hypot(g->v[0] - h->v[0], g->v[1] - h->v[1]) > 1e-6) bad("This constraint cannot use the selected geometry");
         Ref ra = ref(c, "a"), rb = ref(c, "b");
+        if (t >= Con::Gap) { auto line = [&](Ref r) { const Geometry* g = s.geo(r.geo); return r.pos == Edge && (r.geo < 0 || (g && g->type == Geo::Line)); }; auto single = [&](Ref r) { const Geometry* g = s.geo(r.geo); return r.pos != Edge || (g && g->type == Geo::Point); }; if (rb.geo && (line(ra) || (single(rb) && !line(rb)))) std::swap(ra, rb); }   // The line or the circle is the second one.
         if (ra.geo && ra.geo == rb.geo && ra.pos == rb.pos) bad("This constraint cannot use the selected geometry");   // The same element two times
         if (t == Con::Tangent && ra.pos == Edge && rb.pos == Edge) {   // Two curves with a common end: the end is where they touch.
             const Geometry *g = s.geo(ra.geo), *h = s.geo(rb.geo);
@@ -370,7 +372,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         int id = s.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); s.cons.back().reference = reference; SolveResult r = s.solve(v);
         if (const bool known = r.ok ? r.redundant.size() > oldRedundant : !r.conflicting.empty(); known && dim && flag(c, "or_reference")) {   // The sketch controls this size already.
             if (const auto l = against(r); !l.empty()) out["with"] = l;
-            s = *old; id = s.addConstraint(t, ref(c, "a"), ref(c, "b"), ref(c, "c")); s.cons.back().reference = true; r = s.solve(v); out["reference"] = true;
+            s = *old; id = s.addConstraint(t, ra, rb, ref(c, "c")); s.cons.back().reference = true; r = s.solve(v); out["reference"] = true;
         }
         if (!r.ok) refuse(r);
         if (r.redundant.size() > oldRedundant) bad("The sketch already has this constraint");

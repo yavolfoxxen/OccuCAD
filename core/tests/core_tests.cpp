@@ -4325,6 +4325,36 @@ static void modelLinesTest() {
     ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "sketch.set_value"}, {"sketch", a}, {"constraint", w}, {"expr", "60"}}); s.wait(); noErrors(s); ok(s, {{"cmd", "sketch.open"}, {"sketch", b}}); NEAR(at(mid)[0], 30, 1e-6);
     ok(s, {{"cmd", "solid.set"}, {"body", pad}, {"hidden", true}}); s.wait(); CHECK(ok(s, {{"cmd", "sketch.model"}})["lines"].empty());
 }
+// Dimensions from the edge of a circle, the length and the angle of an arc, and a diameter to an axis.
+static void edgeDimsTest() {
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+    auto add = [&](const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"][0].get<int>(); };
+    auto fix = [&](int g, int pos) { ok(s, {{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", {{"geo", g}, {"pos", pos}}}}); };
+    auto dim = [&](const char* t, json a, json b, const std::string& e) { json c = {{"cmd", "sketch.constrain"}, {"type", t}, {"a", a}, {"expr", e}}; if (!b.is_null()) c["b"] = b; return ok(s, c)["constraint"].get<int>(); };
+    auto set = [&](int c, const std::string& e) { ok(s, {{"cmd", "sketch.set_value"}, {"constraint", c}, {"expr", e}}); };
+    auto edge = [](int g) { return json{{"geo", g}, {"pos", 0}}; }; auto at = [&](int g, int pos) { const json q = sk(s, k); for (auto& x : q["geos"]) if (x["id"] == g) for (auto& p : x["points"]) if (p["pos"] == pos) return json(p["p"]); return json{1e9, 1e9}; };
+    auto value = [&](int c) { const json q = sk(s, k); for (auto& x : q["constraints"]) if (x["id"] == c) return x["value"].get<double>(); return -1.0; };
+    const int l = add("line", {{0, 0}, {50, 0}}); fix(l, 1); s.exec({{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", {{"geo", l}, {"pos", 2}}}});
+    // A hole below the line, and the wall between them. The hole stays on its side.
+    const int c = add("circle", {{20, -10}, {23, -10}}); dim("diameter", edge(c), nullptr, "6"); dim("distance_x", {{"geo", l}, {"pos", 1}}, {{"geo", c}, {"pos", 3}}, "20");
+    const int w = dim("gap", edge(l), edge(c), "4"); NEAR(at(c, 3)[1], -7, 1e-6); set(w, "0"); NEAR(at(c, 3)[1], -3, 1e-6); set(w, "9"); NEAR(at(c, 3)[1], -12, 1e-6);
+    err(s, {{"cmd", "sketch.set_value"}, {"constraint", w}, {"expr", "-1"}});
+    const json f = ok(s, {{"cmd", "sketch.constrain"}, {"type", "far"}, {"a", edge(c)}, {"b", edge(l)}, {"expr", "3"}, {"or_reference", true}}); CHECK(f["reference"] == true); NEAR(value(f["constraint"]), 15, 1e-6);
+    // Two holes, then a hole in a round plate
+    const int c2 = add("circle", {{40, -12}, {42, -12}}); dim("radius", edge(c2), nullptr, "2"); dim("distance_y", {{"geo", c2}, {"pos", 3}}, {{"geo", c}, {"pos", 3}}, "0"); const int g2 = dim("gap", edge(c2), edge(c), "1.5"); NEAR(at(c2, 3)[0], 26.5, 1e-6); set(g2, "8"); NEAR(at(c2, 3)[0], 33, 1e-6);
+    const int plate = add("circle", {{100, 0}, {130, 0}}), hole = add("circle", {{110, 0}, {112, 0}}); fix(plate, 3); dim("radius", edge(plate), nullptr, "30"); dim("radius", edge(hole), nullptr, "2"); dim("distance_y", {{"geo", plate}, {"pos", 3}}, {{"geo", hole}, {"pos", 3}}, "0");
+    const int wall = dim("gap", edge(hole), edge(plate), "3"); NEAR(at(hole, 3)[0], 125, 1e-6); set(wall, "10"); NEAR(at(hole, 3)[0], 118, 1e-6);
+    const int p = add("point", {{95, 1}}); dim("distance_y", {{"geo", plate}, {"pos", 3}}, {{"geo", p}, {"pos", 1}}, "0"); dim("gap", {{"geo", p}, {"pos", 1}}, edge(plate), "5"); NEAR(at(p, 1)[0], 75, 1e-6);
+    // An arc
+    const int a = add("arc_center", {{200, 0}, {210, 0}, {200, 10}}); fix(a, 3); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance_y"}, {"a", {{"geo", a}, {"pos", 3}}}, {"b", {{"geo", a}, {"pos", 1}}}, {"expr", "0"}});
+    const int t = dim("arc_angle", edge(a), nullptr, "60"), n = dim("arc_length", edge(a), nullptr, "20"); const double r = 20 / (M_PI / 3); NEAR(at(a, 1)[0], 200 + r, 1e-6); NEAR(at(a, 2)[1], r * std::sin(M_PI / 3), 1e-6);
+    set(t, "270"); NEAR(at(a, 2)[0], 200, 1e-6); CHECK(at(a, 2)[1].get<double>() < -1); set(n, "30"); err(s, {{"cmd", "sketch.set_value"}, {"constraint", t}, {"expr", "360"}}); err(s, {{"cmd", "sketch.constrain"}, {"type", "arc_length"}, {"a", edge(c)}, {"expr", "3"}});
+    // Half of a shaft: the diameter to the Y axis
+    const int h = add("line", {{-300, 10}, {-300, 40}}); s.exec({{"cmd", "sketch.constrain"}, {"type", "vertical"}, {"a", edge(h)}}); const int o = dim("axis_diameter", {{"geo", -2}, {"pos", 0}}, {{"geo", h}, {"pos", 1}}, "250"); NEAR(at(h, 1)[0], -125, 1e-6); set(o, "90"); NEAR(at(h, 2)[0], -45, 1e-6);
+    // The file needs version 17. The sizes stay after it. "Scale" changes them.
+    const std::string file = "edge_dims.vrcad"; ok(s, {{"cmd", "save"}, {"path", file}}); { std::ifstream in(file); json j; in >> j; CHECK(j["version"] == 18); } const std::string before = sk(s, k)["geos"].dump(); Session q; ok(q, {{"cmd", "load"}, {"path", file}}); CHECK(sk(q, k)["geos"].dump() == before);
+    ok(s, {{"cmd", "sketch.scale"}, {"ids", {plate, hole}}, {"center", {100, 0}}, {"factor", "2"}}); NEAR(value(wall), 20, 1e-6); NEAR(at(hole, 3)[0], 136, 1e-6);
+}
 // The sides on which a solid can stand. The bottom of a pocket is not one of them.
 static void printSidesTest() {
     Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"]; noErrors(s);
@@ -5198,7 +5228,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"edge dimensions", edgeDimsTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},

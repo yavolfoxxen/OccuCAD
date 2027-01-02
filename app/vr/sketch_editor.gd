@@ -7,6 +7,7 @@ const Actions := preload("actions.gd")
 const CenterShapes := preload("center_shapes.gd")
 const HandPanel := preload("hand_panel.gd")
 const SketchView := preload("sketch_view.gd")
+const DimensionTypes := preload("dimension_types.gd")
 const Letters := preload("letters.gd")
 const PartOffers := preload("part_offers.gd")
 const TriggerMove := preload("trigger_move.gd")
@@ -67,14 +68,14 @@ const CUTS := ["trim", "extend", "split2d"]   # The thumbstick also changes betw
 const TURNS := ["arc_center", "arc_slot"]   # The third point sets an angle. It can be more than 180 degrees.
 ## Selection patterns. P: point, L: line, C: circle or arc, S: spline, E: ellipse.
 const FITS := {
-	"dimension": ["L", "C", "E", "PP", "PL", "LL"],
+	"dimension": ["L", "C", "E", "PP", "PL", "LL", "PC", "CL", "CC"],
 	"horizontal": ["L", "PP"], "vertical": ["L", "PP"], "parallel": ["LL"], "perpendicular": ["LL"],
 	"tangent": ["LC", "CC", "PP", "LE", "PE", "LS", "CS", "SS"], "equal": ["LL", "CC", "EE"], "coincident": ["PP"], "point_on": ["PL", "PC", "PS", "PE"],
 	"midpoint": ["PL"], "symmetric": ["PPL", "PPP"], "lock": ["P"],
 	"corner": ["LL", "LC", "CC", "P"], "cut_corner": ["LL", "LC", "CC", "P"], "distance_x": ["PP"], "distance_y": ["PP"],
 }
 const HOW := {
-	"dimension": "Select a line, a circle, or two elements. Then pull the trigger on an empty area.",
+	"dimension": "Select a line, a circle, or two elements. For one element, then pull the trigger on an empty area.",
 	"horizontal": "Select a line or two points.", "vertical": "Select a line or two points.",
 	"parallel": "Select two lines.", "perpendicular": "Select two lines.",
 	"tangent": "Select a line and a circle or an ellipse, two circles, two end points, or two curves with a common end.", "equal": "Select two lines, two circles or two ellipses.",
@@ -141,7 +142,8 @@ var _sizes := SketchSizes.new(self)
 var _clock := 0.0
 var _pull_t := -1.0             # Time and element of the last selection. A fast second pull selects the chain.
 var _pull_ref := {}
-var _dim: Array = []            # Two points that wait for the direction of their dimension.
+var _dim: Array = []            # Elements that wait for the direction or the type of their dimension.
+var kinds := DimensionTypes.new()
 var _dim_type := ""             # The direction that the thumbstick selected. Empty: the pointer selects it.
 var _edge: Variant = null       # Edge, corner or face of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
@@ -201,7 +203,7 @@ func stop_pull() -> bool:
 
 func changed() -> void:
 	_dirty = true
-	if _dim.any(func(r: Dictionary) -> bool: return view.point_of(r) == null):
+	if _dim.any(func(r: Dictionary) -> bool: return int(r["geo"]) > 0 and not view.lines.has(int(r["geo"]))):
 		_dim = []
 	var left: Array[Dictionary] = []
 	for s in selection:
@@ -720,6 +722,8 @@ func action(t: String) -> void:
 		"center_shapes":
 			CenterShapes.run(ui, _geos())
 			_dirty = true
+		"size_gap", "size_far", "size_axis_diameter", "size_arc_length", "size_arc_angle":
+			set_kind(t.trim_prefix("size_"))
 		"reference":
 			_reference()
 		"construction":
@@ -943,6 +947,9 @@ func _chain(from: int) -> Array:
 func _dim_kind(p: Vector2) -> String:
 	if _dim_type != "":
 		return _dim_type
+	var l := DimensionTypes.types(view, _dim)
+	if not l.is_empty():
+		return kinds.first(l)
 	var a: Vector2 = view.point_of(_dim[0])
 	var b: Vector2 = view.point_of(_dim[1])
 	var r := Rect2(a, Vector2.ZERO).expand(b)
@@ -952,12 +959,62 @@ func _dim_kind(p: Vector2) -> String:
 	var in_y := p.y > r.position.y and p.y < r.end.y
 	return "distance_x" if in_x and not in_y else "distance_y" if in_y and not in_x else "distance"
 
+func _kind_name(t: String) -> String:
+	return Actions.label(t) if t in ["distance_x", "distance_y"] else DimensionTypes.NAMES[t]
+
 func _dim_value(t: String, r: Array) -> float:
+	if not DimensionTypes.types(view, r).is_empty():
+		return DimensionTypes.value(view, t, r)
 	var d: Vector2 = view.point_of(r[1]) - view.point_of(r[0])
 	return absf(d.x) if t == "distance_x" else absf(d.y) if t == "distance_y" else d.length()
 
-## Asks for the distance between two points in one direction.
+## A spoken size for the dimension that waits for its type
+func ask_kind() -> void:
+	_ask_distance("distance" if DimensionTypes.types(view, _dim).is_empty() else _dim_kind(Vector2.ZERO), _dim)
+
+## A spoken type: for the dimension that waits, for the selected dimension, or for the selected elements
+func set_kind(t: String) -> void:
+	var k := _dimension_selected()
+	if not k.is_empty():
+		var l := DimensionTypes.others(view, k)
+		if t in l:
+			change_kind(l.find(t) - l.find(k["type"]))
+			return
+	elif _dim.is_empty() and not fit("dimension").is_empty() and t in DimensionTypes.types(view, fit("dimension")):
+		_apply("dimension", fit("dimension"))
+	if not _dim.is_empty() and t in DimensionTypes.types(view, _dim):
+		_next_kind(t, 0)
+		_ask_distance(t, _dim)
+		return
+	ui.toast("Select %s first." % {"axis_diameter": "a point or a line, and a guide line or an axis", "arc_length": "an arc", "arc_angle": "an arc"}.get(t, "a circle and a second element"), true)
+
+## Changes the type of the selected dimension, for example from a distance to a diameter.
+func change_kind(step: int) -> void:
+	var k := _dimension_selected()
+	var n := kinds.change(ui, view, k, step) if not k.is_empty() else 0
+	if n > 0:
+		selection.assign([{"constraint": n}])
+		_dirty = true
+		ui.tick(0.3)
+
+func _next_kind(now: String, step: int) -> void:
+	var l := DimensionTypes.types(view, _dim)
+	if not l.is_empty():
+		_dim_type = kinds.next(l, now, step)
+		return
+	l = ["distance", "distance_x", "distance_y"]
+	_dim_type = l[posmod(l.find(now) + step, 3)]
+
+## Asks for the distance between two points in one direction, or for a dimension of `kinds`.
 func _ask_distance(t: String, r: Array) -> void:
+	if not DimensionTypes.types(view, r).is_empty():
+		var c := DimensionTypes.command(view, t, r)
+		ui.ask(DimensionTypes.NAMES[t], U.expr(_dim_value(t, r)), func(e: String) -> void: _add_size(c.merged({"expr": e})), DimensionTypes.unit(t))
+		_dim = []
+		_dim_type = ""
+		selection.clear()
+		_dirty = true
+		return
 	var a: Dictionary = r[0]
 	var b: Dictionary = r[1]
 	var d: Vector2 = view.point_of(b) - view.point_of(a)
@@ -1000,7 +1057,7 @@ func _apply(t: String, r: Array) -> void:
 	if t in ["distance_x", "distance_y"]:
 		_ask_distance(t, r)
 		return
-	if t == "dimension" and r.size() == 2 and letter(r[0]) == "P" and letter(r[1]) == "P":
+	if t == "dimension" and ((r.size() == 2 and letter(r[0]) == "P" and letter(r[1]) == "P") or not DimensionTypes.types(view, r).is_empty()):
 		_dim = r.duplicate()
 		_dim_type = ""
 		return
@@ -1094,6 +1151,12 @@ func _ask_dimension(r: Array, optional: bool = false, start: float = 0.0, refere
 			cmd["b"] = r[1]
 			var l := _line(r[1])
 			value = absf((view.point_of(r[0]) as Vector2 - l[0]).cross((l[1] - l[0]).normalized()))
+		"PC", "CL", "CC":
+			var l := DimensionTypes.types(view, r)
+			var t: String = "distance" if l.is_empty() else kinds.first(l)
+			cmd = DimensionTypes.command(view, t, r)
+			title = "Distance between the circles" if l.is_empty() else DimensionTypes.NAMES[t]
+			value = DimensionTypes.value(view, t, r)
 	if reference:
 		cmd["reference"] = true
 		if ui.exec(cmd).get("ok", false):
@@ -1157,10 +1220,10 @@ func edit_constraint(cid: int) -> bool:
 			var e: String = form["value"]
 			if _variable(e) != null:   # The dimension has a name: a new value changes the variable, so all sizes with it follow.
 				ui.ask_live("Value of %s" % e, str(_variable(e)), func(t: String) -> Dictionary:
-					return {"cmd": "var.set", "name": e, "expr": t}, "\u00b0" if k["type"] == "angle" else "mm")
+					return {"cmd": "var.set", "name": e, "expr": t}, DimensionTypes.unit(k["type"]))
 				return true
 			ui.ask("New value", e, func(t: String) -> void:
-				ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": form["pre"] + t + form["post"]}), "\u00b0" if k["type"] == "angle" else "mm")
+				ui.exec({"cmd": "sketch.set_value", "constraint": cid, "expr": form["pre"] + t + form["post"]}), DimensionTypes.unit(k["type"]))
 			return true
 	return false
 
@@ -1245,6 +1308,8 @@ func _buttons(main: Variant, p: Vector2) -> void:
 		elif main.click_down:
 			next()
 		return
+	if tool == "select" and main.step.x != 0 and not main.low and not _drag:
+		change_kind(signi(main.step.x))
 	if tool == "select":
 		if main.trigger_down:
 			_press = hover
@@ -1272,8 +1337,7 @@ func _buttons(main: Variant, p: Vector2) -> void:
 		return
 	if not _dim.is_empty():
 		if main.step.x != 0 and not main.low:
-			var l := ["distance", "distance_x", "distance_y"]
-			_dim_type = l[posmod(l.find(_dim_kind(p)) + main.step.x, 3)]
+			_next_kind(_dim_kind(p), signi(main.step.x))
 			ui.tick(0.3)
 		if main.trigger_down or main.click_down:
 			_ask_distance(_dim_kind(p), _dim)
@@ -1961,8 +2025,13 @@ func prompt() -> String:
 			return "Line: Set the end of the line. Thumbstick left or right: tangent arc."
 		return "%s: %s" % [Actions.label(tool), d[mini(placed.size(), d.size() - 1)]]
 	if not _dim.is_empty():
+		if not DimensionTypes.types(view, _dim).is_empty():
+			return "Dimension: %s. Thumbstick left or right: a different type. Pull the trigger." % _kind_name(_dim_kind(Vector2.ZERO)).to_lower()
 		return "Dimension: move above, below or to the side of the points. Pull the trigger."
 	if tool == "select":
+		var k := _dimension_selected()
+		if not k.is_empty() and DimensionTypes.others(view, k).size() > 1:
+			return "%s. Thumbstick left or right: a different type of dimension." % DimensionTypes.NAMES[k["type"]]
 		if not selection.is_empty():
 			return "%d selected. The hand panel shows the commands that fit." % selection.size()
 		return "Select an element, or pull it to move it. Hold B for the tools."
@@ -2189,8 +2258,10 @@ func _draw_overlay(at: Variant) -> void:
 		var k := _dim_kind(at)
 		var refs: Array[Dictionary] = []
 		refs.assign(_dim)
+		if not DimensionTypes.types(view, _dim).is_empty():
+			refs.assign(DimensionTypes.refs(view, k, _dim))
 		var c := view._dimension(r, k, refs, _w * 1.4, U.C_ACCENT)
-		info = "%s %s" % [Actions.label(k) if k != "distance" else "Distance", U.length(_dim_value(k, _dim), 2)]
+		info = "%s %s" % [_kind_name(k), U.length(_dim_value(k, _dim), 2) if DimensionTypes.unit(k) == "mm" else U.num(_dim_value(k, _dim), 2) + "\u00b0"]
 		r.dot(c, _w * 1.5, U.C_ACCENT)
 	elif at != null and _box != null:
 		var b := Rect2(_press_at, Vector2.ZERO).expand(at)

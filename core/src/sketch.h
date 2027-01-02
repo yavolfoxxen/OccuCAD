@@ -64,7 +64,11 @@ enum class Con : int {
     Coincident, PointOnObject, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal,
     Symmetric, Distance, DistanceX, DistanceY, Radius, Diameter, Angle, Lock,
     Rotated,              // b is a turned copy of curve a around point c. "value" is the angle in degrees. Only polar() makes it.
-    Shifted               // b is a moved copy of curve a. The distance is "value" times the guide line c, from its start to its end. Only linear() makes it.
+    Shifted,              // b is a moved copy of curve a. The distance is "value" times the guide line c, from its start to its end. Only linear() makes it.
+    // File version 18. Refer to edge_dims.h.
+    Gap, Far,             // a is a point, a circle or an arc, b is a line, a circle or an arc: the distance of the nearest or the farthest edges
+    Across,               // a is a point, b is an axis: two times the distance
+    ArcLength, ArcAngle
 };
 struct Constraint {
     int id = 0;

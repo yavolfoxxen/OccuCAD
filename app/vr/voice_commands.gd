@@ -191,7 +191,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 			else:
 				ui.action(id)
 				if expr != "" and id == "dimension" and not ui.sketch._dim.is_empty():
-					ui.sketch._ask_distance("distance", ui.sketch._dim)
+					ui.sketch.ask_kind()
 				if expr != "" and ui.keypad.blocks():   # The tool asks for its size immediately.
 					ui.keypad.enter(expr, true)
 					ui.keypad.key("ok")

@@ -2,6 +2,13 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- "Dimension" accepts a circle with a line, a point or a second circle. Thumbstick left or right: nearest edge, centre or farthest edge (#598). No person tested this in a headset.
+- "Dimension" of an arc: radius, diameter, angle or length (#598).
+- "Dimension" from a guide line or an axis: distance or diameter, for shapes that turn (#599).
+- Select a dimension and push the thumbstick left or right to change its type.
+
 ## 0.29.0 (2027-01-02)
 
 - "Model geometry" shows the lines, corners, middles and centres of the model in a sketch, in violet. Push A for a short time to show or hide them. Select them for a constraint, a size or a mirror. They follow the solid. No person tested this in a headset (#641).
