@@ -189,30 +189,30 @@ split2d: = split
 turn2d: = move_solid
 measure_part: how long is this edge; what is the distance between these two; show me the angle between these faces; check the size with a ruler; how far apart are they; get the gap between two holes; use a tape measure; what is the thickness here
 model_lines: show the edges of the solid in my sketch; i want to use the corners of the part; display the existing geometry; reference the model; hide the violet lines; select an edge of the body; see the outline of the part below
-snap_center: catch the middle of the circle; stick to the centre of a hole; turn centre points on; do not stick to circle centres
-snap_cross: stick where two lines cross; catch the crossing of lines; find the intersections
+snap_center: catch the middle of the circle; stick to the centre of a hole; turn centre points on; do not stick to circle centres; snap to the center of the circle; find the circle middle; jump to the centre point of the round hole
+snap_cross: stick where two lines cross; catch the crossing of lines; find the intersections; snap to the intersection; where the two lines meet; catch the point where curves cross; stop catching crossings
 snap_grid: stick to the grid; round the points to the grid; do not use the grid; place points on round numbers
-snap_level: keep my line straight and level; stop making lines horizontal; draw lines exactly vertical
-snap_line: stick to a line; catch any place on the edge; place the point on the line
-snap_middle: stick to the halfway point of a line; catch the midpoint; find the middle of the edge
-snap_parallel: draw in the same direction as the other line; catch parallel directions; stop matching the direction of lines
-snap_picture: stick to the edges in the photo; catch lines of the image; follow the picture
-snap_point: stick to the end of a line; catch the corners and end points; stop catching points
-snap_quarter: stick to the top of the circle; catch the side of a circle; quadrant points
-snap_scan: stick to the scanned points; catch the point cloud; use the points of my scan
-snap_square: stick at ninety degrees to a line; catch a right angle; draw square to the edge
-snap_tangent: stick where the line just touches the circle; catch tangents; touch the round smoothly
-snap_types: choose what it sticks to; which things can i catch; turn off some kinds of snapping; change the snapping options; only catch certain points
+snap_level: keep my line straight and level; stop making lines horizontal; draw lines exactly vertical; snap to horizontal and vertical; keep it level; lines should be straight up or sideways; no more automatic horizontal lines
+snap_line: stick to a line; catch any place on the edge; place the point on the line; snap to the curve; stay on the line; follow the edge; do not stick to lines
+snap_middle: stick to the halfway point of a line; catch the midpoint; find the middle of the edge; snap to the middle; catch the center of the line; the point in the middle of the edge; stop catching the middle
+snap_parallel: draw in the same direction as the other line; catch parallel directions; stop matching the direction of lines; snap to parallel; make it run like the other line; follow the direction of this line
+snap_picture: stick to the edges in the photo; catch lines of the image; follow the picture; snap to the photo; find the lines in the image while i draw; stop catching the photo; stick to the outline in the picture
+snap_point: stick to the end of a line; catch the corners and end points; stop catching points; snap to points; catch the nearest corner; stick to the corner of the shape; jump to the end point
+snap_quarter: stick to the top of the circle; catch the side of a circle; quadrant points; snap to the quarter of the circle; catch the left side of the circle; top bottom left and right of the circle; outermost place of the circle
+snap_scan: stick to the scanned points; catch the point cloud; use the points of my scan; snap to the scan; catch points of the scan; draw on the scan points; stop catching the scan
+snap_square: stick at ninety degrees to a line; catch a right angle; draw square to the edge; snap to a right angle; perpendicular to the line while i draw; keep ninety degrees to the edge
+snap_tangent: stick where the line just touches the circle; catch tangents; touch the round smoothly; snap to the tangent; touch the arc without crossing it; line that runs smoothly into the circle; stop catching tangents
+snap_types: choose what it sticks to; which things can i catch; turn off some kinds of snapping; change the snapping options; only catch certain points; what do i snap to; list of the snaps
 apart: pull everything apart to see inside; show how it is assembled; spread the pieces; separate all the bodies for a look; assembly view; blow it up into pieces
-find_feature: search for a feature by name; where is the fillet in my list; show only the steps with an error; look up a step; filter the list of features
-section_flat: turn me to face the slice; look straight at the cross section; show the cut from the front
-section_move: shift the slice; slide the cutting plane again; move the cross section deeper
-section_type: cut away a corner; slice with two planes; use a box for the cut; cut a quarter out of the view
-section_whole: leave this screw complete in the cross section; do not slice this body; keep the selected one uncut
-surface_angle: set the limit for steep faces; change the smallest slope; how steep may it be
-surface_check: show reflections on the surface; is this surface smooth; check the shape for bumps; draw zebra lines on it; find dents in the surface
-surface_type: show the bends in color; change from stripes to another view; color by steepness; switch the color map
-surface_way: use this face as the direction of the mold; set where the mold opens; measure the slope from this face
+find_feature: search for a feature by name; where is the fillet in my list; show only the steps with an error; look up a step; filter the list of features; find a step in the history; which features have a problem
+section_flat: turn me to face the slice; look straight at the cross section; show the cut from the front; see the cut straight on; look at the cut surface; turn the view to the cut; face the section
+section_move: shift the slice; slide the cutting plane again; move the cross section deeper; move the cut; change the place of the slice; cut farther back; drag the section plane
+section_type: cut away a corner; slice with two planes; use a box for the cut; cut a quarter out of the view; change the kind of section; cut with a box; remove a quarter to see inside
+section_whole: leave this screw complete in the cross section; do not slice this body; keep the selected one uncut; show this solid uncut; do not cut the screw in the view; this part stays whole; leave it out of the section
+surface_angle: set the limit for steep faces; change the smallest slope; how steep may it be; change the angle for the faces; minimum draft angle; limit of the slope for the mold; faces below this angle are red
+surface_check: show reflections on the surface; is this surface smooth; check the shape for bumps; draw zebra lines on it; find dents in the surface; check the quality of the surface; reflection lines; how smooth is the shape
+surface_type: show the bends in color; change from stripes to another view; color by steepness; switch the color map; show the curvature; show stripes; change the colors of the check; zebra or curvature; show the slope in color
+surface_way: use this face as the direction of the mold; set where the mold opens; measure the slope from this face; change the direction of the slope; the mold opens in this direction; pull direction for the mold; set the up direction
 [clay]
 clay_add: put more clay here; build it up; add some material; make more clay; grow it here; stick clay on; lay clay on top; draw with clay
 clay_coarser: make it faster; fewer details; it is too slow; lower the resolution; less detailed; bigger clay blocks; make the clay lighter for the computer; coarse clay
@@ -368,7 +368,7 @@ joint_list: show my joints; list all hinges; change the limits; how far can it t
 joint_home: move everything back; original position; start position; undo the movement; close it again; return to normal; put the parts where they were; reset the positions
 joint_done: i am ready; close the joints; leave the joints; back to the part; stop moving parts; exit; finished; that is all
 joint_play: show the hinge moving by itself; let it swing back and forth; run the movement; animate the mechanism; stop the animation; keep it moving
-joint_stop: do not let the parts go through each other; tell me when they hit; stop it if they collide; collision check while it moves; where do they bump
+joint_stop: do not let the parts go through each other; tell me when they hit; stop it if they collide; collision check while it moves; where do they bump; stop at a collision; parts must not go into each other; block the movement at a contact
 [plate]
 plate_arrange: put the parts on the plate; place everything automatically; sort the parts; make them fit; no overlaps please; lay them out; pack the parts; arrange them for me
 plate_copies: print this three times; i need more of these; make ten copies; how many to print; change the amount; print two of them; one more of this
@@ -379,5 +379,11 @@ plate_size: set up my printer; change the printer; width of the bed; my print be
 plate_remove: take this one away; remove this from the plate; not this part; get it off the bed; delete this copy; leave this out; one less
 plate_export: save the plate; make an s t l; write the print file; send it to the slicer; file for printing; export everything on the plate; three m f file
 plate_done: i am ready; close the plate; leave the plate; go back; exit; finished with the plate; that is all
+[apart]
+apart_open: spread the parts; pull everything apart; separate the bodies; exploded view; take it apart; show all pieces away from each other; make space between all parts; blow it up
+apart_home: put the parts together again; close it up; assemble it again; everything to its place; original position; back to normal; join the pieces again; start position
+apart_value: set how far apart they are; type the distance; more distance; less distance; fifty percent; a little closer together; spread them farther; enter the amount
+apart_reset: remove my directions; use the automatic directions; undo the changed directions; directions like at the start; restore the directions; the parts should move as before
+apart_done: i am ready; leave this view; close the exploded view; go back to the part; exit; stop looking at the pieces; that is all; finished
 [none]
 none: good morning; how are you today; what is for dinner; i have to go to work; tell me a joke; the weather is nice; call my mother; open the window; my phone is ringing; who is at the door; wait a moment; i am talking to someone; we should buy milk; what day is it; that is funny; the baby is crying; can you hear me; testing testing; i think so too; he said that yesterday; where did you put the keys; it is too warm in here; i am hungry; turn the volume down; what did you say; nobody knows; see you later; thank you very much; she is at school; the car is outside; play the next song; send a message to john; how much does it cost; i will be there soon; do we have coffee; let the dog out; stop barking; yes i know; i was just talking; not you; um; uh; oh no; blue seven river; paper chair window; monday and tuesday; once upon a time; in the year two thousand; set an alarm for seven; look at the birds
