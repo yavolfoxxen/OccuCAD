@@ -115,6 +115,7 @@ jobs:
           net/build.sh host
           ../build/net-host/net_tests
           sudo apt-get install -y -qq openssh-server vsftpd samba
+          net/tests/share.sh ../build/net-host/net_tests
           sudo net/tests/servers.sh ../build/net-host/net_tests
       - name: Load the project in Godot
         id: load

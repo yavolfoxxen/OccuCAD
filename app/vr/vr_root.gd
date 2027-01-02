@@ -176,6 +176,7 @@ var _tables := {
 	"imports": exchange.import_rows.bind("imports"),
 	"parts": exchange.import_rows.bind("parts"),
 	"network": network.rows,
+	"share": network.share.rows,
 	"server": network.servers.server_rows,
 	"folder": network.servers.folder_rows,
 	"feature": feature_table.feature_rows,
@@ -183,7 +184,7 @@ var _tables := {
 	"thin": thin.thin_rows,
 }
 # The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
-var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, questions, links, solid_table, history_table, fits, thin]
+var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, network.share, questions, links, solid_table, history_table, fits, thin]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -1272,7 +1273,7 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_EXIT_TREE and network != null:
-		network.server.stop()   # A thread must end before its object.
+		network.share.stop()   # A thread must end before its object.
 	if what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN]:
 		transfer.resumed()
 		_frame_at = 0

@@ -1291,11 +1291,37 @@ static TopoDS_Shape turnedBall(const TopoDS_Shape& s, const TopoDS_Shape& other)
     const gp_Vec z = 0.31 * gp_Vec(p.XDirection()) + 0.57 * gp_Vec(p.YDirection()) + 0.76 * gp_Vec(p.Direction());
     return BRepPrimAPI_MakeSphere(gp_Ax2(q.Location(), gp_Dir(z)), r).Solid();
 }
+// The seams of copied rings have the same direction. If a seam goes through an intersection with a different ring, the result can be incorrect.
+// This gives the rings of the two solids.
+static std::vector<gp_Torus> ringsOf(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    std::vector<gp_Torus> all;
+    for (auto* s : {&a, &b}) for (TopExp_Explorer e(*s, TopAbs_FACE); e.More() && all.size() < 200; e.Next()) {
+        const BRepAdaptor_Surface k(TopoDS::Face(e.Current()), false); if (k.GetType() != GeomAbs_Torus) continue;
+        const gp_Torus q = k.Torus(); if (std::none_of(all.begin(), all.end(), [&](auto& x) { return x.Location().Distance(q.Location()) < 1e-6 && std::fabs(x.MajorRadius() - q.MajorRadius()) < 1e-6; })) all.push_back(q);
+    }
+    return all;
+}
+// Turns a full ring around its axis, until its seam is as far as possible from the other rings.
+static TopoDS_Shape turnedRing(const TopoDS_Shape& s, const std::vector<gp_Torus>& all) {
+    if (all.size() < 2) return s;
+    TopTools_IndexedMapOfShape f; TopExp::MapShapes(s, TopAbs_FACE, f); if (f.Extent() != 1) return s;
+    const BRepAdaptor_Surface a(TopoDS::Face(f(1)), false); if (a.GetType() != GeomAbs_Torus) return s;
+    const gp_Torus q = a.Torus(); const double R = q.MajorRadius(), r = q.MinorRadius(), v = 2 * kPi * kPi * R * r * r; if (std::fabs(volume(s) - v) > 1e-6 * v) return s;
+    double best = -1, angle = 0; gp_Ax2 x = q.Position().Ax2();
+    for (int i = 0; i < 48; ++i) {
+        const double w = i * kPi / 24; const gp_Pnt p = x.Location().Translated((gp_Vec(x.XDirection()) * std::cos(w) + gp_Vec(x.YDirection()) * std::sin(w)) * R); double near = 1e300;
+        for (auto& k : all) if (k.Location().Distance(q.Location()) > 1e-6) { const gp_Vec d(k.Location(), p); const double h = d.Dot(gp_Vec(k.Axis().Direction())); near = std::min(near, std::hypot(std::sqrt(std::max(0.0, d.SquareMagnitude() - h * h)) - k.MajorRadius(), h) - k.MinorRadius()); }
+        if (i == 0 && near > 1.1 * r) return s;   // The seam does not touch a different ring.
+        if (near < 1e299 && near > best + 1e-6) { best = near; angle = w; }
+    }
+    if (best < 0 || angle == 0) return s;
+    x.Rotate(x.Axis(), angle); return BRepPrimAPI_MakeTorus(x, R, r).Solid();
+}
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op, bool apart) {
     return guard("Boolean", [&]() -> TopoDS_Shape {
-        TopTools_ListOfShape args, tools; args.Append(turnedBall(a, b));
+        TopTools_ListOfShape args, tools; const std::vector<gp_Torus> rings = ringsOf(a, b); args.Append(turnedRing(turnedBall(a, b), rings));
         if (apart && op != '+') tools.Append(b);   // One object: OpenCASCADE does not calculate the intersections between its solids.
-        else { for (TopExp_Explorer e(b, TopAbs_SOLID); e.More(); e.Next()) tools.Append(turnedBall(e.Current(), a)); if (op != '&') joinNear(tools); }
+        else { for (TopExp_Explorer e(b, TopAbs_SOLID); e.More(); e.Next()) tools.Append(turnedRing(turnedBall(e.Current(), a), rings)); if (op != '&') joinNear(tools); }
         const int threads = threadsCross(a, b); if (threads == 2) fail("Two threads with a different pitch or direction are at the same place");
         BRepAlgoAPI_BooleanOperation* o;
         BRepAlgoAPI_Fuse f; BRepAlgoAPI_Cut c; BRepAlgoAPI_Common m;
@@ -1327,7 +1353,9 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op, bool
         if (threads && ((op != '-' && !hasSolid(r)) || !BRepCheck_Analyzer(r).IsValid())) fail("The threads of the two solids do not fit together");
         if (!hasSolid(r)) fail(op == '-' ? "The cut removes the full body" : "The bodies do not touch");
         // Rarely, a cut through a thread gives faces without a volume. OpenCASCADE reports no error.
-        if (std::fabs(volume(r)) < 1e-9) fail("Boolean did not work");
+        // Rarely, the result is inside out, or a part of it is lost. Then its volume is not possible. volume() has an error of 1 % for spline walls.
+        const double v = volume(r), va = volume(a), vb = volume(b), more = 0.02 * (va + vb);
+        if (std::fabs(v) < 1e-9 || v < (op == '+' ? va : op == '-' ? va - vb : 0) - more || v > (op == '+' ? va + vb : op == '-' ? va : std::min(va, vb)) + more) fail("Boolean did not work");
         return withoutLoose(r);
     });
 }

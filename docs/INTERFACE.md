@@ -91,6 +91,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `part_info` | `body` or `skip` (optional, the same as for `export`) | `solids` (the number of separate solids) and, if there is a solid, `min` and `max` of the full part in mm. Use it before an export. |
 | `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. If an item is round, `centers` and `center_points` are the same from its axis. The other item must have an axis, or be a straight edge or a parallel flat face. |
 | `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal`, `xdir`, `centers`. A sketch on a flat face has its origin at `origin` and its X axis along `xdir`. `centers` has the centers of the round edges of a flat face. |
+| `feature.copies` | `feature` (a line, round or path pattern) | `copies`. See [Line pattern](#line-pattern) |
 | `face_corners` | `body`, `face` (flat) | `corners` of the outline, in the axes of a sketch on this face. Each one has `at`, `edges` (the two straight edges) and `in` (for each edge, the direction into the face). A fillet can be between the two edges. `most` is the largest distance from the edges for a point at each corner. `centers` has the `edge` and the center (`at`) of each round edge of the face. If the outline is one circle, `round` has `edge`, `center` and `radius`. |
 | `edge_group` | `body`, and `face` (also with `all`), or `edges` (also with `same`), or nothing more | `edges`. With `face`: all sharp edges of the face, also of its holes. `all` (true) adds its smooth edges. With `edges`: these edges and all sharp edges that continue from them in the same direction (2 degrees). `same` (true): all edges with the same length, direction, radius and type of corner (inner or outer). Without the two: all sharp edges of the solid. An edge is sharp if its two faces have an angle there. |
 | `screw_sizes` | | `sizes`: for each screw `screw` (its name), the diameters `fine`, `normal`, `coarse`, `thread`, and the head diameters `counterbore`, `countersink` |
@@ -264,7 +265,7 @@ If the position is known, `picture.copy`, and `feature.edit` with `offset`, chan
 | `move_faces` | `body`, `faces`, and `distance` or `radius`. See "Change a solid without sizes". |
 | `mirror` | `source` (feature id, or 0 for the full body), `plane`, or `plane_sketch` (a sketch that gives the plane), or `plane_body` and `plane_face` (a flat face). With `plane_face2` (and optionally `plane_body2`), it uses the plane in the middle of the two faces. |
 | `polar` | `source`, `axis` ("X", "Y", "Z"), or `axis_body` with `axis_edge` or `axis_face` (see below), `count`, `angle` |
-| `linear` | `source`, `axis`, or `axis_body` with `axis_edge` or `axis_face`, `count`, `step` |
+| `linear` | `source`, `axis`, or `axis_body` with `axis_edge` or `axis_face`, `count`, `step`. For rows and columns, see [Line pattern](#line-pattern) |
 | `path_pattern` | `source`, `path` (a sketch or a `pipe`) or `path_edges` with `path_body` (see "A path of edges"), `count`, `step` (optional), `reversed`, `keep_direction` (see below) |
 | `point_pattern` | `source`, `sketch`, `base` (optional: the id of a point or a circle of the sketch). See "One copy at each point". |
 | `copy` | `body`, and the same fields as `transform`. It makes a new solid. Its id is the id of the feature. The copy follows the changes of the first solid, but not the features after the copy. |
@@ -397,6 +398,16 @@ An empty text gives the start value. The state has the real values in `usual` an
 #### The axis of a pattern
 
 `axis_edge` is a straight edge or a round edge. `axis_face` is a cylinder, a cone or a different round face. The core finds the edge or the face again when the part changes, so the copies follow it. In `get_state()`, `axis_edge`, `axis_face` and `plane_face` are only `true`, because the number can change. For `feature.edit`, the numbers are those of the solid before the feature. `axis` or `plane` replaces the edge or the face.
+
+#### Line pattern
+
+- `count2` and `step2` (expr) make a second direction. The direction is at a right angle to the first one. `axis2`, or `axis2_body` with `axis2_edge` or `axis2_face`, gives a different direction. `axis2` = "" goes back to the right angle. `count2` = "" removes the second direction.
+- `both` and `both2` (bool) put copies on the two sides of the source. `count` is the full number. With an even number, the positive side has one copy more.
+- `full` (bool): `step` and `step2` are the distance from the first copy to the last copy.
+
+**Leave out copies.** `linear`, `polar` and `path_pattern` accept `skip`, a list of `[i, j]`. `i` is the number of steps from the source in the first direction, and `j` in the second direction. A round pattern and a path pattern use `j` = 0. The source `[0, 0]` stays. If `count` becomes smaller, the core keeps the numbers of copies that are not there. An empty list brings all copies back.
+
+`feature.copies` gives the list of `copies`. It changes nothing. Each one has `index` (`[i, j]`), `at` (the middle of the copy) and `off` (true if it is left out).
 
 #### A solid on a solid
 

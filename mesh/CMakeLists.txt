@@ -12,6 +12,7 @@ add_library(mesh_core STATIC
     src/basic.cpp
     src/select.cpp
     src/tools.cpp
+    src/more.cpp
 )
 target_include_directories(mesh_core PUBLIC src)
 target_compile_options(mesh_core PRIVATE -Wall -Wextra -Wno-misleading-indentation)

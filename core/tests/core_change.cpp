@@ -62,9 +62,9 @@ struct Builder {
         sketch = run({{"cmd", "sketch.begin"}, {"body", body}, {"face", face(p, n)}})["sketch"]; last.back() = sketch; const gp_Ax3 a = s.wait()->planes.at(sketch);
         to = [a](double x, double y, double z) { gp_Vec d(a.Location(), gp_Pnt(x, y, z)); return json{d.Dot(gp_Vec(a.XDirection())), d.Dot(gp_Vec(a.YDirection()))}; };
     }
-    void circle(const json& at, const std::string& radius, double now, const std::string& right = "") {   // right: the distance from the origin along X
+    void circle(const json& at, const std::string& radius, double now, const std::string& right = "") {   // right: the distance from the middle of the part along X. The origin of a new sketch is at the middle of its face, and a hole moves this middle.
         const int g = run({{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {at}}, {"radius", now}})["ids"][0]; const json mid = {{"geo", g}, {"pos", 3}}; if (right.empty()) run({{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", mid}});
-        else { run({{"cmd", "sketch.constrain"}, {"type", "distance_x"}, {"a", {{"geo", -1}, {"pos", 1}}}, {"b", mid}, {"expr", right}}); run({{"cmd", "sketch.constrain"}, {"type", "point_on"}, {"a", mid}, {"b", {{"geo", -1}, {"pos", 0}}}}); }
+        else { const double o = to(0, 0, 0)[0]; run({{"cmd", "sketch.constrain"}, {"type", "distance_x"}, {"a", {{"geo", -1}, {"pos", 1}}}, {"b", mid}, {"expr", std::fabs(o) < 1e-6 ? right : right + "+" + text(o)}}); run({{"cmd", "sketch.constrain"}, {"type", "point_on"}, {"a", mid}, {"b", {{"geo", -1}, {"pos", 0}}}}); }
         run({{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", {{"geo", g}, {"pos", 0}}}, {"expr", radius}}); close(at, 0.3 * now, 1.8 * now);
     }
     void rect(const json& a, const json& b) { run({{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {a, b}}}); close({((double)a[0] + (double)b[0]) / 2, ((double)a[1] + (double)b[1]) / 2}, 0.2 * std::min(std::fabs((double)a[0] - (double)b[0]), std::fabs((double)a[1] - (double)b[1])), 0.8 * std::fabs((double)a[0] - (double)b[0])); }

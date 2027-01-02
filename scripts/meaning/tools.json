@@ -356,6 +356,14 @@
     "select all"
    ]
   },
+  "mesh_ball": {
+   "about": "Selects all elements that a ball at the pointer touches.",
+   "phrases": [
+    "select with ball",
+    "ball",
+    "circle select"
+   ]
+  },
   "mesh_bevel": {
    "about": "Makes flat faces at the selected edges.",
    "phrases": [
@@ -364,10 +372,25 @@
     "round edge"
    ]
   },
+  "mesh_border": {
+   "about": "Selects the edges around the selected faces.",
+   "phrases": [
+    "select border",
+    "border"
+   ]
+  },
   "mesh_bridge": {
    "about": "Connects two faces or two holes with new faces.",
    "phrases": [
     "bridge"
+   ]
+  },
+  "mesh_circle": {
+   "about": "Puts the border of the selection on a circle.",
+   "phrases": [
+    "make circle",
+    "circle",
+    "make round"
    ]
   },
   "mesh_close": {
@@ -391,6 +414,14 @@
     "copy elements",
     "duplicate",
     "copy"
+   ]
+  },
+  "mesh_corners": {
+   "about": "Selects all edges where the surface has a corner.",
+   "phrases": [
+    "select corner edges",
+    "corner edges",
+    "select sharp edges"
    ]
   },
   "mesh_delete": {
@@ -453,6 +484,13 @@
     "new face"
    ]
   },
+  "mesh_flat_area": {
+   "about": "Selects all connected faces that have the same direction.",
+   "phrases": [
+    "select flat area",
+    "flat area"
+   ]
+  },
   "mesh_flatten": {
    "about": "Moves the selected points to one flat plane.",
    "phrases": [
@@ -484,6 +522,14 @@
     "invert selection"
    ]
   },
+  "mesh_knife": {
+   "about": "Cuts faces from point to point, where you pull the trigger.",
+   "phrases": [
+    "knife",
+    "cut by hand",
+    "cut from point to point"
+   ]
+  },
   "mesh_linked": {
    "about": "Selects all elements that connect to the selection.",
    "phrases": [
@@ -494,7 +540,8 @@
    "about": "Selects the line of edges or the band of faces around the mesh.",
    "phrases": [
     "select loop",
-    "loop"
+    "loop",
+    "select loop of points"
    ]
   },
   "mesh_loop_cut": {
@@ -545,11 +592,19 @@
     "show other solids"
    ]
   },
+  "mesh_path": {
+   "about": "Selects the shortest way between the last two selected elements.",
+   "phrases": [
+    "select path",
+    "path",
+    "shortest path"
+   ]
+  },
   "mesh_plane": {
    "about": "Cuts the mesh along a plane.",
    "phrases": [
     "cut with plane",
-    "knife",
+    "slice",
     "cut"
    ]
   },
@@ -559,6 +614,14 @@
     "points",
     "vertices",
     "point"
+   ]
+  },
+  "mesh_poke": {
+   "about": "Adds a point in the middle of each selected face.",
+   "phrases": [
+    "point in face",
+    "poke",
+    "add middle point"
    ]
   },
   "mesh_quads": {
@@ -609,6 +672,16 @@
     "select less"
    ]
   },
+  "mesh_slide": {
+   "about": "Moves points or edges along the adjacent edges.",
+   "phrases": [
+    "slide",
+    "edge slide",
+    "vertex slide",
+    "slide edge",
+    "slide points"
+   ]
+  },
   "mesh_smooth": {
    "about": "Calculates a round surface from the points of the mesh.",
    "phrases": [
@@ -629,6 +702,13 @@
    "about": "Copies one side of the mesh to the other side.",
    "phrases": [
     "copy to other side"
+   ]
+  },
+  "mesh_triangles": {
+   "about": "Divides the selected faces, or all faces, into triangles.",
+   "phrases": [
+    "make triangles",
+    "triangulate"
    ]
   },
   "mesh_turn": {
@@ -1200,6 +1280,14 @@
     "move joints"
    ]
   },
+  "leave_out": {
+   "about": "Removes single copies of a pattern, or brings them back.",
+   "phrases": [
+    "leave out copies",
+    "skip copies",
+    "remove copies"
+   ]
+  },
   "lessons": {
    "about": "Opens the list of the short lessons.",
    "phrases": [
@@ -1710,6 +1798,14 @@
     "sculpt",
     "new sculpture",
     "make a sculpture"
+   ]
+  },
+  "second_row": {
+   "about": "Adds a second direction to a line pattern, for rows and columns.",
+   "phrases": [
+    "second direction",
+    "rows and columns",
+    "grid pattern"
    ]
   },
   "section": {

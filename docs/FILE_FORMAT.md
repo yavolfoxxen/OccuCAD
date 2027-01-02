@@ -27,7 +27,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
-| `17` | A fillet with `radius2` |
+| `17` | A fillet with `radius2`, a `linear` with `count2`, `both` or `full`, or a pattern with `skip` |
 | `16` | A `remove`, also in an inserted part |
 | `15` | An expression with `floor`, `ceil`, `round`, `min` or `max`, or a `gear` with `mate`, `helix`, `herringbone`, `rack` or `bevel`, or a joint with `gear` where one of the two joints is a `slide`, also in an inserted part |
 | `14` | A sketch with `faces`, also in an inserted part. A sculpture with `format` 3 or more |
@@ -76,6 +76,9 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | `more` | The ids of the third and the subsequent sketches of a loft. The first two are in `sketch` and `sketch2`. A loft can also have `smooth` and `closed` |
 | `taper` | The angle of the sides of a pad or a pocket, in degrees |
 | `radius2`, `angle`, `flip` | The second size or the angle of a chamfer. With `flip`, the first size is on the other face. For a fillet: `radius2` is the radius at the other end, and `flip` exchanges the ends |
+| `count2`, `step2`, `axis2` | The second direction of a `linear`. `axis2_sig` and `axis2_body` are its edge or face. Without these, the direction is at a right angle to the first one |
+| `both`, `both2`, `full` | A `linear` with copies on two sides of the source, for each direction. With `full`, `step` and `step2` are the full lengths |
+| `skip` | The copies that the user left out, each as `[i, j]`. The source is `[0, 0]` |
 | `sources` | The ids of the features that a mirror or a pattern copies, if there is more than one. With one feature, the file has `source` |
 | `axis_sig`, `axis_body`, `axis_is_face` | The edge or the round face (`axis_is_face` is `true`) of a pattern, and its body |
 | `face_sig`, `face_body` | The face of a sketch, and its body |

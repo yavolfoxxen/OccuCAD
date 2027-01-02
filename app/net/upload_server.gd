@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # A small web server in its own thread. A browser or curl on the same network sends files to it.
-#   GET /              the page
-#   GET /<code>/       200 if the code is correct
-#   PUT /<code>/<name> one file
-# It accepts only addresses of the local network. HTTP has no encryption, so each path needs the code that the headset shows.
+#   GET /        the page
+#   PUT /<name>  one file
+# It accepts only addresses of the local network. Each request needs the user name and the password (HTTP Digest, RFC 7616).
+# With Digest, the password does not go through the network. The files have no encryption.
 extends RefCounted
 
 const PAGE := "res://net/upload_page.html"
@@ -12,13 +12,16 @@ const CLIENTS := 8
 const HEADER := 16384          # Bytes
 const BLOCK := 1 << 18
 const IDLE := 30000            # Milliseconds without data. Then the connection ends.
-const TRIES := 10              # Incorrect codes from one address. Then the server refuses it.
+const TRIES := 10              # Incorrect passwords from one address. Then the server refuses it.
+const REALM := "OccuCAD"
+const NONCES := 64             # Questions for a password that the server remembers
 const SPARE := 200 << 20       # Bytes of storage that stay free
 const TEMP := "upload_%d.part"
 
 var folder := ""
 var types: Array = []          # Permitted types, in small letters
-var code := ""
+var user := ""
+var hashes := {}               # Algorithm -> hash of "user:realm:password". Without them, the server does not start.
 var port := 0
 ## Gives the name for a new file: func(folder, name). It runs in the thread of the server.
 var free_name: Callable
@@ -29,25 +32,25 @@ var _stop := false
 var _lock := Mutex.new()
 var _clients: Array[Dictionary] = []   # Only the thread uses these two.
 var _wrong := {}
+var _nonces := {}                      # Question -> the numbers of its requests. Each number operates one time.
 var _number := 0
 var _done: Array[String] = []          # The lock protects these two.
 var _now: Array[Dictionary] = []
 
-func _init() -> void:
-	_new_code()
-
-func _new_code() -> void:
-	_wrong.clear()
-	var r := Crypto.new().generate_random_bytes(4)
-	code = "%06d" % (r.decode_u32(0) % 1000000)
+## The saved data of a login. The password is not in it.
+static func hash_login(name_: String, password: String) -> Dictionary:
+	var t := "%s:%s:%s" % [name_, REALM, password]
+	return {"SHA-256": t.sha256_text(), "MD5": t.md5_text()}
 
 func running() -> bool:
 	return _thread != null
 
-## Gives false if no port is free, or if the app has no network.
+## Gives false if there is no login, if no port is free, or if the app has no network.
 func start() -> bool:
 	if running():
 		return true
+	if user == "" or hashes.is_empty():
+		return false
 	for p: int in PORTS:
 		if _tcp.listen(p, "0.0.0.0") == OK:
 			port = p
@@ -69,7 +72,8 @@ func stop() -> void:
 	_stop = true
 	_thread.wait_to_finish()
 	_thread = null
-	_new_code()   # After too many incorrect codes, the user starts the page again.
+	_wrong.clear()
+	_nonces.clear()
 
 ## The names of the files that arrived since the last call
 func take_done() -> Array[String]:
@@ -228,28 +232,28 @@ func _request(c: Dictionary, text: String) -> void:
 		return
 	var length: String = fields.get("content-length", "")
 	var path := first[1].get_slice("?", 0)
-	if first[0] == "GET" and path == "/":
-		_answer(c, 200, FileAccess.get_file_as_string(PAGE).replace("TYPES_OF_THE_APP", ",".join(types)), "text/html; charset=utf-8")
-		return
 	if not first[0] in ["GET", "PUT"]:
 		_answer(c, 405, "Use PUT to send a file.")
 		return
 	if length.is_valid_int() and int(length) > 0:   # _answer() then reads the data and ignores it.
 		c["left"] = int(length)
 		c["drop"] = true
-	var given := path.trim_prefix("/").get_slice("/", 0)
 	if int(_wrong.get(c["from"], 0)) >= TRIES:
-		_answer(c, 429, "Too many incorrect codes. Start the page again on the headset.")
+		_answer(c, 429, "Too many incorrect passwords. Set the switch of the page to off and on again in the headset.")
 		return
-	if given != code:
-		if given.is_valid_int():   # A browser also asks for favicon.ico.
+	var login := _login(str(fields.get("authorization", "")), first[0], first[1])
+	if login != Login.GOOD:
+		if login == Login.BAD:
 			_wrong[c["from"]] = int(_wrong.get(c["from"], 0)) + 1
-		_answer(c, 403 if given.is_valid_int() else 404, "The code is not correct.")
+		_answer(c, 401, "The user name or the password is not correct.", "text/plain; charset=utf-8", _question(login == Login.OLD))
 		return
 	if first[0] == "GET":
-		_answer(c, 200, "OK")
+		if path == "/":
+			_answer(c, 200, FileAccess.get_file_as_string(PAGE).replace("TYPES_OF_THE_APP", ",".join(types)), "text/html; charset=utf-8")
+		else:
+			_answer(c, 404, "This page does not exist.")
 		return
-	var n := clean_name(path.substr(path.find("/", 1) + 1).uri_decode())
+	var n := clean_name(path.trim_prefix("/").uri_decode())
 	if n == "" or not n.get_extension() in types:
 		_answer(c, 415, "The app cannot read this type of file.")
 		return
@@ -274,6 +278,40 @@ func _request(c: Dictionary, text: String) -> void:
 	c["size"] = int(length)
 	if str(fields.get("expect", "")).to_lower() == "100-continue":
 		c["out"] = "HTTP/1.1 100 Continue\r\n\r\n".to_ascii_buffer()
+
+enum Login { GOOD, BAD, NONE, OLD }
+
+## Examines the field "Authorization". OLD: the question is not valid now, and the browser can answer a new one without the user.
+func _login(text: String, method: String, target: String) -> Login:
+	if not text.to_lower().begins_with("digest "):
+		return Login.NONE
+	var a := {}
+	for m in RegEx.create_from_string("([a-zA-Z0-9*]+)\\s*=\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|([^\\s,]+))").search_all(text.substr(7)):
+		a[m.get_string(1).to_lower()] = m.get_string(2) if m.get_string(2) != "" else m.get_string(3)
+	var kind := str(a.get("algorithm", "MD5")).to_upper()
+	var nonce := str(a.get("nonce", ""))
+	var number := str(a.get("nc", ""))
+	if not hashes.has(kind) or a.get("qop", "") != "auth" or a.get("uri", "") != target or number.length() != 8 or str(a.get("cnonce", "")) == "":
+		return Login.BAD
+	if not _nonces.has(nonce) or _nonces[nonce].has(number):
+		return Login.OLD
+	var h := func(t: String) -> String: return t.md5_text() if kind == "MD5" else t.sha256_text()
+	var want: String = h.call(":".join([hashes[kind], nonce, number, a["cnonce"], "auth", h.call(method + ":" + target)]))
+	if a.get("username", "") != user or not Crypto.new().constant_time_compare(want.to_ascii_buffer(), str(a.get("response", "")).to_lower().to_ascii_buffer()):
+		return Login.BAD
+	_nonces[nonce][number] = true
+	return Login.GOOD
+
+## The fields that ask for the password
+func _question(old: bool) -> String:
+	var n := Crypto.new().generate_random_bytes(16).hex_encode()
+	if _nonces.size() >= NONCES:
+		_nonces.erase(_nonces.keys()[0])
+	_nonces[n] = {}
+	var out := ""
+	for k: String in ["SHA-256", "MD5"]:   # Some browsers know only MD5.
+		out += "WWW-Authenticate: Digest realm=\"%s\", qop=\"auth\", algorithm=%s, nonce=\"%s\"%s\r\n" % [REALM, k, n, ", stale=true" if old else ""]
+	return out
 
 func _body(c: Dictionary, d: PackedByteArray) -> void:
 	if d.size() > int(c["left"]):
@@ -304,11 +342,11 @@ func _body(c: Dictionary, d: PackedByteArray) -> void:
 	_lock.unlock()
 	_answer(c, 201, n)
 
-func _answer(c: Dictionary, status: int, text: String, type := "text/plain; charset=utf-8") -> void:
+func _answer(c: Dictionary, status: int, text: String, type := "text/plain; charset=utf-8", more := "") -> void:
 	var b := text.to_utf8_buffer()
 	if type.begins_with("text/plain"):
 		b.append(10)
-	var h := "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n" % [status, "OK" if status < 300 else "Error", type, b.size()]
+	var h := "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n%s\r\n" % [status, "OK" if status < 300 else "Error", type, b.size(), more]
 	var out: PackedByteArray = c["out"]   # Possibly "100 Continue"
 	out.append_array(h.to_ascii_buffer())
 	out.append_array(b)

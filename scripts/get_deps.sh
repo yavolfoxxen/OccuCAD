@@ -33,12 +33,9 @@ clone https://github.com/godotengine/godot-cpp 10.0.1-stable godot-cpp
 clone https://github.com/elalish/manifold v3.5.5 manifold
 clone https://gitlab.com/libeigen/eigen 3.4.0 eigen
 clone https://github.com/curl/curl curl-8_24_0 curl
+clone https://gitlab.com/libssh/libssh-mirror.git libssh-0.12.2 libssh
 clone https://github.com/sahlberg/libsmb2 libsmb2-7.0.0 libsmb2
 [ -d "$R/src/mbedtls" ] || git clone -q --depth 1 --recurse-submodules --shallow-submodules -b v3.6.8 https://github.com/Mbed-TLS/mbedtls "$R/src/mbedtls"
-# The last release of libssh2 (1.11.1) has known security faults, for example CVE-2026-55200. This commit corrects them.
-if [ ! -d "$R/src/libssh2" ]; then
-  git init -q "$R/src/libssh2"; git -C "$R/src/libssh2" fetch -q --depth 1 https://github.com/libssh2/libssh2 6924c5e835407d860b5b5c10f234703ea16cd9b4; git -C "$R/src/libssh2" checkout -q FETCH_HEAD
-fi
 # The Boost headers come from the system (Ubuntu 24.04: libboost-dev, Boost 1.83).
 mkdir -p "$R/src/boost_inc"; ln -sfn /usr/include/boost "$R/src/boost_inc/boost"
 [ -f /usr/include/boost/version.hpp ] || echo "Install the Boost headers: apt-get install libboost-dev"

@@ -5,10 +5,21 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 ## Not released
 
 - "Fillet" with two radii: the radius changes smoothly from one end of the edge to the other end (#617). Push the purple key "Type", or say "fillet two by five". No person tested this in a headset.
+- "Line pattern" with a second direction for rows and columns (#614). Say "rows and columns", or use the table of the pattern. The table also has copies on two sides, and the full length as the size.
+- "Leave out copies" removes single copies of a line, round or path pattern, or brings them back. Point to a copy and pull the trigger. No person tested this in a headset.
+
+## 0.28.0 (2027-01-02)
+
+- "This headset" in the table "From network": the headset can be a server with a page for a browser and with SFTP. The switches are off until you set your own user name and password, which replace the code of 6 digits. With SFTP, you can also copy parts to the PC. No person tested this in a headset.
+- Saved servers: the switch "Save the password" keeps the password with encryption. If not, the app asks one time after each start.
+- Mesh tools, similar to Blender: "Slide" (points and edges), "Knife", "Make circle", "Point in face", "Make triangles", "Select path", "Select flat area", "Select border", "Select corner edges" and "Select with ball". No person tested this in a headset.
+- In a mesh, pull the trigger two times quickly to select a loop of points, edges or faces. No person tested this in a headset.
+- The spoken word "knife" in a mesh now starts "Knife". Say "slice" or "cut with plane" for the plane.
 - "Add a server" in the table "From network" gets files from a server with SFTP, an SSH shell, FTP, FTP with TLS, Samba or Windows (#188). No person tested this in a headset.
 - Correction: after a change of a size, a hole on the top could move to a lower step without an error. This occurred if the step got the old height of the top.
 - Correction: after a change of a size, a fillet could move to the other end of a round pad without an error.
 - Correction: after you hid and showed a groove before "Shell", a pattern could move to the other half of a round face.
+- Correction: a pattern of rings that overlap in one plane gives the correct solid. If a join or a cut gives an impossible volume, the app shows an error and keeps the solid (#592).
 
 ## 0.27.0 (2027-01-02)
 
