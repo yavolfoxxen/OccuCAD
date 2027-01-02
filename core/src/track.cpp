@@ -51,7 +51,7 @@ struct Net {
     }
     void read() {
         std::vector<int> all; for (int i = 1; i <= F.Extent(); ++i) all.push_back(i);
-        auto r = itemSigs(shape, all, true); Vec3 lo{1e300, 1e300, 1e300}, hi{-1e300, -1e300, -1e300};
+        measureFaces(shape); auto r = itemSigs(shape, all, true); Vec3 lo{1e300, 1e300, 1e300}, hi{-1e300, -1e300, -1e300};
         for (size_t i = 0; i < r.size(); ++i) { face[i + 1] = r[i]; const Vec3 m = r[i].mid; lo = {std::min(lo.x, m.x), std::min(lo.y, m.y), std::min(lo.z, m.z)}; hi = {std::max(hi.x, m.x), std::max(hi.y, m.y), std::max(hi.z, m.z)}; }
         size = std::max(1e-3, len(sub(hi, lo)));
     }

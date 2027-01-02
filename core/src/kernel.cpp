@@ -1740,7 +1740,7 @@ Mesh tessellate(const TopoDS_Shape& s, double defl, bool quickFlat) {
 static FaceInfo infoOf(const TopoDS_Face& f) {
     return guard("Face", [&] {
         FaceInfo r; BRepAdaptor_Surface a(f);
-        GProp_GProps g; BRepGProp::SurfaceProperties(f, g); r.area = g.Mass(); r.origin = v3(g.CentreOfMass().XYZ());
+        std::tie(r.area, r.origin) = areaAndMiddle(f);
         switch (a.GetType()) { case GeomAbs_Plane: r.kind = "plane"; break; case GeomAbs_Cylinder: r.kind = "cylinder"; break; case GeomAbs_Sphere: r.kind = "sphere"; break; case GeomAbs_Cone: r.kind = "cone"; break; default: r.kind = "surface"; }
         if (a.GetType() == GeomAbs_Plane) {
             r.planar = true; gp_Ax3 p = a.Plane().Position(); gp_Dir n = p.Direct() ? p.Direction() : p.Direction().Reversed();

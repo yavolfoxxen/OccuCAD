@@ -7,6 +7,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Section view" puts the plane through the axis of a selected hole, or of two holes (#541). No person tested this in a headset.
 - "Move solid" and "Copy solid": with a selected solid, push A to open the table. A second movement of the same solid changes the same feature (#539). No person tested this in a headset.
 - Buttons for a turn of 90 degrees in the table of a moved solid, a copy or an import (#540). No person tested this in a headset.
+- A size change of a part with many curved faces is quicker. For a gear with slanted teeth and a hole, it needs about a third of the time.
+- Lid with clips: if a hole or a rib is at the usual place of a clip, the clips move along the wall or become shorter. Before, this gave an error. Nobody printed it.
 - "3MF again" in the table "Export" makes the last export again and copies it to Download (#536). No person tested this in a headset.
 - The table "Solids" can delete a solid with all its features (#534). No person tested this in a headset.
 - "Join", "Subtract" and "Keep common" use the selected solids, and the hand panel offers them (#532). No person tested this in a headset.
