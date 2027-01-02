@@ -265,6 +265,7 @@ If the position is known, `picture.copy`, and `feature.edit` with `offset`, chan
 | `rib` | `sketch` with one open line, `thickness`, `thin_side`, `reversed`. The rib goes along the sketch plane to the nearest faces of the solid. The core selects the direction in which the rib stops. If the two directions are possible, it uses the smaller rib, and `reversed` gives the other one. |
 | `hole` | `sketch`, `diameter`, `length` or `through`, `head_diameter` and `head_depth` (optional), `countersink`. A countersink without `head_depth` has an angle of 90 degrees. As an alternative to the diameters: `screw` (`M2`, `M2.5`, `M3`, `M4`, `M5`, `M6`, `M8` or `M10`), `fit` (`fine`, `normal`, `coarse`, `thread` or `insert`; `normal` if you do not give it) and `head` (`none`, `counterbore` or `countersink`). The core then takes the diameters from [a table](research/SCREW_SIZES.md). `screw` removes the diameters, and `diameter` removes the screw. One hole at each point or circle center of the sketch. The core ignores construction circles and guide points, but it uses a copied corner. For `nut` and `insert`, see "Nuts and inserts". |
 | `sweep` | `sketch`, and `path` (a second sketch or a `pipe`) or `path_edges` with `path_body` (see "A path of edges"). Optionally `twist`, `scale_end` and `orientation` (see "The movement of the shape"). There is an error if the path turns too tightly for the shape. |
+| `screws` | `sketch`. Optionally `screw`, `fit`, `head`, `end`, `insert`, `insert_diameter`, `depth`, `length`, `nut_gap`, `nut_angle`, `body`, `last`, `model` and `reversed`. See "Screw connection". |
 | `screw_post` | `sketch`, `height`. Optionally `screw`, `post_fit`, `post`, `post_depth`, `foot`, `nut_angle` and `reversed`. See "Posts for screws". |
 | `fill` | `faces` (one flat face, cylinder, round hole or cone) with `body`, or `sketch` (also with `areas`), `shape`, `size`, `wall`, `border`, `depth` or `through`, `partial`, `length`, `angle`, `reversed`. See "A pattern that fills a face". |
 | `wrap` | `sketch` (also with `areas`), `faces` (one cylinder, round hole or cone) with `body`, `height`, `op` (`add` or `cut`). See "A sketch on a round face". |
@@ -748,6 +749,21 @@ A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hol
 - The slot of a nut is open to the middle of all posts. `nut_angle` turns it, in degrees.
 
 The holes also cut a wall that is in a post. Two posts that are too near to each other give an error. `op` can be `add` or `new`.
+
+#### Screw connection
+
+`screws` makes the holes for screws that hold two or more solids together. There is one screw at each point or circle center of the sketch. The screws go against the normal of the sketch plane, and `reversed` (true) changes the direction.
+
+- `screw` is `M3` if you do not give it. `fit` is `fine`, `normal` (default) or `coarse`, for the holes before the last solid.
+- `head`: `none` (default, on the surface), `counterbore` or `countersink`.
+- `end`: `thread` (default), `insert` or `nut`. The last solid gets this hole. A nut goes into a pocket on the far side.
+- `body` is the first solid, and `last` is the last solid. Without them, the core finds the nearest solid and the solid behind it. A value of 0 removes the field. All solids between them also get holes.
+- `depth`: the depth of the hole in the last solid. The default is 3 times the screw size, or the insert and 1 mm. If less than 1 mm of material stays, the hole goes through.
+- `length`: the length of the screw. Without it, the core finds the usual length.
+- `insert`, `insert_diameter`, `nut_gap` and `nut_angle` are the same as for `hole`.
+- `model` (true): the feature also makes the screws and the nuts as a solid without threads. It is a construction solid, so exports do not include it.
+
+The state has `usual`: `body`, `last`, `solids` (all solids with holes), `length` (0 if no usual length fits) and `thin` (true if the last solid is too thin for this screw). An empty text removes a size.
 
 #### Two directions
 

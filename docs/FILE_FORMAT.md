@@ -29,7 +29,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
-| `18` | A fillet with `radius2`, a `linear` with `count2`, `both` or `full`, a pattern with `skip`, `measures`, or `views` |
+| `18` | `screws`, a fillet with `radius2`, a `linear` with `count2`, `both` or `full`, a pattern with `skip`, `measures`, or `views` |
 | `17` | A `datum`, a feature or a sketch that uses one, or a solid with `frame` |
 | `16` | A `remove`, also in an inserted part |
 | `15` | An expression with `floor`, `ceil`, `round`, `min` or `max`, or a `gear` with `mate`, `helix`, `herringbone`, `rack` or `bevel`, or a joint with `gear` where one of the two joints is a `slide`, also in an inserted part |

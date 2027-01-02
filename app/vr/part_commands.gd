@@ -165,7 +165,7 @@ func _finish() -> void:
 	elif r.get("ok", false):
 		ui.toast("%s: complete.%s" % [Actions.label(t), ui.next_hole.hint(ui._feature(int(r["feature"]))) if t == "hole" else ""])
 		ui.tick(0.6)
-		if t == "subtract" and d["clearance"].to_float() != 0.0 or t in ["move_solid", "copy_solid", "rib", "scale", "gear", "bolt", "sweep", "sweep_cut", "fill_pattern", "wrap", "lid", "printed_hinge", "grid_box", "screw_post"] or t in ["fillet", "chamfer"] and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
+		if t == "subtract" and d["clearance"].to_float() != 0.0 or t in ["move_solid", "copy_solid", "rib", "scale", "gear", "bolt", "sweep", "sweep_cut", "fill_pattern", "wrap", "lid", "printed_hinge", "grid_box", "screw_post", "screws"] or t in ["fillet", "chamfer"] and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
 

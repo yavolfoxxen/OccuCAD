@@ -137,7 +137,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 |---|---|
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe, Wrap |
-| Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern. In "Hole": Hole, Same hole |
+| Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern. In "Hole": Hole, Same hole, Screw connection |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear, Bolt and nut |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces, Screw post |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
@@ -354,6 +354,17 @@ Print the two solids together in one file, and do not move them apart.
 4. In the table, "Holes" changes from a thread to a heat-set insert or a nut. "Foot" makes the posts wider at the bottom, so that they are stronger.
 
 One dimension in the sketch moves all posts.
+
+## Screw solids together
+
+"Screw connection" makes the holes in all solids in one step.
+
+1. Put the solids together. Then open the wheel. Select "Cut", "Hole", then "Screw connection". You can also say "screw together".
+2. Point to the face where the heads of the screws are. Move the thumbstick right for a screw at each corner. Pull the trigger.
+3. The table shows the screw and its length. Push "Head" or "End" for the next type. The end can be a thread, a heat-set insert or a nut.
+4. To see the screws, set "Show the screws" to "Yes". The files for the printer do not have them.
+
+If a solid changes, the holes and the length of the screw change too. The app uses the two nearest solids. To use a different one, push "First solid" or "Last solid".
 
 ## Make storage boxes on a grid
 

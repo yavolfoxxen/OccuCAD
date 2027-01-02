@@ -130,7 +130,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `solid_tool.gd` | Base of a tool for solids that has its own file |
 | `bolt_tool.gd` | "Bolt and nut": questions, command, nut that fits |
 | `fill_tool.gd` | The last step of "Fill with pattern": the shapes on the face, and their type |
-| `hole_places.gd` | The positions of "Hole" and "Screw post" on a flat face: one, at each corner, or on a circle |
+| `hole_places.gd` | The positions of "Hole", "Screw post" and "Screw connection" on a flat face: one, at each corner, or on a circle |
 | `next_hole.gd` | The hole for the thread in the solid below a screw hole |
 | `measure_tool.gd` | "Measure": distances and angles between points, edges and faces. `part_measure.gd` has the sizes of the selection |
 | `snap_types.gd` | "Snap types": a switch for each type of snap |
@@ -164,6 +164,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `history_table.gd` | The history: the sequence of the features, and the place for new features |
 | `grid_box_tool.gd` | "Grid box": its questions, its command and its rows in the table |
 | `gear_tool.gd` | "Clone", "Add a gear", "Add a rack", "Add a worm" and "Add the second gear" (bevel): a second gear that turns with a first gear |
+| `screw_tool.gd` | "Screw connection": the command and its rows in the table |
 | `post_tool.gd` | "Screw post": the height, the screw, the command and its rows in the table |
 | `datum_tool.gd` | "Construction plane", "axis" and "point": the selection, the results, the values and the rows in the table |
 | `datum_view.gd` | Shows the construction objects, and finds the one below the pointer |

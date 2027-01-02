@@ -67,10 +67,10 @@ ScrewHoles screwHoles(const ScrewJoint& q, const gp_Ax3& a, const std::vector<V2
     r.length = q.length; if (!r.length) { if (q.end == ScrewJoint::Nut) { for (double x : kLengths) if (x >= least - 1e-6) { r.length = x; break; } } else for (double x : kLengths) if (x <= longest + 1e-6 && x >= least - 1e-6) r.length = x; }
     for (auto& [id, l] : cut) { BRep_Builder b; TopoDS_Compound c; b.MakeCompound(c); for (auto& x : l) b.Add(c, x); r.cuts.push_back({id, l.size() == 1 ? l[0] : TopoDS_Shape(c)}); }
     std::stable_partition(r.cuts.begin(), r.cuts.end(), [&](auto& x) { return x.first == r.first; });
-    if (!model) return r; if (!r.length) bad("No usual screw length fits. Type the length of the screw");
+    if (!model) return r; const double length = r.length ? r.length : std::max(1.0, std::floor(longest));   // No usual length fits: the longest screw that fits
     BRep_Builder b; TopoDS_Compound c; b.MakeCompound(c); const double w = q.size / 2, head = k.head / 2;
     for (size_t i = 0; i < at.size(); ++i) {
-        const gp_Ax2 x(pointOf(at[i]), down, a.XDirection()); const double e = bearing + r.length;
+        const gp_Ax2 x(pointOf(at[i]), down, a.XDirection()); const double e = bearing + length;
         if (q.hole.cone) { const double h = q.hole.head / 2 - 0.1; if (e <= h - w) bad("The screw is too short"); b.Add(c, turned(x, {{0, 0}, {h, 0}, {w, h - w}, {w, e}, {0, e}})); }
         else b.Add(c, turned(x, {{0, bearing - q.size}, {head, bearing - q.size}, {head, bearing}, {w, bearing}, {w, e}, {0, e}}));
         if (q.end == ScrewJoint::Nut) {
