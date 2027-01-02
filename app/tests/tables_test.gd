@@ -4,6 +4,8 @@
 ## Run: godot --headless --path app -s res://tests/tables_test.gd
 extends SceneTree
 
+const PartCopy := preload("res://vr/copy_sources.gd")
+
 var count := 0
 var fails := 0
 
@@ -62,6 +64,7 @@ func run() -> void:
 	await _largest(v)
 	_long_history(v)
 	await _face_edges(v)
+	_rows_and_columns(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -309,3 +312,43 @@ func _face_edges(v: Node) -> void:
 		n.append(v.part.pick.edges_of(id, f).size())
 	n.sort()
 	check(n == [1, 1, 2], "the edges of the faces of a cylinder: %s" % [n])
+
+
+## A pattern of a pattern also copies the first shape. Thus there are rows and columns.
+func _rows_and_columns(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var add := func(c: Dictionary) -> int: return int(v.exec({"cmd": "feature.add"}.merged(c))["feature"])
+	var plate: int = add.call({"type": "box", "op": "new", "x": "100", "y": "100", "z": "5"})
+	var post: int = add.call({"type": "box", "op": "add", "x": "4", "y": "4", "z": "10", "at": [-40, -40, 5]})
+	var row: int = add.call({"type": "linear", "source": post, "axis": "X", "count": "4", "step": "20"})
+	v._shown = row
+	v._show_table("feature")
+	check(v.table.footer.any(func(c: Dictionary) -> bool: return c.get("id", "") == "copy:linear3d"), "the table of a pattern can copy it")
+	var way := func() -> String: return str(PartCopy.rows(v._feature(row))[0][1]["text"])
+	check(way.call() == "X", "the direction: %s" % way.call())
+	v._on_table("pattern_way")
+	check(way.call() == "Y" and v._feature(row)["axis"] == "Y", "the next direction: %s" % way.call())
+	while v.cad.calculating() > 0.0:
+		OS.delay_msec(5)
+	v.exec({"cmd": "feature.edit", "feature": row, "axis_body": plate, "axis_edge": 1})
+	check(way.call() == "An edge", "the direction of an edge: %s" % way.call())
+	v._on_table("pattern_way")
+	check(way.call() == "X", "an axis after an edge: %s" % way.call())
+	v._on_table("copy:linear3d")
+	check(v.part.tool == "linear3d" and v.part.sources == ([post, row] as Array[int]), "the sources: %s" % [v.part.sources])
+	var all: Array = v.part.sources.duplicate()
+	v.part.cancel()
+	add.call({"type": "linear", "sources": all, "axis": "Y", "count": "3", "step": "20"})
+	while v.cad.calculating() > 0.0:
+		OS.delay_msec(5)
+	var r: Dictionary = v.exec({"cmd": "measure", "body": plate})
+	check(absf(float(r.get("volume", 0.0)) - (50000.0 + 12 * 160.0)) < 0.01, "12 posts: %s" % [r])
+	var solid: int = add.call({"type": "linear", "source": 0, "axis": "Z", "count": "2", "step": "50", "op": "new"})
+	while v.cad.calculating() > 0.0:
+		OS.delay_msec(5)
+	var flip: int = add.call({"type": "mirror", "source": post, "plane_body": plate, "plane_face": 1})
+	v._shown = flip
+	check(PartCopy.rows(v._feature(flip))[0][1]["text"] == "A face", "the plane of a mirror: %s" % [v._feature(flip)])
+	v._on_table("pattern_way")
+	check(v._feature(flip).get("plane") == "YZ" and PartCopy.rows(v._feature(flip))[0][1]["text"] == "YZ", "a base plane after a face: %s" % [v._feature(flip)])
+	check(not v.PartEditor.can_copy(v._feature(solid)), "a pattern of a full solid has no feature to copy")
