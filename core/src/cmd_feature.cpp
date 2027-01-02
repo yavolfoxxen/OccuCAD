@@ -344,7 +344,7 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "gear") {
         if (num(f.p, "mate")) { const Feature* q = before(num(f.p, "mate")); if (!q || q->type != "gear") bad("Select a gear that is before this one in the history"); if (!gearPlace(doc_, *q, v).shape.bevel) want({"teeth"}); } else want({"module", "teeth", "height"});
         const GearShape g = gearPlace(doc_, f, v).shape; const GearSize q = gearSize(g); if (!g.internal && !g.rack && !g.bevel && g.bore > q.root - 0.02 * g.module) bad("The hole is too large for this gear"); }
-    if (f.type == "linear") want({"count", "step"});
+    if (f.type == "linear") { want({"count", "step"}); if (f.p.contains("count2")) want({"count2", "step2"}); }
     if (f.type == "path_pattern") { if (!f.p.contains("path_sigs")) want({"path"}); want({"count"}); }
     if (f.type == "point_pattern") {
         want({"sketch"}); const Sketch& k = *before(num(f.p, "sketch"))->sketch;
@@ -412,6 +412,11 @@ static const std::set<std::string> kOwn = {   // One line for each item. This pr
     "axis_body",
     "axis_sig",
     "axis_is_face",
+    "axis2_face",
+    "axis2_edge",
+    "axis2_body",
+    "axis2_sig",
+    "axis2_is_face",
     "pairs",
     "own_sigs",
     "to_sigs",
@@ -605,6 +610,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
             json e = json::array(); for (auto& x : itemSigs(q, l, false)) e.push_back(sig(x)); drop({"path", "path_sigs"}); f.p["path_sigs"] = e; f.p["path_body"] = b;
         }
         if (c.contains("axis")) drop({"axis_sig", "axis_body", "axis_is_face"});
+        if (c.contains("axis2")) drop({"axis2_sig", "axis2_body", "axis2_is_face"});
         if (int i = num(c, "plane_face")) {
             if (f.type != "mirror" && f.type != "split" && f.type != "lid") bad("Only a mirror, a split or a lid can use a face as its plane");
             int b; const TopoDS_Shape q = from("plane_body", b); if (!faceInfo(q, i).planar) bad("Select a flat face");
@@ -617,11 +623,23 @@ json Session::featureCmd(const std::string& op, const json& c) {
                 halfWay(gp_Ax3(gp_Pnt(x.origin.x, x.origin.y, x.origin.z), gp_Dir(x.normal.x, x.normal.y, x.normal.z)), faceInfo(q2, k)); f.p["plane_sig2"] = sig(faceSig(q2, k)); f.p["plane_body2"] = b2;
             }
         }
-        if (num(c, "axis_face") || num(c, "axis_edge")) {
-            if (f.type != "polar" && f.type != "linear") bad("Only a round pattern or a line pattern can use an edge or a face as its axis");
-            const bool face = num(c, "axis_face") != 0; const int i = num(c, face ? "axis_face" : "axis_edge"); int b; const TopoDS_Shape q = from("axis_body", b);
+        for (const std::string k : {"axis", "axis2"}) if (num(c, (k + "_face").c_str()) || num(c, (k + "_edge").c_str())) {
+            if (f.type != "linear" && (f.type != "polar" || k == "axis2")) bad("Only a round pattern or a line pattern can use an edge or a face as its axis");
+            const bool face = num(c, (k + "_face").c_str()) != 0; const int i = num(c, (k + (face ? "_face" : "_edge")).c_str()); int b; const TopoDS_Shape q = from((k + "_body").c_str(), b);
             gp_Ax1 line; if (!axisOf(q, face ? Item{i, 0} : Item{0, i}, line)) bad("Select a straight edge, a round edge or a round face");
-            drop({"axis", "axis_sig"}); f.p["axis_sig"] = sig(itemSigs(q, {i}, face)[0]); f.p["axis_is_face"] = face; f.p["axis_body"] = b;
+            drop({k.c_str(), (k + "_sig").c_str()}); f.p[k + "_sig"] = sig(itemSigs(q, {i}, face)[0]); f.p[k + "_is_face"] = face; f.p[k + "_body"] = b;
+        }
+        if (f.type == "linear") {   // An empty "count2" removes the second direction.
+            if (f.p.contains("count2") && text(f.p, "count2").empty()) f.p.erase("count2");
+            if (!f.p.contains("count2")) drop({"count2", "step2", "both2", "axis2", "axis2_sig", "axis2_body", "axis2_is_face"}); else if (!f.p.contains("step2") || text(f.p, "step2").empty()) f.p["step2"] = f.p.value("step", json("10"));
+            if (text(f.p, "axis2").empty()) f.p.erase("axis2");   // Then the second direction is at a right angle.
+            for (auto* k : {"full", "both", "both2"}) if (!flag(f.p, k)) f.p.erase(k);
+        }
+        if (c.contains("skip")) {   // The numbers of the copies that the user leaves out
+            if (f.type != "linear" && f.type != "polar" && f.type != "path_pattern") bad("Only a line, round or path pattern can leave out copies");
+            std::set<std::pair<int, int>> l; if (!c["skip"].is_array() || c["skip"].size() > 500) bad("Select the copies to leave out");
+            for (auto& q : c["skip"]) { if (!q.is_array() || q.size() != 2 || !q[0].is_number() || !q[1].is_number()) bad("Select the copies to leave out"); l.emplace(q[0].get<int>(), q[1].get<int>()); }
+            f.p.erase("skip"); if (!l.empty()) f.p["skip"] = l;
         }
         if (c.contains("faces") && (f.type == "shell" || f.type == "draft" || f.type == "thread" || f.type == "remove_faces" || f.type == "move_faces" || f.type == "fill" || f.type == "wrap")) {
             auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;

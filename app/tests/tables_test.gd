@@ -5,6 +5,7 @@
 extends SceneTree
 
 const PartCopy := preload("res://vr/copy_sources.gd")
+const PartCopies := preload("res://vr/copies_tool.gd")
 
 var count := 0
 var fails := 0
@@ -62,6 +63,7 @@ func run() -> void:
 	await _next_hole(v)
 	await _origin(v)
 	await _largest(v)
+	await _rows(v)
 	await _two_radii(v)
 	_long_history(v)
 	await _face_edges(v)
@@ -712,6 +714,48 @@ func _new_plane(v: Node) -> void:
 	v.part._take({"kind": "edge", "body": box, "n": 1, "p": Vector3.ZERO})
 	await _ready_solids(v)
 	check(v._feature(row).has("axis_body") and v.part.tool == "select" and str(v._feature(row).get("error", "")) == "", "an edge gives the direction: %s" % [v._feature(row)])
+
+
+## A line pattern with a second direction, and a copy that the user leaves out
+func _rows(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var add := func(c: Dictionary) -> int: return int(v.exec({"cmd": "feature.add"}.merged(c))["feature"])
+	var box: int = add.call({"type": "box", "op": "new", "x": "100", "y": "60", "z": "5"})
+	var hole: int = add.call({"type": "cylinder", "op": "cut", "body": box, "radius": "2", "height": "5", "at": [-40, -20, 0]})
+	var row: int = add.call({"type": "linear", "source": hole, "axis": "X", "count": "3", "step": "20"})
+	await _ready_solids(v)
+	v._shown = row
+	v._show_table("feature")
+	v._on_table("row_way")
+	await _ready_solids(v)
+	check(v._feature(row)["count2"] == "2" and v._feature(row)["step2"] == "20" and PartCopies.rows(v._feature(row))[0][1]["text"] == "Right angle", "the second direction: %s" % [v._feature(row)])
+	v._on_table("leave_out")
+	check(v.part.tool == "leave_out" and v.part.copies.copies.size() == 5, "the copies: %s" % [v.part.copies.copies])
+	var at: int = v.part.copies.find(Vector3(-20, 0, 200), Vector3.FORWARD)
+	check(at >= 0 and v.part.copies.copies[at]["index"] == [1, 1], "the copy below the pointer: %d" % at)
+	v.part.copies.turn(at)
+	await _ready_solids(v)
+	check(v.part.tool == "leave_out" and v._feature(row)["skip"] == [[1, 1]], "one copy is out: %s" % [v._feature(row)])
+	v.part.copies._read()
+	check(v.part.copies.copies[at]["off"], "the list shows it")
+	v.exec({"cmd": "feature.edit", "feature": row, "count": "2"})
+	await _ready_solids(v)
+	v.part.copies._read()
+	v.part.copies.turn(v.part.copies.find(Vector3(-20, 0, 200), Vector3.FORWARD))
+	await _ready_solids(v)
+	check(not v._feature(row).has("skip"), "it is back: %s" % [v._feature(row)])
+	v.part.next()
+	check(v.part.tool == "select", "A ends the tool")
+	v._shown = row
+	for way: String in ["Y", "Z", "None"]:
+		v._on_table("row_way")
+		check(PartCopies.rows(v._feature(row))[0][1]["text"] == way, "the next direction: %s" % [v._feature(row)])
+	v._on_table("row_pick")
+	await _ready_solids(v)
+	check(v.part.tool == "edit_axis", "select the second direction")
+	v.part._take({"kind": "axis", "axis": "Y", "p": Vector3.ZERO})
+	await _ready_solids(v)
+	check(v._feature(row).get("axis2") == "Y" and v._feature(row)["axis"] == "X" and v.part.tool == "select", "the axis Y: %s" % [v._feature(row)])
 
 
 ## "Delete" in the table of the solids. Its features also go away.

@@ -20,6 +20,9 @@ var _ahead_key := ""
 func _find(o: Vector3, d: Vector3) -> Variant:
 	var w: String = part.want()
 	match w:
+		"copies":
+			var i: int = part.copies.find(o, d)
+			return {"kind": "copy", "n": i, "p": part.copies.place(i)} if i >= 0 else null
 		"way":
 			return part.pipe.find(o, d, ui.main.low)
 		"points":

@@ -105,7 +105,7 @@ inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One
     {"helix", {"pitch", "height", "turns"}},
     {"thread", {"pitch", "length", "clearance"}},
     {"polar", {"count", "angle"}},
-    {"linear", {"count", "step"}},
+    {"linear", {"count", "step", "count2", "step2"}},
     {"path_pattern", {"count", "step"}},
     {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}},
     {"copy", {"dx", "dy", "dz", "rx", "ry", "rz"}},

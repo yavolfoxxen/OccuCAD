@@ -4215,6 +4215,25 @@ static void threadChamferTest() {
     }
 }
 // Balls and rings with other features
+static void rowsTest() {   // A line pattern with two directions, two sides, the full length, and copies that the user leaves out
+    Session s; setVar(s, "n", "4"); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "100"}, {"y", "60"}, {"z", "5"}})["feature"];
+    const int h = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "cut"}, {"body", b}, {"radius", "2"}, {"height", "5"}, {"at", {-40, -20, 0}}})["feature"]; noErrors(s); const double hole = std::numbers::pi * 20;
+    auto holes = [&] { return (30000 - volume(s.wait()->bodies.at(b).shape)) / hole; }; auto at = [&](int f, int i, int j) { const json l = ok(s, {{"cmd", "feature.copies"}, {"feature", f}}); for (auto& q : l["copies"]) if (q["index"][0] == i && q["index"][1] == j) return q; return json{{"at", {0, 0, 0}}, {"off", false}}; };
+    const int f = ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"source", h}, {"axis", "X"}, {"count", "n"}, {"step", "20"}, {"count2", "3"}, {"step2", "15"}})["feature"]; noErrors(s); NEAR(holes(), 12, 1e-6); auto edit = [&](json c) { c["cmd"] = "feature.edit"; c["feature"] = f; return s.exec(c); };
+    NEAR(at(f, 3, 2)["at"][0], 20, 1e-6); NEAR(at(f, 3, 2)["at"][1], 10, 1e-6); NEAR(at(f, 3, 2)["at"][2], 2.5, 0.1);   // Without "axis2", the second direction is Y.
+    edit({{"skip", {{1, 1}, {3, 2}}}}); noErrors(s); NEAR(holes(), 10, 1e-6); CHECK(at(f, 1, 1)["off"] == true && at(f, 2, 1)["off"] == false); setVar(s, "n", "5"); noErrors(s); NEAR(holes(), 13, 1e-6); setVar(s, "n", "3"); NEAR(holes(), 8, 1e-6); setVar(s, "n", "4");
+    json j; ok(s, {{"cmd", "save"}, {"path", "rows.vrcad"}}); std::ifstream("rows.vrcad") >> j; CHECK(j["version"] == 17); { Session z; ok(z, {{"cmd", "load"}, {"path", "rows.vrcad"}}); noErrors(z); NEAR(volume(z.wait()->bodies.at(b).shape), volume(s.wait()->bodies.at(b).shape), 1e-6); }
+    edit({{"skip", json::array()}, {"full", true}, {"step", "60"}, {"step2", "30"}}); noErrors(s); NEAR(holes(), 12, 1e-6); NEAR(at(f, 3, 2)["at"][0], 20, 1e-6); NEAR(at(f, 3, 2)["at"][1], 10, 1e-6);
+    edit({{"full", false}, {"step", "20"}, {"step2", "15"}, {"axis2", "Z"}}); CHECK(s.wait()->errors.empty()); edit({{"axis2", "X"}}); CHECK(s.wait()->errors.count(f)); edit({{"axis2", ""}}); noErrors(s); NEAR(holes(), 12, 1e-6);
+    edit({{"count2", ""}}); noErrors(s); NEAR(holes(), 4, 1e-6); ok(s, {{"cmd", "save"}, {"path", "rows.vrcad"}}); std::ifstream("rows.vrcad") >> j; CHECK(j["version"] < 17);
+    CHECK(edit({{"skip", {1, 2}}})["ok"] != true); edit({{"skip", {{1, 0}, {2, 0}, {3, 0}}}}); CHECK(s.wait()->errors.count(f)); CHECK(at(f, 2, 0)["off"] == true); edit({{"skip", json::array()}}); noErrors(s); ok(s, {{"cmd", "feature.delete"}, {"feature", f}});
+    ok(s, {{"cmd", "feature.edit"}, {"feature", h}, {"at", {0, 0, 0}}}); const int g = ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"source", h}, {"axis", "X"}, {"count", "5"}, {"step", "10"}, {"both", true}, {"count2", "4"}, {"step2", "10"}, {"both2", true}})["feature"]; noErrors(s); NEAR(holes(), 20, 1e-6);   // An even number has one more copy on the first side.
+    NEAR(at(g, -2, -1)["at"][0], -20, 1e-6); NEAR(at(g, -2, -1)["at"][1], -10, 1e-6); NEAR(at(g, 2, 2)["at"][1], 20, 1e-6); ok(s, {{"cmd", "feature.delete"}, {"feature", g}});
+    TopTools_IndexedMapOfShape m; const TopoDS_Shape q = s.wait()->bodies.at(b).shape; TopExp::MapShapes(q, TopAbs_EDGE, m); int side = 0; for (int i = 1; i <= m.Extent(); ++i) { const EdgeSig e = edgeSig(q, i); if (e.kind == 1 && std::fabs(e.dir.y) > 0.9) side = i; }   // The second direction follows an edge.
+    const int k = ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"source", h}, {"axis", "X"}, {"count", "2"}, {"step", "10"}, {"count2", "2"}, {"step2", "10"}, {"axis2_body", b}, {"axis2_edge", side}})["feature"]; noErrors(s); NEAR(holes(), 4, 1e-6); NEAR(std::fabs((double)at(k, 1, 1)["at"][1]), 10, 1e-6);
+    const int p = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "cut"}, {"body", b}, {"radius", "1"}, {"height", "5"}, {"at", {20, 20, 0}}})["feature"]; const double before = volume(s.wait()->bodies.at(b).shape);
+    ok(s, {{"cmd", "feature.add"}, {"type", "polar"}, {"source", p}, {"axis", "Z"}, {"count", "4"}, {"angle", "360"}, {"skip", {{2, 0}}}}); noErrors(s); NEAR(before - volume(s.wait()->bodies.at(b).shape), 2 * hole / 4, 1e-6);
+}
 static void twoRadiiTest() {   // A fillet with a radius for each end
     const double k = 1 - std::numbers::pi / 4; auto cut = [&](double a, double b, double l) { const double d = b - a; return k * l * (a * a + a * d + 13.0 / 35 * d * d); };   // The radius is a + d (3 t^2 - 2 t^3).
     Session s; setVar(s, "w", "60"); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "w"}, {"y", "30"}, {"z", "20"}})["feature"]; auto shape = [&] { return s.wait()->bodies.at(b).shape; };
@@ -5181,7 +5200,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},

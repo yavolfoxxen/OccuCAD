@@ -6,6 +6,7 @@
 #include "formats.h"
 #include "fit.h"
 #include "joints.h"
+#include "line_pattern.h"
 #include "track.h"
 #include "touch.h"
 #include "thin.h"
@@ -95,6 +96,7 @@ struct Result {
     std::vector<Moves> moves;              // The movements after each feature. The sequence is the same as in "steps".
     std::map<int, std::array<double, 6>> stretched;   // A scale with different factors: the feature, its factors and the point that stays
     std::map<int, Cut> cuts;               // The flat splits that keep the two sides
+    std::map<int, std::vector<CopyPlace>> copies;   // For each pattern: where its copies are
     struct Follow { json from; int item = 0; EdgeSig now; };   // "from" is the data in the document. item: the number of the face or the edge now, or 0
     bool early = false;                    // The bodies are from an earlier point of the history. Then the document keeps its data of the joints and the print sides.
     std::map<int, Follow> joints, prints;  // The axis of each joint, and the print side of each solid
@@ -116,7 +118,7 @@ public:
     static std::map<int, TopoDS_Shape> redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes, const Moves& moves);
 private:
     struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; std::vector<Tool> more = {}; TopoDS_Shape line = {}; };   // line: the path of a pipe, for a sweep or a pattern.   // more: a pattern of more than one feature.
-    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; std::map<int, Cut> cuts = {}; };
+    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; std::map<int, Cut> cuts = {}; std::map<int, std::vector<CopyPlace>> copies = {}; };
     std::vector<Step> steps_;
     struct Past { std::map<int, TopoDS_Shape> bodies; Moves moves; std::vector<Track::Link> links; };
     static constexpr size_t kPast = 3;

@@ -21,7 +21,7 @@ const SIZES := {"columns": "Cells in X", "rows": "Cells in Y", "units": "Height 
 	"insert_diameter": "Diameter for the insert", "nut_width": "Width of the nut", "nut_depth": "Depth of the nut", "nut_gap": "Gap around the nut", "nut_angle": "Angle of the nut",
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
-	"step": "Distance between copies", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
+	"step": "Distance between copies", "count2": "Copies in the second direction", "step2": "Distance in the second direction", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "around": "Angle around the first gear", "helix": "Slant of the teeth", "bevel": "Bevel: teeth of the second gear", "shaft": "Angle between the axes", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
 const SIZES_OF := {"screw_post": {"height": "Height of the posts", "nut_angle": "Turn of the nuts"}, "hinge": {"clearance": "Gap between the round parts", "border": "Distance from the ends", "count": "Number of round parts"}, "bolt": {"diameter": "Diameter of the thread", "length": "Length without the head", "width": "Width of the head", "height": "Height of the head", "clearance": "Gap of this thread"},
@@ -32,12 +32,12 @@ const MORE := {"foot": "1.5", "border": "5", "count": "5", "length": "20", "bend
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
-const OPTIONS := {"flat": "No edge at the top", "magnets": "Holes for magnets", "partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "herringbone": "Herringbone teeth", "rack": "Straight bar (rack)", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
-const OPTIONS_OF := {"screw_post": ["reversed"], "grid_box": ["flat", "magnets"], "pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
+const OPTIONS := {"flat": "No edge at the top", "magnets": "Holes for magnets", "partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "herringbone": "Herringbone teeth", "rack": "Straight bar (rack)", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces", "both": "Copies on two sides", "both2": "Second direction on two sides", "full": "The distance is the full length"}
+const OPTIONS_OF := {"screw_post": ["reversed"], "grid_box": ["flat", "magnets"], "pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"], "linear": ["both", "both2", "full"],
 	"fillet": ["flip"], "chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal", "rack", "herringbone"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
 const BUTTONS := ["largest", "solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
-	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "pattern_way", "pattern_pick", "bolt_head", "bolt_start", "bolt_nut", "nut_fit",
+	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "pattern_way", "pattern_pick", "row_way", "row_pick", "leave_out", "bolt_head", "bolt_start", "bolt_nut", "nut_fit",
 	"second_gear", "clone_gear", "bevel_gear", "gears_turn", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
 	"base_point", "elements", "wall", "chamfer_type", "section_up", "section_off", "orientation", "wall_side", "plane_axis",
@@ -146,6 +146,8 @@ func feature_rows() -> Array:
 			continue
 		if f.get("type") == "gear" and not GearTool.has_option(f, o):
 			continue
+		if o == "both2" and not f.has("count2"):
+			continue
 		if o == "flip" and not f.has("radius2") and not f.has("angle"):
 			continue
 		if o == "countersink" and str(f.get("screw", "")) != "":
@@ -162,6 +164,7 @@ func feature_rows() -> Array:
 		var from: Array = f.get("sources", [f["source"]] if int(f.get("source", 0)) != 0 else [])
 		rows.append([{"text": "It copies", "w": 0.5}, {"text": "The full solid" if from.is_empty() else ", ".join(from.map(func(i: Variant) -> String: return str(ui._feature(int(i)).get("name", "")))), "w": 0.5}])
 		rows.append_array(PartEditor.CopySources.rows(f))
+		rows.append_array(PartEditor.CopiesTool.rows(f))
 		var new_: bool = f.get("op", "add") == "new"
 		rows.append([{"text": "Copies", "w": 0.5}, {"id": "join_copies", "text": PartEditor.COPY_NAME["new" if new_ else "add"], "w": 0.5}])
 	if f.get("type") in ["fillet", "chamfer"]:
@@ -377,6 +380,18 @@ func press(k: String, a: String) -> void:
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "op": "add" if ui._feature(ui._shown).get("op", "add") == "new" else "new"})
 		"pattern_way":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown}.merged(PartEditor.CopySources.next_way(ui._feature(ui._shown))))
+		"row_way":
+			ui.exec({"cmd": "feature.edit", "feature": ui._shown}.merged(PartEditor.CopiesTool.next_way(ui._feature(ui._shown))))
+		"row_pick":   # The second direction must be there before the user selects its element.
+			if not ui._feature(ui._shown).has("count2"):
+				ui.exec({"cmd": "feature.edit", "feature": ui._shown}.merged(PartEditor.CopiesTool.next_way(ui._feature(ui._shown))))
+			ui.table.visible = false
+			ui.part.change_elements(ui._shown, "edit_axis")
+			if ui.part.tool == "edit_axis":
+				ui.part.data["second"] = true
+		"leave_out":
+			ui.table.visible = false
+			ui.part.copies.open(ui._shown)
 		"pattern_pick":
 			ui.table.visible = false
 			ui.part.change_elements(ui._shown, "edit_" + PartEditor.CopySources.WAYS[ui._feature(ui._shown)["type"]]["field"])
@@ -612,6 +627,8 @@ static func _size_name(f: Dictionary, k: String) -> String:
 		return "Length of the teeth"
 	if f.get("type") == "gear" and f.get("worm", false) and k in ["teeth", "height"]:
 		return "Number of starts" if k == "teeth" else "Length"
+	if f.get("full", false) and k in ["step", "step2"]:
+		return "Full length" if k == "step" else "Full length of the second direction"
 	return "Height of the bar" if k == "rim" and f.get("rack", false) else "Width" if k == "pin_size" and f.get("shape", "round") != "round" else SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
 
 ## Shows the table of a new feature.

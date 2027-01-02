@@ -27,6 +27,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/bevel.cpp
     core/src/rack.cpp
     core/src/rims.cpp
+    core/src/line_pattern.cpp
     core/src/two_radii.cpp
     core/src/twist.cpp
     core/src/gear_mate.cpp

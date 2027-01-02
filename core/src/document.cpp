@@ -106,7 +106,7 @@ static const std::set<std::string> kNew9 = {
 };
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
-    for (auto& f : d.features) if ((f.type == "fillet" && f.p.contains("radius2")) || (f.part && fileVersion(f.part->doc()) > 16)) return 17;
+    for (auto& f : d.features) if ((f.type == "fillet" && f.p.contains("radius2")) || f.p.contains("skip") || (f.type == "linear" && (f.p.contains("count2") || f.p.contains("full") || f.p.contains("both"))) || (f.part && fileVersion(f.part->doc()) > 16)) return 17;
     for (auto& f : d.features) if (f.type == "remove" || (f.part && fileVersion(f.part->doc()) > 15)) return 16;
     for (auto& v : d.vars) if (newFunction(v.expr)) return 15;
     for (auto& x : d.joints) if (const int g = num(x, "gear")) for (auto& y : d.joints) if ((y["id"] == x["id"] || y["id"] == g) && y["kind"] == "slide") return 15;

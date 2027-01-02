@@ -14,6 +14,7 @@ const HingeTool := preload("hinge_tool.gd")
 const GridBoxTool := preload("grid_box_tool.gd")
 const PostTool := preload("post_tool.gd")
 const PipeTool := preload("pipe_tool.gd")
+const CopiesTool := preload("copies_tool.gd")
 const FillTool := preload("fill_tool.gd")
 const HolePlaces := preload("hole_places.gd")
 const SameHole := preload("same_hole.gd")
@@ -71,7 +72,8 @@ var _to_face := false        # The user holds A in a pad or a pocket: the shape 
 var places := HolePlaces.new()  # The positions of "Hole" on a face
 var filling := FillTool.new()  # The last step of "Fill with pattern"
 var pipe := PipeTool.new()    # The points of a pipe
-var own := {"pipe": pipe, "edit_points": pipe, "fill_pattern": filling, "bolt": BoltTool.new(), "wrap": WrapTool.new(), "printed_hinge": HingeTool.new(), "grid_box": GridBoxTool.new(), "same_hole": SameHole.new(), "screw_post": PostTool.new()}   # Tool -> its object (solid_tool.gd)
+var copies := CopiesTool.new()   # The copies of a pattern that the user leaves out
+var own := {"pipe": pipe, "edit_points": pipe, "fill_pattern": filling, "bolt": BoltTool.new(), "wrap": WrapTool.new(), "printed_hinge": HingeTool.new(), "grid_box": GridBoxTool.new(), "same_hole": SameHole.new(), "screw_post": PostTool.new(), "leave_out": copies}   # Tool -> its object (solid_tool.gd)
 var _used := {}
 var _later := {}              # Features after the marker of the history. They have no effect.
 var pins := Pins.new()
@@ -276,7 +278,7 @@ func load_state(st: Dictionary) -> void:
 	if (tool == "areas" and not (sketches.has(int(data["sketch"])) and is_same(data["seen"], sketches[int(data["sketch"])].data))) \
 			or (not _shapes.is_empty() and not (sketches.has(_shapes["sketch"]) and is_same(_shapes["seen"], sketches[_shapes["sketch"]].data))):
 		cancel()   # The sketch changed, and thus its areas too.
-	if want() in ["place?", "pin"] and ui._feature(int(data["feature"])).is_empty():   # Undo removed it.
+	if want() in ["place?", "pin", "copies"] and ui._feature(int(data["feature"])).is_empty():   # Undo removed it.
 		cancel()
 	if changing() and int(st.get("show_before", 0)) != int(data["feature"]):   # Undo or a new part stopped the change.
 		cancel()
@@ -333,6 +335,12 @@ func action(t: String) -> void:
 			return
 		"pins":
 			_start_pins()
+			return
+		"leave_out":
+			copies.open(target())
+			return
+		"second_row":
+			copies.add_row(target())
 			return
 		"select":
 			cancel()
