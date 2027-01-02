@@ -34,6 +34,10 @@ var _done: Array[String] = []          # The lock protects these two.
 var _now: Array[Dictionary] = []
 
 func _init() -> void:
+	_new_code()
+
+func _new_code() -> void:
+	_wrong.clear()
 	var r := Crypto.new().generate_random_bytes(4)
 	code = "%06d" % (r.decode_u32(0) % 1000000)
 
@@ -65,6 +69,7 @@ func stop() -> void:
 	_stop = true
 	_thread.wait_to_finish()
 	_thread = null
+	_new_code()   # After too many incorrect codes, the user starts the page again.
 
 ## The names of the files that arrived since the last call
 func take_done() -> Array[String]:

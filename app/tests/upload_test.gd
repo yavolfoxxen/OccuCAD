@@ -101,6 +101,9 @@ func _server() -> void:
 	var p := v.port
 	v.stop()
 	check(not v.running() and ask(p, "GET / HTTP/1.1\r\n\r\n".to_utf8_buffer()) == "", "the server stops")
+	check(v.start() and "/" + v.code + "/" != c, "a new start gives a new code")
+	check(ask(v.port, ("GET /%s/ HTTP/1.1\r\n\r\n" % v.code).to_utf8_buffer()).begins_with("HTTP/1.1 200"), "a new start after too many incorrect codes")
+	v.stop()
 
 func _table() -> void:
 	var cad := ClassDB.instantiate("VrCad") as Node
