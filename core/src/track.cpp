@@ -202,4 +202,19 @@ int Track::find(const TopoDS_Shape& s, const EdgeSig& e, bool face) {
     } catch (const Standard_Failure&) {} catch (const KernelError&) {}
     return 0;
 }
+double Track::tube(const TopoDS_Shape& s, const EdgeSig& e) {
+    if (!now_ || e.index < 1) return 0;
+    try {
+        for (auto& past : now_->past_) for (auto& [id, old] : past.bodies) {
+            if (old.IsNull()) continue; TopTools_IndexedMapOfShape f; TopExp::MapShapes(old, TopAbs_FACE, f); if (e.count != f.Extent() || e.index > e.count) continue;
+            const EdgeSig k = itemSigs(old, {e.index}, true)[0]; if (k.kind != e.kind || len(sub(k.mid, e.mid)) > 1e-4 || std::fabs(k.length - e.length) > 1e-3 * (1 + e.length)) continue;
+            auto& m = now_->maps_[{old.TShape().get(), s.TShape().get()}]; if (!m) m = std::make_shared<Map>(old, s);
+            auto same = [&](const EdgeSig& q) { const Vec3 d = sub(q.at, e.at); const double t = d.x * e.dir.x + d.y * e.dir.y + d.z * e.dir.z; return q.kind == e.kind && std::fabs(q.radius - e.radius) < 1e-4 && len(sub(d, {e.dir.x * t, e.dir.y * t, e.dir.z * t})) < 1e-4 && std::fabs(q.dir.x * e.dir.x + q.dir.y * e.dir.y + q.dir.z * e.dir.z) > 1 - 1e-8; };
+            double r = 0;
+            for (size_t i = 1; i < m->a.face.size(); ++i) if (m->to[i] && m->a.back[i] == m->a.back[(size_t)e.index] && same(m->a.face[i])) { const double q = m->b.face[(size_t)m->to[i]].radius; if (r && std::fabs(q - r) > 1e-4) return 0; r = q; }
+            return r;
+        }
+    } catch (const Standard_Failure&) {} catch (const KernelError&) {}
+    return 0;
+}
 }

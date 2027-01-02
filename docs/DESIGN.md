@@ -194,7 +194,7 @@ The core keeps the data of each selected face and edge (`EdgeSig`): number, type
 4. An item on the same line, circle, plane or cylinder. This is usual after a new feature.
 5. An item at the same place in the box of the body, for example the top edge.
 
-If the round face of a pattern axis is lost, the core uses a different cylinder with the same axis. A sketch on a round face does the same, but only with the same radius.
+If the round face of a pattern axis is lost, the core uses a different cylinder with the same axis. A sketch on a round face and "Wrap" do the same, but only with the same radius. If the radius changed, the comparison of the two solids gives the new radius from the other faces of the old cylinder.
 
 The axis of a joint and the print side of a solid use the same search, at the end of each calculation.
 

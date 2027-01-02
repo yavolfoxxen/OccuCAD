@@ -15,6 +15,7 @@ public:
     ~Track();
     Track(const Track&) = delete; Track& operator=(const Track&) = delete;
     static int find(const TopoDS_Shape& s, const EdgeSig& e, bool face);   // 0: no old solid has this item, or its place on the new solid is not certain
+    static double tube(const TopoDS_Shape& s, const EdgeSig& e);   // The new radius of the cylinder that had the lost face e, from its other faces. 0: not certain
     const std::vector<Link>& links() const { return links_; }   // For the next calculation: the items that this object found
 private:
     struct Map;

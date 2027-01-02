@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- Correction: if a thread divided a round face, a sketch or a "Wrap" on it was lost after a change of all sizes.
+
 ## 0.25.0 (2027-01-02)
 
 - Correction: if a hole only touched the bottom of a groove or a pocket, its surface was not visible. An STL or 3MF file could then have an opening. The next step could need 45 s on a PC.
