@@ -23,7 +23,7 @@ func solid_rows() -> Array:
 		var look: Dictionary = ui.part.look(id)
 		var hid: bool = ui.part.is_hidden(id)
 		var print_ := int(look.get("print_face", -1))
-		rows.append([{"id": "bname:" + i, "text": ui.part.solid_name(id), "w": 0.27 if print_ < 0 else 0.2, "bg": U.C_ON if id in chosen else U.C_KEY, "col": U.C_DIM if hid and not id in chosen else U.C_TEXT},
+		rows.append([{"id": "bname:" + i, "text": ui.part.solid_name(id) + (" (construction)" if look.get("frame", false) else ""), "w": 0.27 if print_ < 0 else 0.2, "bg": U.C_ON if id in chosen else U.C_KEY, "col": U.C_DIM if hid and not id in chosen else U.C_TEXT},
 			{"id": "bcolor:" + i, "text": "Color", "w": 0.11 if print_ < 0 else 0.1, "align": 1, "bg": ui.part.color_of(id), "col": ui._on_color(ui.part.color_of(id))},
 			{"id": "bmaterial:" + i, "text": "Material" if ui.weight.grams(id) <= 0.0 else "%s, %s" % [Weight.name_of(look), Weight.text(ui.weight.grams(id))], "w": 0.28 if print_ < 0 else 0.25, "align": 1},
 			{"id": "bhide:" + i, "text": "Show" if hid else "Hide", "w": 0.1, "align": 1}, {"id": "bonly:" + i, "text": "Only", "w": 0.09, "align": 1},

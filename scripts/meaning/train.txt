@@ -81,6 +81,12 @@ magnifier: zoom in here; i can not see the small details; make this area bigger 
 make_variable: call this size width; give this size a name; name this dimension; turn the number into a variable; store this measurement; remember this size as a name; make a parameter from this
 midpoint: snap to the middle of the line; point in the center of the line; halfway on the line; center this point on the line; put it at half of the line
 mirror3d: mirror the part; reflect it; copy to the other side; same thing on the left side; make both halves equal; mirror across the plane; flip a copy; left and right the same; mirror image; make the other half
+datum_plane: make a helper plane; i need a plane above this face; plane at a distance from the face; put a plane twenty millimeters away; plane that i can build on; tilted plane through this edge; plane halfway between two holes; plane through three corners; add a guide plane
+datum_axis: make a helper axis; show the axis of this hole; line through two corners; axis where two faces meet; put an axis through the cylinder; i need a center line in space; add a guide axis; axis to build on
+datum_point: put a helper point here; mark this corner; point in the center of the hole; point where the line meets the face; i need a point in space; add a guide point; point halfway between two corners
+datum_solid: use this solid only as a frame; this body is only for reference; do not print this solid; make it a helper solid; this solid is only a scaffold; make this body a skeleton; turn the solid into a reference
+show_datums: hide the helper planes; show the helper planes; take away all the guide planes and axes; i do not want to see the planes; make the axes visible; hide all the reference things
+edit_refs: choose other elements for this plane; attach the plane to a different face; the plane must use another edge; select the references again; move the axis to a different hole; use a different corner for the point
 model_plane: draw on the round surface; sketch on a cylinder; plane in the middle between two faces; plane that touches the round face; sketch across this edge; plane at right angles to the edge
 move_faces: pull this face out; push this face in; make this side longer; drag the surface; move the wall; make the part thicker on this side; change the radius of the round face; press the face inward; shift this face
 move_solid: move the part; turn the part around; rotate this; slide it over; change the position of the solid; shift the body; put it in another place; turn it ninety degrees; drag the part to the left; lift it up
@@ -180,6 +186,22 @@ polar2d: = polar3d
 scale2d: = scale
 split2d: = split
 turn2d: = move_solid
+measure_part: how long is this edge; what is the distance between these two; show me the angle between these faces; check the size with a ruler; how far apart are they; get the gap between two holes; use a tape measure; what is the thickness here
+model_lines: show the edges of the solid in my sketch; i want to use the corners of the part; display the existing geometry; reference the model; hide the violet lines; select an edge of the body; see the outline of the part below
+snap_center: catch the middle of the circle; stick to the centre of a hole; turn centre points on; do not stick to circle centres
+snap_cross: stick where two lines cross; catch the crossing of lines; find the intersections
+snap_grid: stick to the grid; round the points to the grid; do not use the grid; place points on round numbers
+snap_level: keep my line straight and level; stop making lines horizontal; draw lines exactly vertical
+snap_line: stick to a line; catch any place on the edge; place the point on the line
+snap_middle: stick to the halfway point of a line; catch the midpoint; find the middle of the edge
+snap_parallel: draw in the same direction as the other line; catch parallel directions; stop matching the direction of lines
+snap_picture: stick to the edges in the photo; catch lines of the image; follow the picture
+snap_point: stick to the end of a line; catch the corners and end points; stop catching points
+snap_quarter: stick to the top of the circle; catch the side of a circle; quadrant points
+snap_scan: stick to the scanned points; catch the point cloud; use the points of my scan
+snap_square: stick at ninety degrees to a line; catch a right angle; draw square to the edge
+snap_tangent: stick where the line just touches the circle; catch tangents; touch the round smoothly
+snap_types: choose what it sticks to; which things can i catch; turn off some kinds of snapping; change the snapping options; only catch certain points
 [clay]
 clay_add: put more clay here; build it up; add some material; make more clay; grow it here; stick clay on; lay clay on top; draw with clay
 clay_coarser: make it faster; fewer details; it is too slow; lower the resolution; less detailed; bigger clay blocks; make the clay lighter for the computer; coarse clay
@@ -250,7 +272,7 @@ mesh_linked: select the whole piece; everything that touches this; the connected
 mesh_invert: swap the selection; select the others; everything except this; the opposite selection; reverse the selection; all the rest instead
 mesh_extrude: pull the face out; push the face in; pull it out of the mesh; grow this face; drag the face outward; raise this face; make an arm from this face; lengthen it
 mesh_inset: a smaller face inside; frame inside the face; shrink the face inward; border in the face; make an inner face; offset the face edges inward
-mesh_bevel: make the edge flat; slanted edge; take the edge off; cut the edges at an angle; soften the edge; round the edge a little; break the sharp edge
+mesh_bevel: make the edge flat; slanted edge; take the edge off; cut the edges at an angle; soften the edge; round the edge a little; break the sharp edge; rounded edge with many steps
 mesh_divide: split the faces; more triangles here; make smaller faces; cut each face into four; finer mesh; more points here; refine the mesh
 mesh_loop_cut: add a line around; cut around the body; new edge ring; insert an edge loop; extra row around; split the band around; add a ring of edges
 mesh_plane: cut the mesh; cut it along a flat surface; cut straight across; divide it along a plane; saw through the mesh; straight cut; chop the mesh
@@ -261,7 +283,7 @@ mesh_bridge: connect the two faces; make a tunnel between the holes; join both o
 mesh_merge: join the points; make one point out of these; collapse the points; put the points together; combine the corners; bring them to one point; melt them together
 mesh_dissolve: remove the edge but keep the face; take the line out without a hole; clean up the extra edges; remove the points but keep the shape; delete without a gap; erase the unnecessary lines
 mesh_delete: erase this; remove the faces; cut a hole here; get rid of these faces; delete what i selected; take this out; wipe these away; remove this piece
-mesh_turn: rotate this; turn the selection; twist these; rotate the faces; tilt this face; turn it around; rotate by an angle
+mesh_turn: rotate this; turn the selection; turn these around; rotate the faces; tilt this face; turn it around; rotate by an angle
 mesh_scale: make this bigger; shrink the selected faces; enlarge the selection; make it smaller; stretch the selection; change the size of this piece; double the size of these
 mesh_move: move this by ten millimeters; shift the selection; type how far to move; move it up exactly; push it by a distance; displace the points; move it to the side
 mesh_copy: duplicate these faces; make another one of these; copy the selection; clone this piece; same piece again; one more of this
@@ -290,6 +312,22 @@ mesh_flat_area: select the whole flat side; all faces that lie in this plane; pi
 mesh_border: select the outline of these faces; the edge around the selected faces; boundary of the selection; select the rim; pick the outer edges of this area; outline
 mesh_corners: select all hard edges; pick every sharp edge; find the edges with an angle; select the creases of the body; all edges where it bends; mark the sharp corners
 mesh_ball: paint the selection; select with a brush; select with a sphere; brush over the points to select them; wipe over the faces to pick them; selection ball; select by touching
+mesh_spin: turn the profile around an axis; make a vase from this outline; spin the face about a line; make a spring; sweep it in a circle; round body from a flat shape; coil
+mesh_thick: give the surface a thickness; make a plate from this surface; make it hollow with walls; shell the mesh; make the sheet thicker; add wall thickness
+mesh_wire: make bars from the edges; cage from the mesh; lattice; keep only the edges as bars; make a lamp shade with openings; grid structure with openings
+mesh_grid: fill the hole with squares; put a grid of faces in here; clean faces for this round end; fill it with four sided faces; make a grid on this face; quads in the hole
+mesh_rip: tear it open along this line; split the mesh at these edges; open a slit; cut it open here; unzip the edges; make a gap along the edges
+mesh_separate: make a separate mesh from these faces; take these faces out as their own part; break this piece off; split off the selection; new object from the selection; pull it apart into two meshes
+mesh_bend: curve this; bend it over; make an arch; bow the bar; bend it by ninety degrees; curl it up
+mesh_twist: twist it like a drill; turn only the top end; wring it; make a spiral shape from the bar; twist the column; rotate one end
+mesh_taper: make the top narrower; thinner at the end; make it pointed; narrow one end; wider at the bottom; cone shape from this
+mesh_lean: tilt it to the side like a tower; slant the shape; push the top sideways; skew it; make it oblique; lean it over
+mesh_to_ball: make it spherical; round it into a sphere; puff it up into a ball; turn the box into a ball; make these points spherical; shape it like a globe
+mesh_similar: select all that look the same; find the same size faces; pick all edges with this length; select the ones like this; all faces equal to this; same kind of elements
+mesh_second: skip every other one; select alternate faces; pick one and leave one; checkerboard; every other edge; remove half of the selection in a pattern
+mesh_hide: hide these faces; make them invisible; get this out of my view; put these faces away for now; do not show this; cover up the selection
+mesh_hide_others: show only what i selected; hide everything else; focus on these faces; only this piece; hide the rest; let me work on this alone
+mesh_show: show everything again; bring back the hidden faces; make all visible; where are my hidden faces; reveal the faces; stop hiding
 mesh_done: close the mesh; i am ready; leave the mesh; go back to the part; stop editing; finished editing; exit the mesh; that is all
 [scan]
 scan_sphere: select with a ball; round selection; paint a selection; brush over the points; use the ball to select; grab points with the sphere; select these points by hand

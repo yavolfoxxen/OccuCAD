@@ -182,9 +182,10 @@ var _tables := {
 	"feature": feature_table.feature_rows,
 	"fits": fits.fit_rows,
 	"thin": thin.thin_rows,
+	"snaps": sketch.snaps.rows,
 }
 # The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
-var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, network.share, questions, links, solid_table, history_table, fits, thin]
+var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, network.share, questions, links, solid_table, history_table, fits, thin, sketch.snaps]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -228,6 +229,7 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 	U.inches = bool(c.get_value("units", "inches", false))
 	help.inches = U.inches
 	if not simulated:
+		sketch.snaps.read(c)
 		mine.read(c, func(mode: String, id: String) -> bool: return id in Actions.leaves(_wheel_of(mode)))
 		hand_labels.on = c.get_value("hand", "labels", true)
 		frame_times.on = c.get_value("hand", "frame_times", false)
@@ -247,6 +249,8 @@ func _build() -> void:
 	view.root = model
 	view.apply()
 	sketch.ui = self
+	sketch.snaps.ui = self
+	sketch.model.ui = self
 	part.ui = self
 	feature_table.ui = self
 	sketch_dims.ui = self
@@ -559,7 +563,7 @@ func action(id: String) -> void:
 	if not _toast_bad:   # The user must see the text of the new tool.
 		_toast_t = 0.0
 	# A new command stops the number pad, because its value is for the last command.
-	if keypad.visible and not id in ["lock_view", "auto_snap", "solid_snap", "fit_view", "magnifier", "true_size", "real_room", "in_front"] and not ViewCube.SIDES.has(id):
+	if keypad.visible and not id in ["lock_view", "auto_snap", "solid_snap", "model_lines", "fit_view", "magnifier", "true_size", "real_room", "in_front"] and not ViewCube.SIDES.has(id):
 		keypad.cancel()
 	if clay.viewing and not id in IN_MODES and not ViewCube.SIDES.has(id):
 		clay.stop_view()
@@ -596,9 +600,17 @@ func action(id: String) -> void:
 		"auto_snap":
 			sketch.auto_snap = not sketch.auto_snap
 			toast("Automatic snap is on." if sketch.auto_snap else "Automatic snap is off. Hold A to snap.")
+			_save_settings()
 		"solid_snap":
 			sketch.solid_snap = not sketch.solid_snap
 			toast("The snap finds the edges of the solid." if sketch.solid_snap else "The snap finds only the sketch.")
+			_save_settings()
+		"snap_types":
+			_show_table("snaps")
+		"model_lines":
+			sketch.model.toggle()
+		_ when sketch.snaps.TYPES.has(id):
+			sketch.snaps.toggle(id)
 		"sculpture":
 			links._ask_sculpture()
 		"edit_mesh":
@@ -764,8 +776,8 @@ func action(id: String) -> void:
 				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text", "center_shapes", "reference"]:
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) and not PartEditor.TITLES.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "same_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
-				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "edit_path", "edit_points", "areas"]:
+			elif active == 0 and (PartEditor.STEPS.has(id) and not PartEditor.TITLES.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "same_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit", "datum_solid", "show_datums"]):
+				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "edit_path", "edit_points", "edit_refs", "areas"]:
 					_last["part"] = id
 				part.action(id)
 			else:
@@ -1118,6 +1130,7 @@ func _save_settings() -> void:
 	plate.save(c)
 	c.set_value("values", "gap", last_gap)
 	mine.save(c)
+	sketch.snaps.save(c)
 	c.save(SETTINGS)
 
 func _show_table(kind: String, place: bool = true) -> void:
@@ -1611,13 +1624,13 @@ func _show_prompt(dt: float) -> void:
 	if importing != 0 and _toast_t <= 0.0:
 		t = "The app reads the file. This can take some time."
 		bad = false
-	var flags := {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "solid_snap": sketch.solid_snap, "magnifier": magnifier.on,
+	var flags := {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "snap_types": not sketch.snaps.off.is_empty() or sketch.model.on, "magnifier": magnifier.on,
 		"no_undo": not (mode.can_undo if mode != null else state.get("can_undo", false)), "no_redo": not (mode.can_redo if mode != null else state.get("can_redo", false))}
 	if int(state.get("marker", 0)) != 0 and active == 0 and mode == null:
 		flags["note"] = "Later features are hidden. Open the history to show them."
 	var wrong := errors.wrong()
 	if mode != null:   # These commands are for the part.
-		for id: String in ["auto_snap", "solid_snap", "magnifier"] + ([] if mesh.active else ["history"]):
+		for id: String in ["auto_snap", "snap_types", "magnifier"] + ([] if mesh.active else ["history"]):
 			flags["no_" + id] = true
 	elif not wrong.is_empty() and active == 0 and part.tool == "select":
 		flags["alert"] = ErrorWatch.button(wrong)
@@ -1632,6 +1645,6 @@ func _show_prompt(dt: float) -> void:
 	lesson.update()
 	var at_ := hand_panel.pointed()   # The user points to a tool of the panel.
 	if at_ != "" and not bad and Actions.hint(at_) != "":
-		t = "%s: %s" % [Actions.label(at_) if Actions.label(at_) != at_ else HandPanel.TOGGLES.get(at_, at_), Actions.hint(at_) if can(at_) or not at_ in mine.tools(mode_name()) else need(at_)]
+		t = "%s: %s" % [Actions.label(at_), Actions.hint(at_) if can(at_) or not at_ in mine.tools(mode_name()) else need(at_)]
 	var name_ := mode_name()
 	hand_panel.show_state(t, bad, s, flags, lesson.tools, mine.tools(name_).map(func(id: String) -> Dictionary: return {"id": id, "dim": not can(id), "favorite": mine.is_favorite(name_, id)}))

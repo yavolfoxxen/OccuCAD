@@ -1,0 +1,69 @@
+Two places use a curve that does not exist, and the program stops: a draft beside an edge at one point (the tip of a cone), and a fillet corner without a common edge.
+--- a/src/Draft/Draft_Modification_1.cxx
++++ b/src/Draft/Draft_Modification_1.cxx
+@@ -327,6 +327,8 @@
+         Standard_Real      f, l;
+         TopLoc_Location    L;
+         Handle(Geom_Curve) C = BRep_Tool::Curve(edg, L, f, l);
++        if (C.IsNull())
++          throw Standard_Failure("Draft : An edge has no curve");
+         C                    = Handle(Geom_Curve)::DownCast(C->Transformed(L));
+         if (C->DynamicType() == STANDARD_TYPE(Geom_TrimmedCurve))
+         {
+@@ -558,6 +560,13 @@
+       Standard_Real      f, l;
+       const TopoDS_Edge& EK = myEMap.FindKey(i);
+       Handle(Geom_Curve) C  = BRep_Tool::Curve(EK, Loc, f, l);
++      // Changed by the OccuCAD contributors on 2027-01-02: an edge at one point, for example the tip of a cone, has no curve.
++      if (C.IsNull())
++      {
++        badShape = EK;
++        errStat  = Draft_EdgeRecomputation;
++        break; // leave from for
++      }
+       C                     = Handle(Geom_Curve)::DownCast(C->Transformed(Loc.Transformation()));
+       if (C->DynamicType() == STANDARD_TYPE(Geom_TrimmedCurve))
+       {
+@@ -626,6 +635,12 @@
+               Handle(Geom_Curve)        C2 = BRep_Tool::Curve(Vinf.Edge(), Loc, f, l);
+               Handle(GeomAdaptor_Curve) HCur;
+               gp_Vec                    Direc;
++              if (C2.IsNull())
++              {
++                badShape = EK;
++                errStat  = Draft_EdgeRecomputation;
++                break; // leave from while
++              }
+               C2 = Handle(Geom_Curve)::DownCast(C2->Transformed(Loc.Transformation()));
+               if (C2->DynamicType() == STANDARD_TYPE(Geom_TrimmedCurve))
+               {
+@@ -824,6 +839,8 @@
+       Standard_Real        f, l;
+       TopLoc_Location      L;
+       C = BRep_Tool::Curve(theEdge, L, f, l);
++      if (C.IsNull())
++        throw Standard_Failure("Draft : An edge has no curve");
+       C = Handle(Geom_Curve)::DownCast(C->Transformed(L.Transformation()));
+ 
+       if (Einf.NewGeometry() && Einf.Geometry().IsNull())
+@@ -2056,6 +2073,8 @@
+           && BRep_Tool::Continuity(Edg, Einfo.FirstFace(), Einfo.SecondFace()) <= GeomAbs_C0)
+       {
+         C = BRep_Tool::Curve(Edg, Loc, f, l);
++        if (C.IsNull())
++          throw Standard_Failure("Draft : An edge has no curve");
+         C = Handle(Geom_Curve)::DownCast(C->Transformed(Loc.Transformation()));
+         // prm = Parameter(C,BRep_Tool::Pnt(Vtx));
+         Standard_Integer anewdone;
+--- a/src/ChFi3d/ChFi3d_FilBuilder_C2.cxx
++++ b/src/ChFi3d/ChFi3d_FilBuilder_C2.cxx
+@@ -569,6 +569,9 @@
+         }
+         else
+         {
++          // Changed by the OccuCAD contributors on 2027-01-02: without a common edge, there is no curve here.
++          if (Hpivot.IsNull())
++            throw Standard_Failure("TwoCorner : No common edge");
+           Handle(Adaptor3d_Curve) HPivTrim =
+             Hpivot->Trim(Min(parCP1, parCP2), Max(parCP1, parCP2), tolesp);
+           Bpiv = new GeomFill_SimpleBound(HPivTrim, tolapp3d, 2.e-4);

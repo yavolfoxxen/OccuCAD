@@ -19,7 +19,7 @@ json Session::deleteSolid(const json& c) {
     const std::set<int> gone = withUsers(doc_, id, true);
     // The features can go away if they make or change only this solid. If not, a step at the end removes the solid, and the other solids stay as they are.
     auto only = [&](const Feature& q) {
-        if (q.type == "sketch") return true;
+        if (q.type == "sketch" || q.type == "datum") return true;
         if (num(q.p, "body2")) return false;
         for (size_t i = 0; i < r->steps.size(); ++i) if (r->steps[i].first == q.id) {   // For example, loose pins also make holes in the two solids.
             static const std::map<int, TopoDS_Shape> none; const auto &was = i ? r->steps[i - 1].second : none, &now = r->steps[i].second;

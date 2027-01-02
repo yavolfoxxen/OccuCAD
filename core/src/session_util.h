@@ -115,6 +115,7 @@ inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One
     {"lid", {"thickness", "distance", "lip", "lip_width", "lip_gap", "snap", "post", "post_depth", "clip_width", "clip_length", "clip_thickness", "clip_hook"}},
     {"hinge", {"diameter", "clearance", "border", "count"}},
     {"pins", {"pin_size", "pin_depth", "pin_gap", "pin_angle"}},
+    {"datum", {"offset", "angle", "along"}},
     {"sketch", {"offset", "angle"}},
     {"import", {"scale", "rx", "ry", "rz"}},
 };
@@ -166,12 +167,14 @@ inline const std::map<std::string, std::string> kNames = {   // One line for eac
     {"scale", "Scale"},
     {"remove", "Delete solid"},
     {"sketch", "Sketch"},
+    {"datum", "Construction"},
 };
 // Calls f for each expression of a feature. The three numbers of "at" can also be expressions.
 template<class P, class F> void eachExpr(const std::string& type, P& p, F f) {
     if (auto it = kExprs.find(type); it != kExprs.end()) for (auto* k : it->second) if (p.contains(k)) f(p[k], std::string(k));
     if (p.contains("at") && p["at"].is_array()) for (auto& x : p["at"]) if (x.is_string()) f(x, std::string("at"));
-    if (p.contains("way") && p["way"].is_array()) for (auto& q : p["way"]) if (q.contains("at") && q["at"].is_array()) for (auto& x : q["at"]) if (x.is_string()) f(x, std::string("way"));
+    for (auto* l : {"way", "from"}) if (p.contains(l) && p[l].is_array()) for (auto& q : p[l]) if (q.contains("at") && q["at"].is_array()) for (auto& x : q["at"]) if (x.is_string()) f(x, std::string(l));
+    if (type == "datum" && p.contains("move") && p["move"].is_array()) for (auto& x : p["move"]) if (x.is_string()) f(x, std::string("move"));
     if (type == "import" && p.contains("set")) for (auto i = p["set"].begin(); i != p["set"].end(); ++i) f(i.value(), std::string("set"));   // The values of an inserted part
 }
 std::vector<std::vector<Geometry::Piece>> outlineFrom(const json& j);
@@ -201,7 +204,7 @@ struct GearPlace { gp_Ax3 ax; GearShape shape; gp_Ax3 center; double distance = 
 GearPlace gearPlace(const Document& d, const Feature& f, const std::map<std::string, double>& v, const Moves& moves = {});
 // The points of a pipe. An item of "way" is a position, a corner of a solid, or the center of a round edge.
 inline const char* const kLostPoint = " is lost. Move this point";
-template<class B> std::vector<Vec3> wayPoints(const json& p, const std::map<std::string, double>& vars, const B& bodies, const Moves& m, json& now) {
+template<class B> std::vector<Vec3> wayPoints(const json& p, const std::map<std::string, double>& vars, const B& bodies, const Moves& m, json& now, const std::map<int, gp_Ax3>& planes) {
     std::vector<Vec3> out; json next = json::array(); bool any = false;
     for (auto& x : refs(p, "way")) {
         const size_t i = out.size(); const std::string name = "Point " + std::to_string(i + 1); json n = x;
@@ -209,6 +212,8 @@ template<class B> std::vector<Vec3> wayPoints(const json& p, const std::map<std:
             const json& at = p["way"].at(i).at("at"); double q[3]; std::string e;   // The newest expressions
             for (size_t k = 0; k < 3; ++k) { const json& t = at.at(k); if (!t.is_string()) q[k] = t.get<double>(); else if (!evalExpr(t.get<std::string>(), vars, q[k], e)) bad(e); if (!(std::fabs(q[k]) <= kLargest)) bad("The position is too large"); }
             out.push_back({q[0], q[1], q[2]});
+        } else if (const int id = num(x, "datum")) {   // A construction point
+            auto a = planes.find(id); if (a == planes.end()) bad(name + kLostPoint); const gp_Pnt o = a->second.Location(); out.push_back({o.X(), o.Y(), o.Z()});
         } else {
             any = true; const int b = num(x, "body"); auto it = bodies.find(b); if (it == bodies.end()) bad(name + kLostPoint); const gp_Trsf t = refMove(p, "way", b, m);
             if (x.contains("corner")) { Corner c = movedCorner(corner(x.at("corner")), t); if (!findCorner(it->second, c)) bad(name + kLostPoint); n["corner"] = cornerJson(c); out.push_back(c.p); }

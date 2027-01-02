@@ -354,6 +354,16 @@ With a gap, each surface of the thread moves into the material by this distance.
 - A boolean with many bent sides is slow: 100 openings in a tube needed 13 seconds. Thus a small shape has straight sides, and one boolean with a layer gives the exact depth. This needs 1.5 seconds.
 - To the axis, the space between the shapes becomes smaller. Thus the shapes also become smaller when the depth is large.
 
+## Construction objects
+
+`core/src/datum.cpp` changes each selected item into a point, a line, a plane, a curve or a surface. The number of items of each type then selects the rule. Thus one tool is sufficient for each kind, and a new rule needs only one line. All rules use formulas. Only positions on free curves and surfaces need a search.
+
+- A selection with more than one result gives all of them in a fixed sequence. `solution` stays correct when a size changes.
+- The items use the same references as a fillet or a sketch on a face.
+- An error shows when the user makes the object, not later in the calculation.
+- A change to a construction solid first writes the present solid into each feature that found it automatically. If not, these features would go to a different solid.
+- Limits: no tangent plane to two balls, to a cone or a free face without a point. A construction plane has no angle from a second plane without a line.
+
 ## Grid boxes
 
 `core/src/gridbox.cpp` makes each shape from planes, cylinders and cones, because the booleans are then quick and exact. The feet and the edges have the sizes of Gridfinity. The tests put a box in a plate and on a second box, and measure the overlap.

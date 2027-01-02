@@ -1,5 +1,11 @@
 # Test sentences. Do not use them for the training. Format: tool: sentence; sentence
 [part]
+datum_plane: i want a plane to work on above the top; plane at an angle from this edge
+datum_axis: give me the middle line of this hole
+datum_point: put a point at this corner to measure from
+datum_solid: this solid is only a helper, not for the printer
+show_datums: get rid of the helper planes for now
+edit_refs: connect the plane to another face
 fillet: make the corners round; round off the edge; make this edge softer; the edge is too sharp; get the sharp edges off
 chamfer: cut the corner at an angle; slope this edge at forty five
 shell: i want to make it hollow; make the walls thin; empty the inside of the part
@@ -54,6 +60,10 @@ trim: cut off the extra piece of the line
 in_front: the model is behind me
 screw_post: a holder for the circuit board screws
 move_faces: pull this side out a little
+measure_part: what is the distance from here to there; tell me the angle between two sides
+model_lines: let me use the part edges in the drawing
+snap_grid: make points jump to the grid
+snap_types: select which snaps are on
 [clay]
 say_larger: make the brush bigger; the brush is too small
 clay_smooth: make it smoother; take the bumps off
@@ -117,6 +127,22 @@ mesh_flat_area: take the complete flat top
 mesh_border: pick the rim of what i selected
 mesh_corners: find every sharp edge on this body
 mesh_ball: let me brush over the things i want to pick
+mesh_spin: i want to turn this outline into a bowl
+mesh_thick: this skin needs some wall thickness
+mesh_wire: turn the body into a cage of bars
+mesh_grid: put neat squares into this opening
+mesh_rip: tear a slit along these lines
+mesh_separate: these faces should be their own thing
+mesh_bend: make this bar into an arch
+mesh_twist: wring it like a wet towel
+mesh_taper: get thinner toward the top
+mesh_lean: let it stand crooked like the tower of pisa
+mesh_to_ball: blow this cube up to a sphere
+mesh_similar: pick all the others that have the same size
+mesh_second: take one and skip one
+mesh_hide: i do not want to see these faces
+mesh_hide_others: only let me see what i picked
+mesh_show: bring everything back that was invisible
 mesh_done: back to the solid please
 [scan]
 scan_sphere: pick points with a ball

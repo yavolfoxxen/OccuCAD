@@ -12,6 +12,7 @@ const C_FREE := Color("6db6ff")     # Sketch lines that can move.
 const C_FULL := Color("62d995")     # Sketch lines that cannot move.
 const C_BAD := Color("ff6b5e")
 const C_SNAP := Color("ff5fd2")
+const C_MODEL := Color("b58cff")    # The geometry of the model in a sketch
 
 static func v2(a: Variant) -> Vector2:
 	return a if a is Vector2 else Vector2(a[0], a[1])

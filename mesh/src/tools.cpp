@@ -101,7 +101,21 @@ static BevelPlan bevelPlan(const Mesh& m, const std::set<Edge>& sel, const Topol
     return r;
 }
 double largestBevel(const Mesh& m, const Selection& s) { const Topology t(m); auto e = converted(m, s, Kind::Edge).edges; return e.empty() ? 0 : bevelPlan(m, e, t).most; }
-void bevel(Mesh& in, Selection& s, double w) {
+// The corner between three round edges or more: rings of faces from the border to a point in the middle, on a ball if the border is on one.
+static void roundCorner(Mesh& m, size_t f, int rings, std::set<int>& made) {
+    const Face c = m.faces[f]; const size_t n = c.size(); V mid; for (int i : c) mid += at(m, i) * (1.0 / (double)n); double size = 0; for (int i : c) size = std::max(size, length(at(m, i) - mid));
+    double a[4][5] = {};   // The ball with the smallest error: |q|^2 = 2 q o + k, with q from the middle
+    for (int i : c) { const V q = (at(m, i) - mid) * (1 / size); const double r[5] = {2 * q.x, 2 * q.y, 2 * q.z, 1, dot(q, q)}; for (int y = 0; y < 4; ++y) for (int x = 0; x < 5; ++x) a[y][x] += r[y] * r[x]; }
+    bool ball = size > 0; for (int k = 0; k < 4 && ball; ++k) { int b = k; for (int y = k + 1; y < 4; ++y) if (std::fabs(a[y][k]) > std::fabs(a[b][k])) b = y; if (std::fabs(a[b][k]) < 1e-6) { ball = false; break; } std::swap(a[k], a[b]); for (int y = 0; y < 4; ++y) if (y != k) { const double z = a[y][k] / a[k][k]; for (int x = k; x < 5; ++x) a[y][x] -= z * a[k][x]; } }
+    V o; if (ball) { o = V{a[0][4] / a[0][0], a[1][4] / a[1][1], a[2][4] / a[2][2]}; ball = length(o) < 20; o = mid + o * size; } V top; double r = 0; if (ball) { for (int i : c) { top += unit(at(m, i) - o); r += length(at(m, i) - o) / (double)n; } ball = length(top) > 0.1 * (double)n; top = unit(top); }
+    auto place = [&](const V& p, double t) { if (!ball) return p * (1 - t) + mid * t; const V q = p - o; return o + unit(unit(q) * (1 - t) + top * t) * (length(q) * (1 - t) + r * t); };
+    Face last = c; made.erase((int)f); bool used = false; auto add = [&](Face q) { if (!used) { m.faces[f] = q; made.insert((int)f); used = true; } else { made.insert((int)m.faces.size()); m.faces.push_back(q); } };
+    for (int k = 1; k < rings; ++k) { Face now; for (int i : c) { const V p = place(at(m, i), (double)k / rings); now.push_back((int)m.points.size()); m.points.push_back(p); } for (size_t i = 0; i < n; ++i) add({last[i], last[(i + 1) % n], now[(i + 1) % n], now[i]}); last = now; }
+    const int p = (int)m.points.size(); m.points.push_back(place(at(m, c[0]), 1)); for (size_t i = 0; i < n; ++i) add({last[i], last[(i + 1) % n], p});
+}
+static void putPoints(Mesh& m, const std::map<Way, std::vector<int>>& on, const std::set<int>& skip);
+void bevel(Mesh& in, Selection& s, double w, int steps) {
+    if (steps < 1 || steps > 20) throw Error("Use 1 to 20 steps");
     const auto sel = converted(in, s, Kind::Edge).edges; if (sel.empty()) throw Error("Select one edge or more"); if (!(w > 0)) throw Error("The width must be more than 0");
     Mesh m = in; const Topology t(m); const auto loose = looseOf(m); const auto plan = bevelPlan(m, sel, t); if (w > plan.most) throw Error("The width is too large for these edges");
     std::set<int> pts; for (auto& e : sel) { pts.insert(e.first); pts.insert(e.second); }
@@ -131,6 +145,21 @@ void bevel(Mesh& in, Selection& s, double w) {
     std::map<int, int> next; std::set<Way> old; for (auto& f : in.faces) for (size_t i = 0; i < f.size(); ++i) old.insert({f[i], f[(i + 1) % f.size()]});
     for (auto& [a, b] : have) if (!have.count({b, a}) && (a >= (int)in.points.size() || b >= (int)in.points.size())) next[b] = a;
     while (!next.empty()) { Face f; int i = next.begin()->first; const int start = i; for (;;) { auto it = next.find(i); if (it == next.end()) break; f.push_back(i); i = it->second; next.erase(it); } if (i == start && f.size() > 2) { r.faces.insert((int)m.faces.size()); m.faces.push_back(f); } }
+    if (steps > 1) {   // The ends of each new face become arcs, and the face becomes a row of faces.
+        std::map<Way, std::vector<int>> arcs; std::map<int, int> ends; for (auto& e : sel) { ++ends[e.first]; ++ends[e.second]; } const std::set<int> made = r.faces; std::set<int> strips; std::vector<std::pair<int, std::array<std::vector<int>, 2>>> rows; std::set<int> inside; for (auto& [k, i] : inner) inside.insert(i);
+        auto arc = [&](int a, int b, int p, int o, double weight) {
+            if (a == b) return std::vector<int>((size_t)steps - 1, a); if (auto k = arcs.find({a, b}); k != arcs.end()) return k->second; if (auto k = arcs.find({b, a}); k != arcs.end()) return std::vector<int>(k->second.rbegin(), k->second.rend());
+            const V x = at(m, a), y = at(m, b), d = unit(at(in, o) - at(in, p)), c = at(in, p) + d * (ends[p] > 2 && inside.count(a) && inside.count(b) ? std::min(dot(x - at(in, p), d), dot(y - at(in, p), d)) : 0.0); std::vector<int> l;
+            for (int i = 1; i < steps; ++i) { const double h = std::acos(std::clamp(weight, 0.0, 1.0)), q = 2.0 * i / steps - 1, z = h > 1e-3 ? std::tan(h * q / 2) / std::tan(h / 2) : q, t = (z + 1) / 2; /* equal angles */ const double u = 1 - t, k = u * u + 2 * weight * u * t + t * t; l.push_back((int)m.points.size()); m.points.push_back((x * (u * u) + c * (2 * weight * u * t) + y * (t * t)) * (1 / k)); }
+            return arcs[{a, b}] = l;
+        };
+        size_t at_ = in.faces.size();
+        for (auto& e : sel) { const int f = (int)at_++; strips.insert(f); auto& g = t.edges.at(e); const double weight = std::sqrt(std::max(0.0, (1 + dot(in.normal((size_t)g[0]), in.normal((size_t)g[1]))) / 2)); const Face q = m.faces[(size_t)f]; rows.push_back({f, {arc(q[0], q[3], e.second, e.first, weight), arc(q[1], q[2], e.first, e.second, weight)}}); }
+        const std::map<Way, std::vector<int>> on = arcs; std::vector<int> holes; for (int f : made) if (!strips.count(f)) { auto& c = m.faces[(size_t)f]; int n = 0; for (size_t i = 0; i < c.size(); ++i) n += on.count({c[i], c[(i + 1) % c.size()]}) || on.count({c[(i + 1) % c.size()], c[i]}); if (n > 2) holes.push_back(f); }
+        putPoints(m, on, strips);
+        for (auto& [f, l] : rows) { const Face q = m.faces[(size_t)f]; auto a = l[0], b = l[1]; a.insert(a.begin(), q[0]); a.push_back(q[3]); b.insert(b.begin(), q[1]); b.push_back(q[2]); for (size_t i = 0; i + 1 < a.size(); ++i) { const Face k{a[i], b[i], b[i + 1], a[i + 1]}; if (i == 0) m.faces[(size_t)f] = k; else { r.faces.insert((int)m.faces.size()); m.faces.push_back(k); } } }
+        for (int f : holes) roundCorner(m, (size_t)f, std::max(1, steps / 2), r.faces);
+    }
     m.sharp.clear(); for (auto& e : in.sharp) if (!sel.count(e)) { auto end = [&](int p, int o) { auto k = slid.find({p, o}); return k == slid.end() ? p : k->second; }; m.sharp.insert(edgeOf(end(e.first, e.second), end(e.second, e.first))); }
     clean(m, &r, &loose); mustStay(in, m); in = std::move(m); s = r;
 }

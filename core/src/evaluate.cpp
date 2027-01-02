@@ -2,6 +2,7 @@
 // Calculates the solids from the features of the document.
 #include "keep_data.h"
 #include "track.h"
+#include "datum.h"
 #include <optional>
 #include "session_util.h"
 namespace vrcad {
@@ -65,6 +66,10 @@ static const char* const kUses[] = {
     "plane_body2",
     "axis_body",
     "follows",
+    "datum",
+    "axis_datum",
+    "to_datum",
+    "to_datum2",
 };
 const Geometry* onlyPoint(const Sketch& s) {   // The point, if the sketch has one point and no curve
     const Geometry* p = nullptr; for (auto& g : s.geos) if (g.type != Geo::Point ? !g.construction : !g.construction || g.extBody) { if (p || g.type != Geo::Point) return nullptr; p = &g; } return p;
@@ -73,7 +78,7 @@ std::vector<int> sectionsOf(const json& p) { std::vector<int> out{num(p, "sketch
 std::vector<int> usesOf(const json& p) {
     std::vector<int> out; for (auto* k : kUses) if (int i = num(p, k)) out.push_back(i);
     for (auto* k : {"sources", "more"}) if (p.contains(k)) for (int i : ints(p, k)) out.push_back(i);
-    if (p.contains("way")) for (auto& x : p["way"]) if (int i = num(x, "body")) out.push_back(i);
+    for (auto* l : {"way", "from"}) if (p.contains(l) && p[l].is_array()) for (auto& x : p[l]) for (auto* k : {"body", "datum", "sketch"}) if (int i = num(x, k)) out.push_back(i);
     return out;
 }
 static double reach(const TopoDS_Shape& a, const TopoDS_Shape& b) {   // The size of a box around the two solids
@@ -83,7 +88,7 @@ Vec3 wayOf(const std::string& k) {   // "x", "-x" and so on
     const bool back = k.size() == 2 && k[0] == '-'; const size_t i = k.empty() ? 3 : std::string("xyz").find(k.back()); if (k.size() != (back ? 2u : 1u) || i > 2) bad("The direction must be x, y, z, -x, -y or -z");
     Vec3 v{0, 0, 0}; (i == 0 ? v.x : i == 1 ? v.y : v.z) = back ? -1 : 1; return v;
 }
-bool toFace(const json& p) { return p.contains("to_sig") || p.contains("to_sig2"); }   // A pad or a pocket that stops at a face
+bool toFace(const json& p) { return p.contains("to_sig") || p.contains("to_sig2") || p.contains("to_datum") || p.contains("to_datum2"); }   // A pad or a pocket that stops at a face
 std::pair<double, double> padEnds(const json& p, const std::map<std::string, double>& vars) {
     const double L = value(p, "length", vars), back = p.contains("length2") ? value(p, "length2", vars) : 0;
     if (flag(p, "symmetric")) return {-L / 2, L / 2};
@@ -202,6 +207,8 @@ static gp_Ax3 firstPlane(const Document& d, const Feature& f, const std::map<std
         o.Translate(n * n.Dot(gp_Vec(o, gp_Pnt(q.origin.x, q.origin.y, q.origin.z)))); x -= n * n.Dot(x);
         a = x.Magnitude() > 1e-6 ? gp_Ax3(o, gp_Dir(n), gp_Dir(x)) : gp_Ax3(o, gp_Dir(n));
         if (f.p.contains("mid_sig")) a.Translate(toMiddle(bodies, f.p, "mid_sig", "mid_body", now, moves, a));
+    } else if (const int id = num(f.p, "datum")) {   // On a construction plane
+        auto k = planes.find(id); if (k == planes.end() || !isDatum(d, id, 0)) bad("The construction plane does not exist"); a = k->second;
     } else if (f.p.contains("frame")) a = fromFrame(f.p["frame"]);
     else a = basePlane(text(f.p, "plane", "XY"));
     if (f.p.contains("angle")) {   // The plane turns around an edge, or around one of its axes.
@@ -244,8 +251,9 @@ TopoDS_Shape Evaluator::beforePattern(const Document& d, int body, const std::ma
 void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved) {
     const json& p = f.p;
     auto plane = [&](const char* k) -> const gp_Ax3& { auto it = planes.find(num(p, k)); if (it == planes.end()) bad("The sketch does not exist"); return it->second; };
+    auto datum = [&](const char* k, int kind) -> const gp_Ax3& { auto it = planes.find(num(p, k)); if (it == planes.end() || !isDatum(d, it->first, kind)) bad("The construction object does not exist"); return it->second; };
     auto sk = [&](const char* k) -> const Sketch& { auto it = solved.find(num(p, k)); if (it == solved.end()) bad("The sketch does not exist"); return *it->second; };
-    auto lastBody = [&] { return s.bodies.empty() ? 0 : s.bodies.rbegin()->first; };
+    auto lastBody = [&] { return lastSolid(d, s.bodies); };
     // Without "body", a feature keeps the solid that it used the first time. A move in the history then does not change it.
     const int kept = !num(p, "body") && p.contains("now") ? num(p["now"], "body") : 0;
     auto bodyOf = [&](const char* k) {
@@ -258,7 +266,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     // The path of a pipe, for a sweep or a pattern
     auto pipeOf = [&]() -> const TopoDS_Shape* { const Feature* q = d.find(num(p, "path")); if (!q || q->type != "pipe") return nullptr; auto it = s.tools.find(q->id); if (it == s.tools.end() || it->second.line.IsNull()) bad("The pipe of the path does not exist"); return &it->second.line; };
     TopoDS_Shape line;
-    if (f.type == "sketch") return;
+    if (f.type == "sketch" || f.type == "datum") return;
     if (f.type == "boolean") {
         int a = bodyOf("body"), b = num(p, "body2"); if (!s.bodies.count(b) || a == b) bad("Select two different bodies");
         std::string op = text(p, "op", "add"); TopoDS_Shape tool = s.bodies.at(b);
@@ -454,6 +462,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
                 if (!axisOf(s.bodies.at(b), face ? Item{i, 0} : Item{0, i}, line)) bad("Select a straight edge, a round edge or a round face");
                 if (gp_Vec(old.x, old.y, old.z).Dot(gp_Vec(line.Direction())) < 0) line.Reverse();   // The copies stay on the same side.
             }
+            if (num(p, "axis_datum")) line = datum("axis_datum", 1).Axis();
             const gp_Dir dir = line.Direction();
             double cv = value(p, "count", vars);
             if (cv < 2 || cv > 500) bad("The count must be from 2 to 500");
@@ -493,43 +502,45 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
     if (f.type == "fill") { op = !flag(p, "through") && value(p, "depth", vars) < 0 ? '+' : '-'; fresh = false; if (s.bodies.empty()) bad("There is no body to cut"); }   // A negative depth makes raised shapes.
     const bool replaces = o == "replace";   // A mesh that takes the place of a solid. checkFeature() permits this only for a mesh.
     if (replaces && s.bodies.empty()) bad("The solid that the mesh replaces is not there");
-    if (s.bodies.empty()) { if (op == '+') fresh = true; else bad("There is no body to cut"); }
+    const bool none = std::all_of(s.bodies.begin(), s.bodies.end(), [&](auto& b) { return isFrame(d, b.first); });   // A construction solid changes only if the user selects it.
+    if (none && !num(p, "body")) { if (op == '+') fresh = true; else bad("There is no body to cut"); }
     // Without "body", the core selects the solid: first the solid of the sketch face, then the solid that the shape touches.
     bool find = false; int body = fresh ? f.id : 0;
     if (!fresh && flag(p, "auto_body")) {
-        if (auto* k = d.find(num(p, "sketch"))) for (auto* q : {"face_body", "edge_body", "corner_body", "across_body"}) if (!body && s.bodies.count(num(k->p, q))) body = num(k->p, q);
-        if (!body && s.bodies.size() == 1) body = lastBody();
+        if (auto* k = d.find(num(p, "sketch"))) for (auto* q : {"face_body", "edge_body", "corner_body", "across_body"}) if (!body && s.bodies.count(num(k->p, q)) && !isFrame(d, num(k->p, q))) body = num(k->p, q);
+        if (!body && std::count_if(s.bodies.begin(), s.bodies.end(), [&](auto& b) { return !isFrame(d, b.first); }) == 1) body = lastBody();
         find = !body;
     } else if (!fresh) body = bodyOf("body");
     auto across = [&](const gp_Pnt& o) {   // A length that goes through the solid, or through all solids that are possible
         double r = 0;
-        for (auto& [id, b] : s.bodies) if (find || id == body) { Vec3 lo, hi; bounds(b, lo, hi); r = std::max(r, 2 * diagonal(b) + 1 + o.Distance(gp_Pnt((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2))); }
+        for (auto& [id, b] : s.bodies) if (find ? !isFrame(d, id) : id == body) { Vec3 lo, hi; bounds(b, lo, hi); r = std::max(r, 2 * diagonal(b) + 1 + o.Distance(gp_Pnt((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2))); }
         return r;
     };
     if (f.type == "pad" || f.type == "pocket") {
         const gp_Ax3& a = plane("sketch"); TopoDS_Shape face = profileOf(p, sk("sketch"), a, vars, &s.now); double from = 0, to;
         const double lean = p.contains("taper") ? value(p, "taper", vars) : 0; if (std::fabs(lean) > 80) bad("The angle of the sides must be from -80 to 80 degrees");
         // With inclined sides, a shape that goes through all stops directly after the solid. If not, its sides can touch.
-        auto all = [&](double back) { if (lean == 0) return across(a.Location()); double r = 0; for (auto& [id, b] : s.bodies) if (find || id == body) r = std::max(r, reachOf(b, a, back)); if (r < 1e-6) bad("There is no solid on this side of the sketch"); return r; };
+        auto all = [&](double back) { if (lean == 0) return across(a.Location()); double r = 0; for (auto& [id, b] : s.bodies) if (find ? !isFrame(d, id) : id == body) r = std::max(r, reachOf(b, a, back)); if (r < 1e-6) bad("There is no solid on this side of the sketch"); return r; };
         auto make = [&](double from, double to) { return lean == 0 ? extrude(face, a.Direction(), from, to) : taper(face, a, from, to, lean); };
-        const bool cut = f.type == "pocket", second = p.contains("length2") || flag(p, "through2") || p.contains("to_sig2");
+        const bool cut = f.type == "pocket", second = p.contains("length2") || flag(p, "through2") || p.contains("to_sig2") || p.contains("to_datum2");
         // The end at a face gives its solid. The other ends give only their distance along the normal of the sketch.
         auto atFace = [&](const char* body, const char* key, const char* gap, double& h) {
+            const char* const on = body[7] ? "to_datum2" : "to_datum"; if (p.contains(on)) return extrudeTo(face, a.Direction(), datumFace(datum(on, 0)), p.contains(gap) ? value(p, gap, vars) : 0, &h, lean);
             const int end = bodyOf(body); const TopoDS_Shape& b = s.bodies.at(end); int i = faceOf(b, p, key, s.now, end, s.moves);
             if (!i) bad("The face at the end was not found");
             return extrudeTo(face, a.Direction(), faceInfo(b, i), p.contains(gap) ? value(p, gap, vars) : 0, &h, lean);
         };
         TopoDS_Shape one;
-        if (p.contains("to_sig")) one = atFace("to_body", "to_sig", "gap", to);
+        if (p.contains("to_sig") || p.contains("to_datum")) one = atFace("to_body", "to_sig", "gap", to);
         else {
             to = flag(p, "through") ? flag(p, "symmetric") ? std::max(all(1), all(-1)) : all(flag(p, "reversed") != cut ? -1 : 1) : value(p, "length", vars);
             if (flag(p, "symmetric")) { from = -to / 2; to = to / 2; if (flag(p, "through")) { from *= 2; to *= 2; } }
             else if (flag(p, "reversed") != cut) to = -to;
         }
         if (second) {
-            const double back = p.contains("to_sig") ? (to > 0 ? -1 : 1) : flag(p, "reversed") != cut ? 1 : -1;
+            const double back = p.contains("to_sig") || p.contains("to_datum") ? (to > 0 ? -1 : 1) : flag(p, "reversed") != cut ? 1 : -1;
             TopoDS_Shape two;
-            if (p.contains("to_sig2")) { two = atFace("to_body2", "to_sig2", "gap2", from); if (from * back < 0) bad("The two ends must be on different sides of the sketch"); }
+            if (p.contains("to_sig2") || p.contains("to_datum2")) { two = atFace("to_body2", "to_sig2", "gap2", from); if (from * back < 0) bad("The two ends must be on different sides of the sketch"); }
             else from = back * (flag(p, "through2") ? all(back) : value(p, "length2", vars));
             if ((from - to) * back < 1e-6) bad("The two lengths together must be more than zero");
             if (one.IsNull() && two.IsNull()) t = make(from, to);
@@ -581,6 +592,10 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         else if (ax != kAxisX) { auto* g = k.geo(ax); if (!g || g->type != Geo::Line) bad("Select a line for the axis"); q = g->at(Start); r = {g->v[2] - g->v[0], g->v[3] - g->v[1]}; }
         gp_XYZ X = a.XDirection().XYZ(), Y = a.YDirection().XYZ();
         gp_Ax1 axis(gp_Pnt(a.Location().XYZ() + X * q.x + Y * q.y), gp_Dir(X * r.x + Y * r.y));
+        if (num(p, "axis_datum")) {
+            axis = datum("axis_datum", 1).Axis(); const gp_Vec n(a.Direction());
+            if (std::fabs(n.Dot(gp_Vec(axis.Direction()))) > 1e-6 || std::fabs(n.Dot(gp_Vec(a.Location(), axis.Location()))) > 1e-4) bad("The construction axis must be in the plane of the sketch");
+        }
         if (f.type == "helix") {
             if (flag(p, "reversed")) axis.Reverse();
             const double pitch = value(p, "pitch", vars), turns = p.contains("turns") ? value(p, "turns", vars) : value(p, "height", vars) / (pitch > 1e-3 ? pitch : 1);
@@ -591,7 +606,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         t = sweep(profileOf(p, sk("sketch"), plane("sketch"), vars, &s.now), tube ? *tube : edges ? pathOf(p, s) : sketchWire(sk("path"), plane("path")), sweepStyle(p, vars));
     }
     else if (f.type == "pipe") {
-        line = wayLine(p, vars, wayPoints(p, vars, s.bodies, s.moves, s.now));
+        line = wayLine(p, vars, wayPoints(p, vars, s.bodies, s.moves, s.now, planes));
         t = num(p, "sketch") ? pipeShape(line, sketchFace(sk("sketch"), plane("sketch")), plane("sketch")) : pipe(line, value(p, "diameter", vars), value(p, "wall", vars, "0"));
     }
     else if (f.type == "fill") {
@@ -694,7 +709,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     auto oldSteps = std::move(steps_); steps_.clear();
     bool same = true; size_t n = 0; Step cur;
     auto resolved = [&](const Feature& f) -> json {   // The key has the calculated values. A changed variable thus changes the key.
-        json k = f.p; k.erase("now"); k["#"] = {f.type, f.id, f.suppressed, f.solid ? f.solid->id : f.cage ? f.cage->id : 0}; if (f.part) k["#part"] = f.part->id;
+        json k = f.p; k.erase("now"); if (f.type == "datum") k.erase("hidden"); if (kSolid.count(f.type)) if (json q = frames(d); !q.empty()) k["#frames"] = q; k["#"] = {f.type, f.id, f.suppressed, f.solid ? f.solid->id : f.cage ? f.cage->id : 0}; if (f.part) k["#part"] = f.part->id;
         eachExpr(f.type, k, [&](json& x, const std::string&) { double v; std::string er, t = text(json{{"x", x}}, "x"); x = evalExpr(t, vars, v, er) ? json(v) : json(er); });
         return k;
     };
@@ -751,12 +766,17 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             { auto& k = keys_[f.id]; if (k.first != solved[f.id]) k = {solved[f.id], sketchKey(*solved[f.id])}; key += k.second; }   // The pointer of a sketch is its version.
             if (planes.count(f.id)) { auto& a = planes[f.id]; key += jv(a.Location().XYZ()).dump() + jv(a.Direction().XYZ()).dump() + jv(a.XDirection().XYZ()).dump(); }
         }
+        if (f.type == "datum" && !f.suppressed && stepErr.empty()) {
+            try { const Datum q = datumPlace(d, f, vars, planes, cur.bodies, now, cur.moves, &solved); planes[f.id] = q.ax; r.datums[f.id] = {q.size, q.solutions}; } catch (const KernelError& e) { stepErr = e.text; } catch (...) { stepErr = "The construction object is not correct"; }
+            if (planes.count(f.id)) { auto& a = planes[f.id]; key += jv(a.Location().XYZ()).dump() + jv(a.Direction().XYZ()).dump() + jv(a.XDirection().XYZ()).dump(); }
+        }
         if (!stepErr.empty()) key += "!" + stepErr;   // A step from the cache must have the same error.
         std::map<int, std::string> sketchDeps;
         for (auto* field : {"sketch", "sketch2", "path", "plane_sketch"})
             if (int id = num(f.p, field)) sketchDeps[id] = sketchKeys[id];
         if (f.p.contains("more")) for (int id : ints(f.p, "more")) sketchDeps[id] = sketchKeys[id];
-        if (f.type == "sketch") sketchKeys[f.id] = json::array({key, stepErr, now, planes.count(f.id)}).dump();
+        for (int i : usesOf(f.p)) if (isDatum(d, i)) sketchDeps[i] = sketchKeys[i];
+        if (f.type == "sketch" || f.type == "datum") sketchKeys[f.id] = json::array({key, stepErr, now, planes.count(f.id)}).dump();
         bool reused = false;
         if (same && n < oldSteps.size() && oldSteps[n].key == key) { cur = oldSteps[n]; reused = true; }
         else if (n > 0 && n < oldSteps.size() && oldSteps[n].key == key && !f.suppressed &&

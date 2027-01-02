@@ -4301,6 +4301,30 @@ static void keepDataTest() {
 )"); std::string line; while (std::getline(all, line)) if (!line.empty()) { s.exec(json::parse(line)); s.wait(); }   // From the random part 100400. Some commands give an error.
     auto r = s.wait(); CHECK(r->bodies.count(1)); if (!r->bodies.count(1)) return; const TopoDS_Shape& q = r->bodies.at(1).shape; CHECK(BRepCheck_Analyzer(q).IsValid()); CHECK(volume(q) > 15000);
 }
+// The edges of the solids on the plane of the open sketch, for the selection.
+static void modelLinesTest() {
+    Session s; const int a = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; const json r = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{0, 0}, {40, 20}}}})["ids"];
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", {{"geo", r[0]}, {"pos", 1}}}, {"b", {{"geo", -1}, {"pos", 1}}}});
+    const int w = ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", r[0]}}}, {"expr", "40"}})["constraint"];
+    ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{15, 8}, {18, 8}}}});
+    const int pad = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", a}, {"length", "10"}})["feature"]; noErrors(s);
+    const int b = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "30"}})["sketch"]; s.wait();
+    json m = ok(s, {{"cmd", "sketch.model"}}); std::map<std::string, int> n; for (auto& k : m["lines"]) ++n[k["type"]];
+    CHECK(n["line"] == 4 && n["circle"] == 1 && n["point"] == 4 && m["lines"].size() == 9 && !m["more"].get<bool>());   // The upright edges are points.
+    CHECK(!ok(s, {{"cmd", "sketch.model"}, {"version", m["version"]}}).contains("lines")); CHECK(sk(s, b)["geos"].empty());
+    json side, hole, post; for (auto& k : m["lines"]) { if (k["type"] == "circle") hole = k; if (k["type"] == "point") post = k; if (k["type"] == "line" && std::fabs(k["points"][2]["p"][0].get<double>() - 20) < 1e-6) side = k; }
+    CHECK(side["points"][2]["kind"] == "middle" && hole["points"][0]["kind"] == "center"); NEAR(hole["radius"], 3, 1e-9); NEAR(hole["points"][0]["p"][0], 15, 1e-6);
+    auto use = [&](const json& k, int pos) { return ok(s, {{"cmd", "sketch.use"}, {"body", k["body"]}, {"edge", k["edge"]}, {"pos", pos}})["ref"]; };
+    auto at = [&](const json& q) { const json k = sk(s, b); for (auto& g : k["geos"]) if (g["id"] == q["geo"]) for (auto& p : g["points"]) if (p["pos"] == q["pos"]) return json(p["p"]); return json{1e9, 1e9}; };
+    const json mid = use(side, 3), c = use(hole, 3), up = use(post, 1), ring = use(hole, 0);
+    CHECK(ring["geo"] == c["geo"] && ring["pos"] == 0 && use(side, 3) == mid && sk(s, b)["geos"].size() == 4); const json now = sk(s, b); for (auto& g : now["geos"]) CHECK(g["construction"].get<bool>() && !g["free"].get<bool>());
+    NEAR(at(mid)[0], 20, 1e-6); NEAR(at(c)[1], 8, 1e-6); CHECK(at(up)[0].get<double>() < 1e8);
+    err(s, {{"cmd", "sketch.use"}, {"body", hole["body"]}, {"edge", hole["edge"]}, {"pos", 1}}); err(s, {{"cmd", "sketch.use"}, {"body", pad}, {"edge", 99}});
+    // All edges for the snap, also those that are not on the plane. The middle follows the solid.
+    CHECK(ok(s, {{"cmd", "sketch.snap"}, {"point", {20.2, 20.1}}, {"radius", 1}, {"mask", 2}, {"all", true}})["hits"].size() == 1);
+    ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "sketch.set_value"}, {"sketch", a}, {"constraint", w}, {"expr", "60"}}); s.wait(); noErrors(s); ok(s, {{"cmd", "sketch.open"}, {"sketch", b}}); NEAR(at(mid)[0], 30, 1e-6);
+    ok(s, {{"cmd", "solid.set"}, {"body", pad}, {"hidden", true}}); s.wait(); CHECK(ok(s, {{"cmd", "sketch.model"}})["lines"].empty());
+}
 // The sides on which a solid can stand. The bottom of a pocket is not one of them.
 static void printSidesTest() {
     Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"]; noErrors(s);
@@ -5144,6 +5168,7 @@ static void renameKeepsNumbers() {
     noErrors(ref); NEAR(vol(q), vol(ref), 1e-8);
 }
 
+#include "datum_tests.inc"
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     // Each run has its own folder for the files. If two runs use the same file, one of them reads a damaged STEP file, and OpenCASCADE can then stop the program.
@@ -5173,7 +5198,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},
@@ -5291,6 +5316,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"faces after two changes", facesAfterTwoChanges},
         {"faces of an inserted part", facesOfInsertedPart},
         {"patterned shell", patternedShell}, {"tube openings", tubeOpenings}, {"remove a shape", removeShape},
+        {"construction rules", datumRules}, {"construction uses", datumUses}, {"construction solids", frameTest},
         {"speed", speed},
     };
     if (n > 1 && std::string(args[1]) == "--list") { std::set<std::string> all; for (auto& [name, f] : t) if (all.insert(name).second) std::printf("%s\n", name); return 0; }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The document: the version of the file, and how the core reads and writes it.
 #include "session_util.h"
+#include "datum.h"
 namespace vrcad {
 json areasJson(const std::vector<AreaRef>& v) { json o = json::array(); for (auto& a : v) o.push_back({{"edges", a.edges}, {"at", {a.at.x, a.at.y}}}); return o; }
 std::vector<AreaRef> areasOf(const json& p) { std::vector<AreaRef> v; for (auto& a : refs(p, "areas")) v.push_back({a.at("edges").get<std::set<int>>(), {a.at("at").at(0), a.at("at").at(1)}}); return v; }
@@ -106,6 +107,8 @@ static const std::set<std::string> kNew9 = {
 };
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
+    if (!frames(d).empty()) return 17;
+    for (auto& f : d.features) if (f.type == "datum" || (f.part && fileVersion(f.part->doc()) > 16)) return 17;
     for (auto& f : d.features) if (f.type == "remove" || (f.part && fileVersion(f.part->doc()) > 15)) return 16;
     for (auto& v : d.vars) if (newFunction(v.expr)) return 15;
     for (auto& x : d.joints) if (const int g = num(x, "gear")) for (auto& y : d.joints) if ((y["id"] == x["id"] || y["id"] == g) && y["kind"] == "slide") return 15;
@@ -188,6 +191,7 @@ json solidLook(const json& j) {
         for (auto& x : c) x = (char)std::tolower((unsigned char)x); o["color"] = c;
     }
     if (flag(j, "hidden")) o["hidden"] = true;
+    if (flag(j, "frame")) o["frame"] = true;
     if (const std::string n = text(j, "material"); !n.empty()) { if (n.size() > 100) bad("The name is too long"); o["material"] = n; }
     if (j.contains("density") && !j["density"].is_null()) { if (!j["density"].is_number() || !(j["density"].get<double>() >= 0 && j["density"].get<double>() <= 100)) bad("The density must be from 0 to 100 grams for each cubic centimetre"); if (j["density"].get<double>() > 0) o["density"] = j["density"]; }
     if (j.contains("print")) { sig(j["print"].at("sig")); if (j["print"].contains("t")) trsf(j["print"]["t"]); o["print"] = j["print"]; }
@@ -238,20 +242,21 @@ void sculptureUse(const json& j, Sculpture& s) {
 Document documentFromJson(const json& j, int level) {
     if (level > Inserted::kMostLevels) bad("The part has too many parts in parts");
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
-    if (j.at("version").get<int>() > 16) bad("The file is from a newer version of the app");
+    if (j.at("version").get<int>() > 17) bad("The file is from a newer version of the app");
     Document d; d.nextId = j.at("next");
     for (auto& v : j.at("vars")) d.vars.push_back({v.at(0), v.at(1)});
     for (auto& o : j.at("features")) {
         Feature f; f.id = o.at("id"); f.type = o.at("type"); f.name = o.at("name"); f.suppressed = o.at("off"); f.p = o.at("p");
         if (!kNames.count(f.type)) bad("Unknown feature: " + f.type);
         if (!f.p.is_object() || (f.p.contains("now") && !f.p["now"].is_object())) bad("The file is damaged");
-        if ((f.p.contains("face_sig") || f.p.contains("edge_sig") || f.p.contains("across_sig") || f.p.contains("corners")) && !f.p.contains("frame") && !f.p.contains("start")) bad("The file is damaged");
+        if ((f.p.contains("face_sig") || f.p.contains("edge_sig") || f.p.contains("across_sig") || f.p.contains("corners") || f.p.contains("datum")) && !f.p.contains("frame") && !f.p.contains("start")) bad("The file is damaged");
         for (auto* k : {"frame", "start", "home"}) if (f.p.contains(k)) try { fromFrame(f.p[k]); } catch (...) { bad("The file is damaged"); }
         if (f.type == "sketch") f.sketch = std::make_shared<Sketch>(sketchFrom(o.at("sketch")));
         if (f.type == "import" && o.contains("part")) {
             f.part = Inserted::make(documentFromJson(o["part"], level + 1));
             if (f.p.contains("set")) { if (!f.p["set"].is_object()) bad("The file is damaged"); for (auto& [k, x] : f.p["set"].items()) if (!x.is_string()) bad("The file is damaged"); }
         } else if (f.type == "import") f.solid = std::make_shared<Imported>("", o.at("brep").get<std::string>());
+        if (f.type == "datum") datumCheck(f.p);
         if (f.type == "mesh") f.cage = cageFrom(o.at("mesh"));
         if (f.p.contains("follows")) if (const Feature* q = d.find(num(f.p, "follows")); !f.sketch || !q || !q->sketch) bad("The file is damaged");
         d.features.push_back(f);

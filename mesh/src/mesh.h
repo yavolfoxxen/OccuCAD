@@ -99,8 +99,10 @@ void selectOpen(const Mesh& m, Selection& s);           // The open edges. The s
 void selectLoop(const Mesh& m, Selection& s);           // Edges: the line of edges through each one. Points: the line through two adjacent points. Faces: the strip through two adjacent faces.
 void selectFlat(const Mesh& m, Selection& s, double degrees);      // The connected faces with almost the same direction
 void selectCorners(const Mesh& m, Selection& s, double degrees);   // The edges where the surface has a corner. The selection becomes edges.
-void selectBorder(const Mesh& m, Selection& s);         // The edges around the selected faces
 struct Element { int item = -1; Edge edge{-1, -1}; };   // A point or a face, or an edge
+void selectSimilar(const Mesh& m, Selection& s, double part);   // Points with the same number of edges, edges with the same length, faces with the same area and corners
+void selectSecond(const Mesh& m, Selection& s, Element from);   // Keeps every second element of the selection, counted from "from"
+void selectBorder(const Mesh& m, Selection& s);         // The edges around the selected faces
 void selectPath(const Mesh& m, Selection& s, Element from, Element to);   // Adds the shortest path
 Selection loopAt(const Mesh& m, Kind kind, Element at, V from, V dir);    // The loop through this element. The ray selects one of its edges.
 void selectRing(const Mesh& m, Selection& s);           // The edges that a loop cut would divide
@@ -124,7 +126,7 @@ std::vector<V> pointNormals(const Mesh& m, const Selection& s);   // For each po
 // --- Tools. Each tool gives an Error and changes nothing if it is not possible. ---
 void extrude(Mesh& m, Selection& s, double distance, bool each);
 void inset(Mesh& m, Selection& s, double distance, bool each);
-void bevel(Mesh& m, Selection& s, double width);
+void bevel(Mesh& m, Selection& s, double width, int steps = 1);   // steps: with 2 or more, the result is round.
 double largestBevel(const Mesh& m, const Selection& s);
 void loopCut(Mesh& m, Selection& s, Edge at, int cuts, double position);     // position: 0 to 1 from the first point of "at", only for one cut
 std::vector<std::vector<V>> loopCutLines(const Mesh& m, Edge at, int cuts, double position);
@@ -135,6 +137,16 @@ double circleRadius(const Mesh& m, const Selection& s);
 void circle(Mesh& m, const Selection& s, double radius);   // Puts the points of each closed line on a circle
 void poke(Mesh& m, Selection& s);                       // A point in the middle of each face, with triangles around it
 void splitTriangles(Mesh& m, Selection& s);             // The selected faces, or all
+// Turns the selected faces or edges about an axis and makes faces on their way. rise: the movement along the axis.
+void spin(Mesh& m, Selection& s, V point, V axis, double degrees, int steps, double rise);
+void thicken(Mesh& m, Selection& s, double d);          // The selected faces, or all, become a plate. d is less than 0: to the outside
+void wireFrame(Mesh& m, Selection& s, double width);    // Bars at the edges. Only the selected faces, or all, get an opening.
+void gridFill(Mesh& m, Selection& s);                   // Faces with four corners in a hole or in place of one face
+void rip(Mesh& m, Selection& s);                        // Opens the mesh along the selected edges, or around the selected faces
+Mesh separate(Mesh& m, Selection& s);                   // Takes the selected faces out of the mesh and gives them back.
+enum class Form { Bend, Twist, Taper, Lean, Ball };
+// Changes the form along an axis. value: degrees, or for Taper and Ball a part. other: to the other side direction
+void deform(Mesh& m, const Selection& s, Form form, int axis, bool other, double value);
 void connect(Mesh& m, Selection& s);                    // Divides faces between two selected points
 void divide(Mesh& m, Selection& s);                     // Four faces from one, or a point in the middle of each edge
 void planeCut(Mesh& m, Selection& s, V point, V normal);   // New edges where a plane cuts the faces

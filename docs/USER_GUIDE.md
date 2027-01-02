@@ -15,6 +15,7 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 | Trigger | Set a point, select, or push a key on a panel |
 | B, hold | Open the tool wheel. Move the hand to a tool. Release B. |
 | B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
+| A, short push | In a sketch: show or hide the geometry of the model |
 | A, hold | In a sketch: snap. In a pad or a pocket: stop at a face |
 | A, push | In the part: continue to the next step. If there is no tool, start the last tool again. |
 | Grip, hold | Slow, accurate pointer |
@@ -141,9 +142,23 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces, Screw post |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
-| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room, In front of me. |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Construction. In "Construction": Construction plane, Construction axis, Construction point, Sketch on shape, Construction solid, Show construction. In "View": Section view, Measure, Magnifier, Fit view, True size, Real room, In front of me. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
+- **Construction objects:** planes, axes, points and solids to build on. They are not part of the product, and no file for a printer has them. They follow the part when a size changes.
+  - Start "Construction plane", "Construction axis" or "Construction point". Move the thumbstick up or down to change between the three.
+  - Select the elements that give the object: points, lines, faces or planes. The app finds the type from your selection and shows the result. Push A to accept.
+  - Move the thumbstick left or right if there is more than one result, for example two tangent planes.
+  - Push the thumbstick in to type a value. The purple key selects distance, angle or position.
+  - Plane at a distance: select one face, and type the distance or pull the arrow.
+  - Plane at an angle: select a face and an edge, and type the angle.
+  - Plane between two faces or two axes: select the two.
+  - Tangent plane: select a round face, and a face, an edge, a point or a second round face.
+  - Axis of a hole: select the round face. Axis where two faces meet: select the two faces.
+  - Point: select a corner, the middle of an edge, a round edge for its centre, or a line and a face.
+  - Then draw a sketch on a construction plane, or use it for "Mirror", "Split solid" or the end of a pad. Use a construction axis for a pattern or "Revolve". A pipe can go through construction points.
+  - The table of the object changes its values. "Change elements" selects new elements.
+  - "Construction solid" makes the selected solid a frame: you can use its faces and edges, but it is not in the files.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
 - **Inclined sides:** while you pull a pad or a pocket, push "Inclined sides" on the hand panel and type an angle. With a positive angle, the shape becomes smaller away from the sketch, and its holes become larger. This is useful for a part that comes out of a mold, a funnel or a raised letter. The preview shows straight sides and the angle. The row "Angle of the sides" in the table of the feature changes it later. If the sides touch before the end, the error gives the largest possible length.
 - **Thin wall:** draw one line, or some connected lines, and type a thickness. It is not necessary to draw the two sides of the wall. While you pull, move the thumbstick left or right: the thickness goes to the two sides of the line, to one side or to the other side. Walls that touch or cross become one shape. A closed shape becomes a tube. For a groove, start "Pocket" and then push "Thin wall" on the hand panel. The table of the feature can change the thickness and the side.
@@ -259,6 +274,18 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Copy sketch:** select a sketch, and then a plane or a flat face. Move the thumbstick up or down to select the type of copy. An independent copy does not change with the first sketch. A copy that follows gets each change of the first sketch. "Edit sketch" on this copy opens the first sketch. To stop this, push "Make independent" in its table.
 
 ## Measure
+
+To measure between points:
+
+1. Open the wheel. Select "Data", then "View", then "Measure". You can also say "measure".
+2. Point to a corner, the middle of an edge, a centre, an edge or a face, and pull the trigger. For a point of the surface, move the thumbstick up or down first.
+3. Set the second end. The view shows the distance, and its parts along X (red), Y (green) and Z (blue).
+4. For an angle, set a third point. The angle is at the second point.
+5. Push A to start again, or B to stop.
+
+The distance from a point to a flat face goes to the plane of the face, also outside of the face. After a change of the part, set the ends again.
+
+To measure faces and edges without a tool:
 
 1. Stop the tool with B.
 2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the size of the solid along X, Y and Z, and its volume. If the solid has a material, it shows the weight.
@@ -591,7 +618,18 @@ In a free view, the same thumbstick turns the model by 15 degrees. When you rele
 
 The pointer goes to near points automatically. To stop this, push "Auto snap" on the hand panel.
 
-In a sketch on a solid, the pointer also goes to the edges, corners and hole centers of the solid. If you set a point there, the app copies the edge as a guide line and connects the point to it. The guide line follows the solid. The pointer finds the edges on the sketch plane. If the plane has no edges, it finds all edges of the solids before the sketch. To stop this, push "Solid snap" on the hand panel.
+In a sketch on a solid, the pointer also goes to the edges, corners and hole centers of the solid. If you set a point there, the app copies the edge as a guide line and connects the point to it. The guide line follows the solid. The pointer finds the edges on the sketch plane. If the plane has no edges, it finds all edges of the solids before the sketch. To stop this, use the switch "Solid snap" in "Snap types".
+
+To turn one type of snap on or off, push "Snap types" on the hand panel. The switches are for points, middles, centres, quarter points, intersections, tangents, right angles, parallels, lines, level lines, the grid, the scan and the picture. The switches stay set. You can also say "tangent snap".
+
+To use all geometry of the model, push A for a short time. This shows the lines, corners, middles and centres of all visible solids before the sketch, in violet. The app shows them at a right angle to the sketch plane, also if they are above or below it. A line that is at a right angle to the plane is a point.
+
+1. Point to a violet element. The app shows its length or its diameter.
+2. Pull the trigger to select it. It becomes a guide line that follows the solid.
+3. Select a tool, for example "Dimension", "Tangent" or "Mirror". You can also start the tool first.
+4. Push A again to hide the geometry. The selected elements stay.
+
+While the geometry shows, the drawing tools also snap to it.
 
 1. Hold A to select a snap yourself. The app shows all the possible points.
 2. Move the thumbstick left or right to go to the next point.
@@ -604,6 +642,7 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 |---|---|
 | Blue line | The line can move. |
 | Green line | The line cannot move. |
+| Violet line | The line is from the model and follows it. |
 | Red constraint | The constraint is in conflict, or it is not necessary. Select it and delete it. After an error, the red constraints are those that do not agree with the last change. They stay red until the sketch changes. |
 
 - To move a point or a line, pull it with the trigger. To stop the pull and put it back, push B. To change the radius of a circle or an arc, pull its edge.
@@ -1114,6 +1153,13 @@ If you know Blender:
 | S, Z, 0 | "Scale elements" for only Z, with 0 % |
 | To Circle | "Make circle" |
 | Poke Faces | "Point in face" |
+| H, Shift H, Alt H | "Hide elements", "Hide others", "Show hidden" |
+| Spin, Screw | "Spin" |
+| V | "Rip" |
+| P | "Separate" |
+| Solidify | "Thicken" |
+| Shear, To Sphere | "Lean", "Make ball" |
+| Checker Deselect | "Select every second" |
 
 A mesh must be closed, or it is not a solid. Open edges are red. "Show open edges" selects them. "Close holes" closes all holes, and "Fill" closes one hole.
 

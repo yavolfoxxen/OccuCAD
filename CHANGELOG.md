@@ -10,6 +10,15 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
   - "Pose" moves all clay without the mask. "Bend clay", "Twist all", "Taper clay" and "Stretch clay" change all of the clay (#653, #654).
   - "Divide clay" and "Shell from the mask" make a new sculpture (#655, #656).
   - More shapes for the tip, and a smaller or softer mask (#657, #658).
+- "Model geometry" shows the lines, corners, middles and centres of the model in a sketch, in violet. Push A for a short time to show or hide them. Select them for a constraint, a size or a mirror. They follow the solid. No person tested this in a headset (#641).
+- "Snap types" on the hand panel has a switch for each type of snap, for example tangent, middle or grid. The switches stay set. "Solid snap" is now in this table (#641).
+- Correction: the spoken words "snap" and "solid snap" did nothing (#641).
+- Correction: a draft beside the tip of a cone, and a fillet at a corner without a common edge, do not stop the app (#595).
+- "Measure" in "View": set two ends to see the distance, also along X, Y and Z. An end can be a corner, the middle of an edge, a centre, a point of a surface, an edge or a face. Three points give an angle (#633). No person tested this in a headset.
+- If you select three or more edges or faces, the hand panel shows their full length or area (#633). No person tested this in a headset.
+- "Construction plane", "Construction axis" and "Construction point" make objects to build on. Select elements, and the app finds the type: at a distance, at an angle, between two faces or axes, tangent, through points, and more. Use them for sketches, mirrors, patterns, turned shapes, pipes and the end of a pad. "Construction solid" makes a solid only a help. The files for a printer do not have these objects. No person tested this in a headset.
+- "Sketch on shape" is now in the group "Construction" of "Planes".
+- More mesh tools: a round "Bevel" (thumbstick up), "Spin", "Thicken", "Wire frame", "Fill with grid", "Rip", "Separate", "Bend", "Twist", "Taper", "Lean", "Make ball", "Select similar", "Select every second", "Hide elements", "Hide others" and "Show hidden". No person tested this in a headset.
 
 ## 0.28.0 (2027-01-02)
 

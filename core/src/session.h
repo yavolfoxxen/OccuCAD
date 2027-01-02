@@ -87,7 +87,9 @@ struct Cut { int back = 0; gp_Ax3 plane; TopoDS_Shape solid; gp_Trsf move; };   
 struct Result {
     std::map<int, BodyResult> bodies;
     std::map<int, std::string> errors;     // feature id to text
-    std::map<int, gp_Ax3> planes;          // sketch id to plane
+    std::map<int, gp_Ax3> planes;          // sketch id to plane. Also the construction objects: the Z direction is the normal or the axis
+    struct DatumInfo { double size = 0; int solutions = 1; };
+    std::map<int, DatumInfo> datums;
     std::map<int, json> now;               // feature id to the newest data of its faces and edges
     // Sketches that moved because a projected edge moved: the old sketch and the new sketch.
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::shared_ptr<const Sketch>>> moved;
@@ -199,9 +201,10 @@ private:
     std::string groupName_, nameFrom_;     // The name from group.begin, and the command that gave the name of the last undo step
     std::string stepName(const std::string& cmd, const json& c, const json& r, const Document& was) const;
     // The edges of the solids before the open sketch, on its plane. The snap uses them.
-    struct SolidEdges { int sketch = 0; gp_Ax3 plane; std::map<int, TopoDS_Shape> bodies; std::vector<Geometry> geos; std::vector<std::pair<int, int>> source; };
+    struct SolidEdges { int sketch = 0; bool all = false; int version = 0; gp_Ax3 plane; std::map<int, TopoDS_Shape> bodies; std::vector<Geometry> geos; std::vector<std::pair<int, int>> source; };
     SolidEdges solidEdges_;
-    const SolidEdges& solidEdges();
+    const SolidEdges& solidEdges(bool all = false);   // all: also the edges that are not on the plane
+    json modelLines(const json& c);                    // model_lines.cpp
     bool dragging_ = false;   // A live drag keeps the last value of "closed". The test for a closed shape is slow.
     const SolveResult& solved(const Feature& f, const std::map<std::string, double>& vars);
     bool group_ = false, groupUsed_ = false;
@@ -253,6 +256,9 @@ private:
     std::vector<Joint> joints(const json& all);
     json jointCmd(const std::string& op, const json& c);
     json printSides(int body);   // print_sides.cpp
+    void datumFields(Feature& f, const json& c, bool edit);   // cmd_datum.cpp
+    json datumPreview(const json& c);
+    void setFrame(int body, bool on);
     json deleteSolid(const json& c); void dropFeatures(const std::set<int>& gone);   // solid_delete.cpp
     json pictureCmd(const std::string& op, const json& c);
     bool hidden(int feature) const { for (size_t i = doc_.visible(); i < doc_.features.size(); ++i) if (doc_.features[i].id == feature) return true; return false; }

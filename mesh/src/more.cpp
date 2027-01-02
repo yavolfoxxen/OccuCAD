@@ -168,6 +168,25 @@ void selectPath(const Mesh& m, Selection& s, Element a, Element b) {
     if (back[(size_t)to] < 0) throw Error("The two elements are not connected");
     for (int i = to; i >= 0; i = back[(size_t)i]) if (s.kind == Kind::Point) s.points.insert(i); else if (s.kind == Kind::Face) s.faces.insert(i); else s.edges.insert(edges[(size_t)i]);
 }
+void selectSimilar(const Mesh& m, Selection& s, double part) {
+    if (s.empty()) throw Error("Select one element or more"); const Topology t(m); auto near = [&](double a, double b) { return std::fabs(a - b) <= part * std::max(a, b) + 1e-12; };
+    if (s.kind == Kind::Point) { std::set<size_t> n; for (int i : s.points) n.insert(t.pointPoints[(size_t)i].size()); for (size_t i = 0; i < m.points.size(); ++i) if (n.count(t.pointPoints[i].size())) s.points.insert((int)i); return; }
+    std::vector<std::pair<size_t, double>> want; auto fits = [&](size_t n, double x) { return std::any_of(want.begin(), want.end(), [&](auto& w) { return w.first == n && near(w.second, x); }); };
+    if (s.kind == Kind::Edge) { auto size = [&](Edge e) { return length(at(m, e.first) - at(m, e.second)); }; for (auto& e : s.edges) if (!fits(0, size(e))) want.push_back({0, size(e)}); for (auto& [e, f] : t.edges) if (fits(0, size(e))) s.edges.insert(e); return; }
+    auto area = [&](size_t f) { V n; auto& c = m.faces[f]; for (size_t i = 1; i + 1 < c.size(); ++i) n += cross(at(m, c[i]) - at(m, c[0]), at(m, c[i + 1]) - at(m, c[0])); return length(n) / 2; };
+    for (int f : s.faces) if (const size_t n = m.faces[(size_t)f].size(); !fits(n, area((size_t)f))) want.push_back({n, area((size_t)f)});
+    for (size_t f = 0; f < m.faces.size(); ++f) if (fits(m.faces[f].size(), area(f))) s.faces.insert((int)f);
+}
+void selectSecond(const Mesh& m, Selection& s, Element from) {
+    if (s.size() < 3) throw Error("Select three elements or more"); const Topology t(m); const Selection was = s; s.clear();
+    auto go = [&](auto& all, auto& out, auto start, auto near) {   // Counts the steps from the start in each connected group.
+        std::map<std::decay_t<decltype(start)>, int> n; auto walk = [&](auto b) { std::queue<std::decay_t<decltype(start)>> q; q.push(b); n[b] = 0; while (!q.empty()) { const auto i = q.front(); q.pop(); near(i, [&](auto k) { if (all.count(k) && !n.count(k)) { n[k] = n[i] + 1; q.push(k); } }); } };
+        if (all.count(start)) walk(start); for (auto& i : all) if (!n.count(i)) walk(i); for (auto& [i, k] : n) if (k % 2 == 0) out.insert(i);
+    };
+    if (was.kind == Kind::Point) go(was.points, s.points, from.item, [&](int i, auto f) { for (int k : t.pointPoints[(size_t)i]) f(k); });
+    else if (was.kind == Kind::Face) go(was.faces, s.faces, from.item, [&](int i, auto f) { auto& c = m.faces[(size_t)i]; for (size_t k = 0; k < c.size(); ++k) for (int o : t.edges.at(edgeOf(c[k], c[(k + 1) % c.size()]))) f(o); });
+    else go(was.edges, s.edges, from.edge, [&](Edge e, auto f) { for (int p : {e.first, e.second}) for (int k : t.pointPoints[(size_t)p]) f(edgeOf(p, k)); for (int k : t.edges.at(e)) if (auto& c = m.faces[(size_t)k]; c.size() == 4) for (size_t i = 0; i < 4; ++i) if (edgeOf(c[i], c[(i + 1) % 4]) == e) f(edgeOf(c[(i + 2) % 4], c[(i + 3) % 4])); });
+}
 Selection loopAt(const Mesh& m, Kind kind, Element h, V o, V d) {
     Edge best = h.edge; d = unit(d);
     if (kind != Kind::Edge) {   // The edge of this element that is nearest to the ray
