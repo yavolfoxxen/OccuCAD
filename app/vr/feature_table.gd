@@ -384,6 +384,15 @@ func press(k: String, a: String) -> void:
 				ui._show_table("feature", false)
 		"second_gear":
 			var gid: int = ui._shown
+			if a == "worm":
+				ui.ask("Number of starts of the worm", "1", func(e: String) -> void:
+					var r := {}
+					for c: Dictionary in GearTool.worm(ui.state["features"], gid, e):
+						r = ui.exec(c)
+						if not r.get("ok", false):
+							return
+					_made(r), "")
+				return
 			ui.ask("Number of teeth of the rack" if a == "rack" else "Number of teeth of the second gear", "20" if not ui._feature(gid).get("internal", false) else "12", func(e: String) -> void:
 				_made(ui.exec(GearTool.rack(ui.state["features"], gid, e) if a == "rack" else GearTool.second(ui.state["features"], gid, e))), "")
 		"bevel_gear":
@@ -578,6 +587,8 @@ static func _chamfer_type(f: Dictionary) -> int:
 static func _size_name(f: Dictionary, k: String) -> String:
 	if f.get("type") == "gear" and k == "height" and GearTool.is_bevel(f):
 		return "Length of the teeth"
+	if f.get("type") == "gear" and f.get("worm", false) and k in ["teeth", "height"]:
+		return "Number of starts" if k == "teeth" else "Length"
 	return "Height of the bar" if k == "rim" and f.get("rack", false) else "Width" if k == "pin_size" and f.get("shape", "round") != "round" else SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
 
 ## Shows the table of a new feature.

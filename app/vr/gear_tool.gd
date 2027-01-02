@@ -6,16 +6,28 @@ const U := preload("util.gd")
 
 ## The buttons at the bottom of the table of a gear. A ring has no clone, because two rings do not turn together.
 static func buttons(f: Dictionary) -> Array:
-	if f.get("rack", false):   # The core does not put a gear beside a rack.
+	if f.get("rack", false) or f.get("worm", false):   # The core does not put a gear beside them.
 		return []
 	var green := Color("20734a")
 	if is_bevel(f):   # The first gear has the number of teeth of the second one.
 		return [{"id": "bevel_gear", "text": "Add the second gear", "w": 0.45, "align": 1, "bg": green}]
 	var ring: bool = f.get("internal", false)
-	return ([] if ring else [{"id": "clone_gear", "text": "Clone", "w": 0.2, "align": 1, "bg": green}]) + [{"id": "second_gear", "text": "Add a gear that fits", "w": 0.45, "align": 1, "bg": green}] + ([] if ring else [{"id": "second_gear:rack", "text": "Add a rack", "w": 0.3, "align": 1, "bg": green}])
+	var out := [] if ring else [{"id": "clone_gear", "text": "Clone", "w": 0.18, "align": 1, "bg": green}]
+	out.append({"id": "second_gear", "text": "Add a gear", "w": 0.27, "align": 1, "bg": green})
+	if not ring:
+		out.append({"id": "second_gear:rack", "text": "Add a rack", "w": 0.25, "align": 1, "bg": green})
+		if can_have_worm(f):
+			out.append({"id": "second_gear:worm", "text": "Add a worm", "w": 0.27, "align": 1, "bg": green})
+	return out
+
+## A worm needs slanted teeth, and only the first gear can change its slant.
+static func can_have_worm(f: Dictionary) -> bool:
+	return not f.get("herringbone", false) and (not f.has("mate") or str(f.get("usual", {}).get("helix", 0)).to_float() != 0.0)
 
 ## The sizes that the user can add. Without them, a second gear has the values of the first gear.
 static func more_sizes(f: Dictionary) -> Array:
+	if f.get("worm", false):
+		return ["height", "backlash", "bore"]
 	if is_bevel(f):
 		return ["height", "backlash", "bore"] if f.has("mate") else ["bevel", "shaft", "pressure", "backlash", "angle", "bore"]
 	var bevel := ["bevel"] if has_option(f, "bevel") else []
@@ -26,7 +38,7 @@ static func is_bevel(f: Dictionary) -> bool:
 
 ## False if this option is not for this gear.
 static func has_option(f: Dictionary, o: String) -> bool:
-	if is_bevel(f):
+	if is_bevel(f) or f.get("worm", false):
 		return false
 	match o:
 		"bevel":
@@ -42,6 +54,14 @@ static func has_option(f: Dictionary, o: String) -> bool:
 ## A rack is a straight bar with teeth. It touches the circle of the first gear.
 static func rack(all: Array, id: int, teeth: String) -> Dictionary:
 	return second(all, id, teeth).merged({"rack": true})
+
+const SLANT := "5.739"   # The worm of a straight gear then has a diameter of 10 modules, which is usual.
+
+## The commands for a worm. A gear with straight teeth first gets a small slant.
+static func worm(all: Array, id: int, starts: String) -> Array:
+	var f := _of(all, id)
+	var first: Array = [{"cmd": "feature.edit", "feature": id, "helix": SLANT}] if not f.has("mate") and str(f.get("helix", "0")) == "0" else []
+	return first + [second(all, id, starts).merged({"worm": true})]
 
 ## A gear with the same teeth and the same hole.
 static func clone(all: Array, id: int) -> Dictionary:

@@ -38,13 +38,13 @@ P2 turned(P2 p, double a) { return {p.x * std::cos(a) - p.y * std::sin(a), p.x *
 // Half of one space between two teeth, from the end of the root circle to the tip. The middle of the space is on the X axis, and y is positive.
 struct Half { std::vector<P2> corner, side; P2 middle{}; double root = 0, tip = 0; };   // The corner of an internal gear is an arc: its start, a point on it, and its end.
 struct Tooth {   // m, a and backlash are in the plane of the outline. deep: the module for the height of the teeth. With slanted teeth, it is smaller than m.
-    double m, a, r, rb, z; double backlash, deep;
+    double m, a, r, rb, z; double backlash, deep; int steps = 8;
     // Half of the angle of the space at the radius R
     double outside(double R) const { return kPi / (2 * z) + backlash / (2 * r) + inv(std::acos(std::min(1.0, rb / R))) - inv(a); }
     double inside(double R) const { return kPi / (2 * z) + backlash / (2 * r) - inv(std::acos(std::min(1.0, rb / R))) + inv(a); }
     std::vector<P2> flank(double from, double to, bool ring) const {   // Equal steps of the angle along the involute
         const double t0 = std::sqrt(std::max(0.0, from * from / (rb * rb) - 1)), t1 = std::sqrt(to * to / (rb * rb) - 1); std::vector<P2> o;
-        for (int i = 0; i <= 8; ++i) { const double t = t0 + (t1 - t0) * i / 8, R = i == 0 ? from : i == 8 ? to : rb * std::hypot(1, t); o.push_back(polar(R, ring ? inside(R) : outside(R))); } return o;
+        for (int i = 0; i <= steps; ++i) { const double t = t0 + (t1 - t0) * i / steps, R = i == 0 ? from : i == steps ? to : rb * std::hypot(1, t); o.push_back(polar(R, ring ? inside(R) : outside(R))); } return o;
     }
 };
 // The shape that the standard rack cuts. A gear with few teeth has an undercut, so that the tip of the other gear does not touch it.
@@ -83,9 +83,10 @@ BevelSize bevelSize(const GearShape& g) {
     return {cone, side, side * std::cos(cone) + kBase * g.module * std::sin(cone)};
 }
 GearSize gearSize(const GearShape& g) {
-    if (g.teeth < (g.rack ? 2 : 6) || g.teeth > 400) fail(g.rack ? "The number of teeth must be from 2 to 400" : "The number of teeth must be from 6 to 400"); if (!(g.module >= 0.05)) fail("The module must be 0.05 mm or more");
+    if (g.worm && (g.teeth < 1 || g.teeth > 12)) fail("A worm must have from 1 to 12 starts");
+    if (!g.worm && (g.teeth < (g.rack ? 2 : 6) || g.teeth > 400)) fail(g.rack ? "The number of teeth must be from 2 to 400" : "The number of teeth must be from 6 to 400"); if (!(g.module >= 0.05)) fail("The module must be 0.05 mm or more");
     if (!(g.pressure >= 10 && g.pressure <= 35)) fail("The pressure angle must be from 10 to 35 degrees"); if (g.backlash < 0 || g.backlash > g.module) fail("The backlash must be from zero to one module");
-    if (!(std::fabs(g.helix) <= 45)) fail("The slant of the teeth must be from -45 to 45 degrees");
+    if (!(std::fabs(g.helix) <= (g.worm ? 89 : 45))) fail("The slant of the teeth must be from -45 to 45 degrees");
     if (g.bevel) {
         if (g.bevel < 6 || g.bevel > 400) fail("The number of teeth must be from 6 to 400"); if (g.internal || g.rack || g.helix != 0) fail("A bevel gear has straight teeth on the outside"); if (!(g.shaft >= 20 && g.shaft <= 160)) fail("The angle between the axes must be from 20 to 160 degrees");
         const BevelSize b = bevelSize(g); const double k = std::cos(b.cone), q = g.module * g.teeth; if (!(g.height < 0.7 * b.side)) fail("The teeth are too long for this bevel gear");
@@ -96,7 +97,7 @@ GearSize gearSize(const GearShape& g) {
 TopoDS_Shape makeGear(const gp_Ax3& ax, const GearShape& g) {
     const GearSize size = gearSize(g); if (!(g.height > 1e-6)) fail("The height must be more than zero");
     const double slant = std::cos(g.helix * kPi / 180), press = flatPressure(g); const BevelSize cone = g.bevel ? bevelSize(g) : BevelSize{}; const double lean = std::cos(cone.cone);   // The back cone, made flat, is a part of a gear with teeth / lean teeth.
-    const Tooth t = g.bevel ? Tooth{g.module, press, size.pitch / 2 / lean, size.pitch / 2 / lean * std::cos(press), g.teeth / lean, g.backlash, g.module} : Tooth{g.module / slant, press, size.pitch / 2, size.pitch / 2 * std::cos(press), (double)g.teeth, g.backlash / slant, g.module}; const Half h = g.internal ? ring(t) : cut(t);
+    const Tooth t = g.bevel ? Tooth{g.module, press, size.pitch / 2 / lean, size.pitch / 2 / lean * std::cos(press), g.teeth / lean, g.backlash, g.module} : Tooth{g.module / slant, press, size.pitch / 2, size.pitch / 2 * std::cos(press), (double)g.teeth, g.backlash / slant, g.module, g.worm ? 32 : 8}; const Half h = g.internal ? ring(t) : cut(t);
     const double step = 2 * kPi / t.z, half = std::atan2(h.side.back().y, h.side.back().x); if (!(step / 2 - half > 1e-4 * step)) fail("The teeth have no width at the tip. Decrease the backlash or the pressure angle");
     if (g.bevel) try {
         const double turn = 2 * kPi / g.teeth, begin = g.angle * kPi / 180 + turn / 2; std::vector<std::vector<ConePoint>> o;
@@ -135,7 +136,8 @@ TopoDS_Shape makeGear(const gp_Ax3& ax, const GearShape& g) {
         }
         if (g.helix != 0) {
             if (!g.internal && g.bore > size.root - 0.02 * g.module) fail("The hole is too large for this gear"); const double turn = std::tan(g.helix * kPi / 180) / t.r;
-            const std::vector<Level> levels = g.twice ? std::vector<Level>{{0, 0}, {g.height / 2, turn * g.height / 2}, {g.height, 0}} : std::vector<Level>{{0, 0}, {g.height, turn * g.height}};
+            std::vector<Level> levels = g.twice ? std::vector<Level>{{0, 0}, {g.height / 2, turn * g.height / 2}, {g.height, 0}} : std::vector<Level>{{0, 0}};
+            if (!g.twice) { const int n = std::max(1, (int)std::ceil(std::fabs(turn) * g.height / kPi - 1e-9)); for (int i = 1; i <= n; ++i) levels.push_back({g.height * i / n, turn * g.height * i / n}); }   // OpenCASCADE has problems with a face of more than one turn.
             return twistedSolid(ax, all, levels, g.internal ? size.root / 2 + (g.rim > 0 ? g.rim : 2.5 * g.module) : g.bore / 2, g.internal);
         }
         BRepBuilderAPI_MakeWire w; for (auto& e : all) w.Add(e); if (!w.IsDone()) fail("A gear with these values is not possible");

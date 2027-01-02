@@ -150,7 +150,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `solid_table.gd` | The tables of the solids: names, colors, materials and weight |
 | `history_table.gd` | The history: the sequence of the features, and the place for new features |
 | `grid_box_tool.gd` | "Grid box": its questions, its command and its rows in the table |
-| `gear_tool.gd` | "Clone" and "Add a gear that fits": a second gear that turns with a first gear |
+| `gear_tool.gd` | "Clone", "Add a gear", "Add a rack", "Add a worm" and "Add the second gear" (bevel): a second gear that turns with a first gear |
 | `post_tool.gd` | "Screw post": the height, the screw, the command and its rows in the table |
 | `hinge_tool.gd` | "Printed hinge": the command and its row in the table |
 | `wrap_tool.gd` | "Wrap": the height, and the face of a sketch that already touches it |

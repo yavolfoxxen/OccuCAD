@@ -362,6 +362,8 @@ Our external gear has the shape that the standard rack (ISO 53) cuts. The corner
 
 `bevel.cpp` makes a bevel gear. All lines of a tooth go to the point where the two axes cross. The outline is on the back cone. This cone, made flat, is a part of a usual gear with teeth / cos(cone angle) teeth (the method of Tredgold). The sides of the teeth are thus not exact spherical involutes, but the gap in the tests is correct to 0.01 mm. The faces are made directly. The same gear from a boolean needs 50 times more time.
 
+A worm is a helical gear with few teeth and a large slant. Its gear is a usual helical gear, not a hollow one. Thus the teeth touch at a point, not along a line. This is sufficient for small loads, and the position along the axis of the gear does not need to be exact.
+
 The teeth of an internal gear are 0.6 modules high at the tip, not 1. If not, they touch the root of the gear inside. FreeCAD uses the same value.
 
 ## Colors in STEP files
