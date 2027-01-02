@@ -62,14 +62,19 @@ struct Geometry {
 };
 struct Ref { int geo = 0; int pos = Edge; };
 enum class Con : int {
-    Coincident, PointOnObject, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal,
+    Coincident, PointOnObject, Horizontal, Vertical, Parallel,
+    Perpendicular,        // Two lines. File version 21: or a is the end of a line on an ellipse or a spline b, and the line is perpendicular there.
+    Tangent, Equal,
     Symmetric, Distance, DistanceX, DistanceY, Radius, Diameter, Angle, Lock,
     Rotated,              // b is a turned copy of curve a around point c. "value" is the angle in degrees. Only polar() makes it.
     Shifted,              // b is a moved copy of curve a. The distance is "value" times the guide line c, from its start to its end. Only linear() makes it.
     // File version 18. Refer to edge_dims.h.
     Gap, Far,             // a is a point, a circle or an arc, b is a line, a circle or an arc: the distance of the nearest or the farthest edges
     Across,               // a is a point, b is an axis: two times the distance
-    ArcLength, ArcAngle
+    ArcLength, ArcAngle,
+    Even,                 // File version 21. Three points: the distances from a to b and from b to c are equal. Or b is a line, and a and c are at equal distances on its two sides.
+    Middle,               // b is the middle line of the lines a and c.
+    Along                 // The point a is at a part of the length of curve b. "value": 0 is the start, 1 is the end.
 };
 struct Constraint {
     int id = 0;
@@ -147,11 +152,15 @@ struct Sketch {
     void connectEnd(int id, int pos, int other);   // The end is on the curve "other" now. Adds the constraint.
     void freeEnd(int id, int pos, bool copies);    // Removes the constraints that hold this end. copies: keep the constraints of its copies.
     std::vector<int> offset(const std::vector<int>& ids, double d, const std::string& text = "", Wish* wish = nullptr); // Copies closed or open chains at a distance. + is out.
-    Wish independentOf(const Wish& wish, const std::map<std::string, double>& vars) const;   // Those that are not redundant, in the sequence of the list
+    // Those that are not redundant, in the sequence of the list. least: a larger value also refuses those that are almost redundant.
+    Wish independentOf(const Wish& wish, const std::map<std::string, double>& vars, double least = 1e-7) const;
     struct Completed { SolveResult result; std::vector<int> constraints, sizes; };
     // Adds the missing constraints, then the missing sizes. It uses only these curves. Empty: all. The sketch does not move.
     Completed complete(const std::map<std::string, double>& vars, const std::set<int>& ids, bool constraints, bool sizes);
-    std::vector<int> dropWeak(const Constraint& add, const std::map<std::string, double>& vars);
+    std::vector<int> holds(const std::vector<Ref>& refs, const std::map<std::string, double>& vars, bool formulas, bool onlyWeak) const;
+    SolveResult holdAgain(const std::set<int>& ids, const std::map<std::string, double>& vars, double step);
+    Wish forAll(const std::string& type, std::vector<Ref> refs) const;   // See constrain_all.cpp.
+    std::vector<int> dropWeak(const Wish& add, const std::map<std::string, double>& vars);
     SolveResult addWishes(const Wish& wish, const std::map<std::string, double>& vars); // Solves, then adds each constraint that removes a free movement.
     bool trimSpline(const Geometry& o, V2 p);
     bool trimEllipse(const Geometry& o, V2 p);
@@ -160,6 +169,7 @@ struct Sketch {
     int addConstraint(Con t, Ref a, Ref b = {}, Ref c = {}, const std::string& expr = "");
     bool removeGeo(int id);
     bool removeConstraint(int id);
+    void releaseAlong(int curve);   // Before a trim: the points at equal lengths stay where they are on the curve.
     bool commonEnd(int a, int b, Ref& ra, Ref& rb) const;   // The ends of two curves that constraints connect
     // Puts new values in a projected edge. Gives true if something changed.
     bool updateExternal(int id, const Geometry& now, const EdgeSig& sig);

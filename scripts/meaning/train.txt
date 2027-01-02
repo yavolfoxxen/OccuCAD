@@ -226,6 +226,17 @@ size_gap: measure the wall between two holes; space between the circle and the l
 keep_measure: remember this distance; leave this dimension on the model; pin the measurement; store the distance in the part; let the measured line stay there; do not remove this measurement
 measurements: show me the distances that i stored; list everything i measured; open the table of distances; rename a stored distance; which distances did i pin
 named_views: remember how the model looks now; store this camera angle; go back to the view that i stored; give this angle a name; show my stored camera positions; bookmark this view
+cross_line: draw straight out from the curve; line at ninety degrees through the arc; make a line that crosses the curve squarely; short line square to the spline
+divide: put dots evenly on the curve; split the line into five equal parts with points; mark every fifth of the curve; points with the same step along the arc
+even: space these holes out evenly; make the gaps the same; keep the same space between the lines; spread them equally
+free_pull: let me drag it although it has a size; move the locked shape by hand; change the size while i drag; ignore the sizes while i pull
+middle_line: draw halfway between these two lines; line exactly in the centre of the slot; find the middle of two edges and draw there; guide between the two sides
+same_centre: put the circles around the same point; line up the middles of these circles; make the ring sit around the hole
+same_line: put these lines in a row with each other; make the two segments line up; bring the points onto the line; continue in one straight line
+sketch_sizes: list every size of this drawing; show me all numbers of the sketch; change many sizes together; multiply all sizes of the drawing
+touch_arc: round arc that joins two circles smoothly; connect two curves with a smooth bow; arc that only touches both lines
+touch_circle: fit a circle between three lines; circle that just touches these curves; biggest circle in the corner; inscribed circle
+touch_line: straight line that touches both wheels; belt around two pulleys; line that grazes the two circles
 [clay]
 clay_add: put more clay here; build it up; add some material; make more clay; grow it here; stick clay on; lay clay on top; draw with clay
 clay_coarser: make it faster; fewer details; it is too slow; lower the resolution; less detailed; bigger clay blocks; make the clay lighter for the computer; coarse clay

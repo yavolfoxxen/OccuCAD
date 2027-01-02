@@ -20,7 +20,7 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 	var y := 114.0
 	var tools := []
 	for i in mini(fits.size(), MOST):
-		tools.append({"id": fits[i], "text": Actions.label(fits[i]), "icon": Actions.icon(fits[i]), "bg": Color("20734a")})
+		tools.append({"id": fits[i], "text": Actions.label(fits[i]), "icon": Actions.icon(fits[i]), "bg": Color("20734a"), "on": flags.get(fits[i], false)})
 	row(tools, 16, y, 570, 84, 6)
 	if fits.is_empty() and flags.has("alert"):
 		items.append({"id": "show_error", "rect": Rect2(16, y, 568, 84), "text": flags["alert"], "size": 24, "col": U.C_BAD, "bg": Color("4a3340")})

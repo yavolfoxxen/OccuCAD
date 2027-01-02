@@ -15,6 +15,11 @@ const SketchSizes := preload("sketch_sizes.gd")
 const SnapTypes := preload("snap_types.gd")
 const ModelLines := preload("model_lines.gd")
 const CompleteSketch := preload("complete_sketch.gd")
+const SizeTable := preload("size_table.gd")
+const FreePull := preload("free_pull.gd")
+const TouchTool := preload("touch_tool.gd")
+const GuideTool := preload("guide_tool.gd")
+const ConstrainAll := preload("constrain_all.gd")
 const AppLog := preload("res://app_log.gd")
 
 const AXIS_NAME := ["The direction is free.", "The direction is locked: horizontal.", "The direction is locked: vertical."]
@@ -72,16 +77,19 @@ const FITS := {
 	"dimension": ["L", "C", "E", "PP", "PL", "LL", "PC", "CL", "CC"],
 	"horizontal": ["L", "PP"], "vertical": ["L", "PP"], "parallel": ["LL"], "perpendicular": ["LL"],
 	"tangent": ["LC", "CC", "PP", "LE", "PE", "LS", "CS", "SS"], "equal": ["LL", "CC", "EE"], "coincident": ["PP"], "point_on": ["PL", "PC", "PS", "PE"],
-	"midpoint": ["PL"], "symmetric": ["PPL", "PPP"], "lock": ["P"],
+	"midpoint": ["PL"], "symmetric": ["PPL", "PPP", "LLL", "CCL", "LLP", "CCP"], "same_line": ["LL"], "same_centre": ["CC"], "even": ["PPP", "LLL", "CCC"], "lock": ["P"],
 	"corner": ["LL", "LC", "CC", "P"], "cut_corner": ["LL", "LC", "CC", "P"], "distance_x": ["PP"], "distance_y": ["PP"],
 }
 const HOW := {
 	"dimension": "Select a line, a circle, or two elements. For one element, then pull the trigger on an empty area.",
 	"horizontal": "Select a line or two points.", "vertical": "Select a line or two points.",
-	"parallel": "Select two lines.", "perpendicular": "Select two lines.",
+	"parallel": "Select two or more lines.", "perpendicular": "Select two lines.",
 	"tangent": "Select a line and a circle or an ellipse, two circles, two end points, or two curves with a common end.", "equal": "Select two lines, two circles or two ellipses.",
 	"coincident": "Select two points.", "point_on": "Select a point and a curve.", "midpoint": "Select a point and a line.",
-	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select a corner, or two lines or arcs that touch.",
+	"touch_circle": "Select three lines, circles or arcs. Or select two, then type the radius.", "touch_arc": "Select two lines, circles or arcs. Then type the radius.", "touch_line": "Select two circles or arcs.",
+	"symmetric": "Select two points, lines, circles or arcs. Then select the mirror line.",
+	"middle_line": "Select two lines.", "cross_line": "Select a point, then a line or a curve.", "divide": "Select a line or a curve. Then set the number of points.",
+	"same_line": "Select two lines.", "same_centre": "Select two circles or arcs.", "even": "Select three points, circles or parallel lines.", "lock": "Select a point.", "corner": "Select a corner, or two lines or arcs that touch.",
 	"cut_corner": "Select a corner, or two lines or arcs that touch.",
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
 	"project": "Point to an edge, a corner or a face of the solid. Pull the trigger to copy it.",
@@ -115,7 +123,7 @@ var group := "All"
 
 ## The numbers of set points at which next() opens the number pad. All other tools use it after the first point, or never ([]).
 const TYPED := {"slot": [1, 2], "rect3": [1, 2], "arc_slot": [1, 2, 3], "arc_center": [2], "turn2d": [1, 2], "circle3": [], "arc3": [], "ellipse": [], "picture_size": [], "picture_level": [], "picture_move": []}
-const SPOKEN_SIZE := ["line", "circle", "rect", "rect_center", "slot"]   # These shapes can use a spoken size.
+const SPOKEN_SIZE := ["line", "circle", "rect", "rect_center", "slot", "touch_circle", "touch_arc"]   # These shapes can use a spoken size.
 
 var spoken2 := ""         # Second spoken size, for example the height of a box.
 var spoken := ""          # Size from a voice command, such as "circle twenty". The next shape uses it.
@@ -146,6 +154,13 @@ var _pull_ref := {}
 var _dim: Array = []            # Elements that wait for the direction or the type of their dimension.
 var kinds := DimensionTypes.new()
 var complete := CompleteSketch.new()
+var sizes := SizeTable.new()
+var free_pull := FreePull.new()
+var touch := TouchTool.new()
+var guides := GuideTool.new()
+var divisions := 5             # For "Equal points"
+var many := ConstrainAll.new()
+var revision := 0               # A new number after each change of the sketch
 var _dim_type := ""             # The direction that the thumbstick selected. Empty: the pointer selects it.
 var _edge: Variant = null       # Edge, corner or face of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
@@ -175,6 +190,8 @@ func set_tool(t: String) -> void:
 	_dim_type = ""
 	if tool == "complete_sketch" and t != tool:
 		view.fresh.clear()
+	touch.clear()
+	guides.clear()
 	tool = t
 	placed.clear()
 	_first = null
@@ -191,6 +208,7 @@ func drop() -> void:
 	_box = null
 	if _drag:
 		_drag = false
+		free_pull.finish(_precise)
 		ui.exec({"cmd": "group.end"}, true)
 
 ## B during a pull: the elements go back to their start. Gives false if there is no pull.
@@ -202,13 +220,17 @@ func stop_pull() -> bool:
 	drop()
 	_dirty = true
 	if moved:
+		free_pull.cancel()
 		ui.exec({"cmd": "group.cancel"}, true)
 	return true
 
 func changed() -> void:
 	_dirty = true
+	revision += 1
 	if tool == "complete_sketch":
 		complete.changed()
+	touch.changed()
+	guides.changed()
 	if _dim.any(func(r: Dictionary) -> bool: return int(r["geo"]) > 0 and not view.lines.has(int(r["geo"]))):
 		_dim = []
 	var left: Array[Dictionary] = []
@@ -230,6 +252,7 @@ func changed() -> void:
 		_press = null
 		if _drag:
 			_drag = false
+			free_pull.finish()
 			ui.exec({"cmd": "group.end"}, true)
 	for p in placed:
 		if p["ref"] == null or int(p["ref"]["geo"]) <= 0:
@@ -254,6 +277,7 @@ func update(main: Variant, can_point: bool, dt: float) -> void:
 		ui.tick(0.3)
 		model.toggle()
 	model.update(dt)
+	sizes.update()
 	var centre := view.to_global(Vector3(cursor["p"].x, cursor["p"].y, 0))
 	_w = clampf(ui.eye().distance_to(centre), 0.2, 3.0) * 0.0024 / mm()
 	var step := U.grid_step(mm())
@@ -542,14 +566,14 @@ func _find_hover(p: Vector2) -> void:
 		return
 	var r := _radius()
 	var best := r
-	for q in view.points:
+	for q in view.points if not TouchTool.TOOLS.has(tool) else []:
 		if tool == "spline_points" and view.types.get(int(q["geo"])) != "spline":
 			continue
 		var d := (q["p"] as Vector2).distance_to(p)
 		if d < best:
 			best = d
 			hover = {"geo": q["geo"], "pos": q["pos"]}
-	if hover == null and p.length() < r and not tool in ["select", "spline_points"]:
+	if hover == null and p.length() < r and not tool in ["select", "spline_points"] and not TouchTool.TOOLS.has(tool):
 		hover = {"geo": -1, "pos": 1}
 	if hover != null:
 		return
@@ -608,7 +632,7 @@ func fit(t: String) -> Array:
 		var o := order(selection, f)
 		if not o.is_empty():
 			return o
-	return []
+	return selection.duplicate() if ConstrainAll.fits(t, selection.map(letter)) else []
 
 ## True if two lines or arcs of `ids` make a corner at p. A line that continues smoothly makes no corner.
 func _corner_at(p: Variant, ids: Array) -> bool:
@@ -651,6 +675,9 @@ func suggestions() -> Array[String]:
 				out.append_array(next_)
 		if tool == "select" and placed.is_empty() and not view.lines.is_empty() and int(view.data.get("dof", 0)) > 0:
 			out.append("complete_sketch")
+		if tool == "select" and placed.is_empty() and view.data.get("constraints", []).any(func(k: Dictionary) -> bool: return k["type"] in SketchView.DIMS):
+			out.append_array(["sketch_sizes", "free_pull"])
+		out.resize(mini(out.size(), HandPanel.MOST))
 		return out
 	var tools := FITS.keys()   # To connect two points is more frequent than a tangent.
 	tools.erase("coincident")
@@ -660,6 +687,8 @@ func suggestions() -> Array[String]:
 	for t: String in tools:
 		if t in CORNERS and (not _has_corner() or (t == "cut_corner" and not _geos().is_empty())):
 			continue   # Lines have many tools. "Cut corner" is on the wheel.
+		if t in ["same_line", "even"] and letter(selection[0]) == "L" and not ConstrainAll.same_direction(view.lines, selection):
+			continue
 		if not fit(t).is_empty():
 			out.append(t)
 	if selection.any(func(r: Dictionary) -> bool: return view.types.get(int(r.get("geo", 0))) == "spline"):
@@ -719,6 +748,10 @@ func action(t: String) -> void:
 			_connect_ends()
 		"complete_sketch":
 			complete.start()
+		"sketch_sizes":
+			sizes.open()
+		"free_pull":
+			free_pull.next()
 		"text":
 			selection.clear()
 			set_tool("text")
@@ -783,9 +816,12 @@ func action(t: String) -> void:
 				else:
 					selection = keep
 			else:
+				var old := selection.duplicate()
 				if t != "select":
 					selection.clear()
 				set_tool(t)
+				if GuideTool.TOOLS.has(t):
+					guides.start(old)
 
 ## The selected text, or 0.
 func _text_selected() -> int:
@@ -1064,6 +1100,11 @@ func _ask_corner(cut: bool, r: Array) -> void:
 		ui.exec(c))
 
 func _apply(t: String, r: Array) -> void:
+	if many.uses(t, r):
+		many.apply(t, r)
+		selection.clear()
+		_dirty = true
+		return
 	if t in ["distance_x", "distance_y"]:
 		_ask_distance(t, r)
 		return
@@ -1334,6 +1375,7 @@ func _buttons(main: Variant, p: Vector2) -> void:
 				_drag_refs = _pulled_together()
 				_grab = (view.point_of(_point_ref(_press)) as Vector2) - _press_at
 				ui.exec({"cmd": "group.begin", "name": "Move"}, true)
+				free_pull.start(_drag_refs if not _drag_refs.is_empty() else [_point_ref(_press) if _pulls_point() else _press])
 			if _drag and _drag_refs.is_empty():
 				var c := {"cmd": "sketch.drag", "to": U.arr(_on_axis(cursor["p"] if _pulls_point() else p, _press_at)), "live": true}
 				c.merge(_point_ref(_press) if _pulls_point() else _press)
@@ -1354,6 +1396,18 @@ func _buttons(main: Variant, p: Vector2) -> void:
 		return
 	if tool == "fit_scan":
 		_fit_scan(main, p)
+		return
+	if GuideTool.TOOLS.has(tool):
+		if main.step != Vector2i.ZERO and not main.low:
+			guides.step(Vector2i(main.step))
+		elif main.trigger_down:
+			guides.click(hover, p)
+		return
+	if TouchTool.TOOLS.has(tool):
+		if main.step.x != 0 and not main.low:
+			touch.next(signi(main.step.x))
+		elif main.trigger_down:
+			touch.click(hover, p)
 		return
 	if tool == "complete_sketch":
 		if main.step.x != 0 and not main.low:
@@ -1536,6 +1590,7 @@ func _end_press() -> void:
 			c.merge(_point_ref(_press))
 			if ui.exec(c, true).get("ok", false):
 				ui.tick(0.5)
+		free_pull.finish(_precise)
 		ui.exec({"cmd": "group.end"}, true)
 	elif tool == "select" and _pressed:
 		if _box != null:
@@ -1581,6 +1636,8 @@ func number_field() -> Callable:
 		return ui.photo.sizes.ask.bind(n) if n >= 0 else Callable()
 	if tool == "polygon":   # The thumbstick changes these two numbers.
 		return _ask_number.bind("Number of sides", "sides", 3, 24)
+	if tool == "divide":
+		return _ask_number.bind("Number of points", "divisions", 2, 100)
 	if tool == "linear2d" and placed.is_empty():
 		return _ask_number.bind("Number of copies, with the first", "copies", 2, 100)
 	if not DRAW.has(tool) or tool == "spline":
@@ -2020,6 +2077,10 @@ func back() -> bool:
 			_arc = false
 		_dirty = true
 		return true
+	if GuideTool.TOOLS.has(tool) and guides.back():
+		return true
+	if TouchTool.TOOLS.has(tool) and touch.back():
+		return true
 	if tool == "complete_sketch":
 		complete.back()
 		return true
@@ -2047,6 +2108,10 @@ func prompt() -> String:
 		if not DimensionTypes.types(view, _dim).is_empty():
 			return "Dimension: %s. Thumbstick left or right: a different type. Pull the trigger." % _kind_name(_dim_kind(Vector2.ZERO)).to_lower()
 		return "Dimension: move above, below or to the side of the points. Pull the trigger."
+	if GuideTool.TOOLS.has(tool):
+		return guides.prompt()
+	if TouchTool.TOOLS.has(tool):
+		return touch.prompt()
 	if tool == "complete_sketch":
 		return complete.prompt()
 	if tool == "select":
@@ -2264,6 +2329,14 @@ func _draw_overlay(at: Variant) -> void:
 				r.path(l, _w, Color(U.C_SNAP, 0.55))
 			r.path(ui.photo.lines(PackedInt32Array([i]))[0], _w * 1.8, U.C_ACCENT)
 			info = "Push the thumbstick in: all %d edges" % full.size() if full.size() > 1 else ""
+	elif at != null and GuideTool.TOOLS.has(tool):
+		if hover != null and view.lines.has(int(hover["geo"])):
+			r.path(view.lines[int(hover["geo"])], _w * 1.8, U.C_SNAP)
+		info = guides.draw(r, _w, hover, at)
+	elif at != null and TouchTool.TOOLS.has(tool):
+		info = touch.draw(r, _w)
+		if hover != null and view.lines.has(int(hover["geo"])) and touch.list.is_empty():
+			r.path(view.lines[int(hover["geo"])], _w * 1.8, U.C_SNAP)
 	elif at != null and tool == "fit_scan":
 		r.ring(at, _w * 3.0, _w * 0.8, U.C_ACCENT)
 		if not _found.is_empty():

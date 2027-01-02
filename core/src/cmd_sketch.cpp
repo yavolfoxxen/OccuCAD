@@ -3,6 +3,8 @@
 #include "session_util.h"
 #include "datum.h"
 #include "edge_dims.h"
+#include "along.h"
+#include "sketch_touch.h"
 #include "measures.h"
 namespace vrcad {
 // ---------------------------------------------------------------- Evaluator
@@ -287,8 +289,8 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     else if (op == "construction") { for (int i : ints(c, "ids")) if (auto* g = s.geo(i); g && g->outline.empty()) g->construction = flag(c, "on"); }
     else if (op == "add_point") { if (const std::string e = s.addKnot(num(c, "geo"), pt(c.at("point"))); !e.empty()) bad(e); }
     else if (op == "remove_point") { if (const std::string e = s.removeKnot(num(c, "geo"), num(c, "pos")); !e.empty()) bad(e); }
-    else if (op == "split") { int made = 0; if (const std::string e = s.split(num(c, "geo"), pt(c.at("point")), made); !e.empty()) bad(e); out["ids"] = {num(c, "geo"), made}; }
-    else if (op == "trim") { if (!s.trim(num(c, "geo"), pt(c.at("point")), &wish)) bad("Trim cannot use this curve"); }
+    else if (op == "split") { int made = 0; s.releaseAlong(num(c, "geo")); if (const std::string e = s.split(num(c, "geo"), pt(c.at("point")), made); !e.empty()) bad(e); out["ids"] = {num(c, "geo"), made}; }
+    else if (op == "trim") { s.releaseAlong(num(c, "geo")); if (!s.trim(num(c, "geo"), pt(c.at("point")), &wish)) bad("Trim cannot use this curve"); }
     else if (op == "fillet" || op == "chamfer") {
         const bool cut = op == "chamfer"; const char* size = cut ? "distance" : "radius";
         std::vector<int> l = c.contains("a") ? std::vector<int>{num(c, "a"), num(c, "b")} : ints(c, "ids"); std::vector<Ref> p; if (c.contains("points")) for (auto& q : c["points"]) p.push_back({q.at("geo").get<int>(), q.at("pos").get<int>()});
@@ -379,7 +381,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             if (const Geometry *g = s.geo(ref(c, "a").geo), *h = s.geo(ref(c, "b").geo); g && h && g->type != Geo::Line && h->type != Geo::Line && g->type != Geo::Point && h->type != Geo::Point
                 && std::hypot(g->v[0] - h->v[0], g->v[1] - h->v[1]) > 1e-6) bad("This constraint cannot use the selected geometry");
         Ref ra = ref(c, "a"), rb = ref(c, "b");
-        if (t >= Con::Gap) { auto line = [&](Ref r) { const Geometry* g = s.geo(r.geo); return r.pos == Edge && (r.geo < 0 || (g && g->type == Geo::Line)); }; auto single = [&](Ref r) { const Geometry* g = s.geo(r.geo); return r.pos != Edge || (g && g->type == Geo::Point); }; if (rb.geo && (line(ra) || (single(rb) && !line(rb)))) std::swap(ra, rb); }   // The line or the circle is the second one.
+        if (t >= Con::Gap && dim) { auto line = [&](Ref r) { const Geometry* g = s.geo(r.geo); return r.pos == Edge && (r.geo < 0 || (g && g->type == Geo::Line)); }; auto single = [&](Ref r) { const Geometry* g = s.geo(r.geo); return r.pos != Edge || (g && g->type == Geo::Point); }; if (rb.geo && (line(ra) || (single(rb) && !line(rb)))) std::swap(ra, rb); }   // The line or the circle is the second one.
         if (ra.geo && ra.geo == rb.geo && ra.pos == rb.pos) bad("This constraint cannot use the selected geometry");   // The same element two times
         if (t == Con::Tangent && ra.pos == Edge && rb.pos == Edge) {   // Two curves with a common end: the end is where they touch.
             const Geometry *g = s.geo(ra.geo), *h = s.geo(rb.geo);
@@ -388,7 +390,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         }
         int id = s.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); s.cons.back().reference = reference; SolveResult r = s.solve(v);
         if (!reference && (!r.ok || r.redundant.size() > oldRedundant)) {   // A size that the app made goes away.
-            Sketch q = *old; if (const auto gone = q.dropWeak(s.cons.back(), v); !gone.empty()) { const int n = q.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); if (const SolveResult z = q.solve(v); z.ok && z.redundant.size() <= oldRedundant) { s = q; id = n; r = z; out["removed"] = gone; } }
+            Sketch q = *old; if (const auto gone = q.dropWeak({s.cons.back()}, v); !gone.empty()) { const int n = q.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); if (const SolveResult z = q.solve(v); z.ok && z.redundant.size() <= oldRedundant) { s = q; id = n; r = z; out["removed"] = gone; } }
         }
         if (const bool known = r.ok ? r.redundant.size() > oldRedundant : !r.conflicting.empty(); known && dim && flag(c, "or_reference")) {   // The sketch controls this size already.
             if (const auto l = against(r); !l.empty()) out["with"] = l;
@@ -408,6 +410,51 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || it->expr.empty()) bad("Select a dimension");
         it->expr = text(c, "expr"); it->weak = false; if (it->expr.empty()) bad("Give a value for the dimension");
+    } else if (op == "touch" || op == "touching") {   // "touching" only gives the solutions.
+        const std::string kind = text(c, "kind", "circle"); const auto curves = ints(c, "curves"); std::vector<V2> near; for (auto& q : c.at("points")) near.push_back(pt(q));
+        if (kind != "line" && kind != "circle" && kind != "arc") bad("Unknown kind: " + kind);
+        const auto all = touching(s, kind, curves, near, text(c, "radius").empty() ? 0 : value(c, "radius", v)); if (all.empty()) bad(kind == "line" ? "No line touches these curves" : curves.size() == 2 ? "No circle with this radius touches these curves" : "No circle touches these curves");
+        if (op == "touching") { json l = json::array(); for (auto& t : all) { json line = json::array(), at = json::array(); for (V2 q : shapeOf(t, kind).polyline()) line.push_back(jp(q)); for (V2 q : t.at) at.push_back(jp(q)); l.push_back({{"line", line}, {"at", at}, {"radius", t.r}}); } out["solutions"] = l; return out; }
+        const int i = num(c, "pick"); if (i < 0 || i >= (int)all.size()) bad("This solution does not exist");
+        out["ids"] = {addTouch(s, all[(size_t)i], kind, curves, text(c, "radius"))};
+    } else if (op == "middle_line" || op == "cross_line" || op == "divide" || op == "show") {   // "show" only gives the new geometry.
+        const bool show = op == "show"; const std::string kind = show ? text(c, "op") : op; json lines = json::array(), points = json::array();
+        if (kind == "middle_line") {
+            const auto l = ints(c, "curves"); if (l.size() != 2) bad("Select two lines"); const auto all = middleLines(s, l[0], l[1]); if (all.empty()) bad("Select two lines that are not on one line");
+            const int i = num(c, "pick"); if (i < 0 || i >= (int)all.size()) bad("This solution does not exist"); for (auto& q : all) lines.push_back({jp(q.a), jp(q.b)}); if (!show) out["ids"] = {addMiddleLine(s, l[0], l[1], all[(size_t)i])};
+        } else if (kind == "cross_line") {
+            const int geo = num(c, "geo"); Ref from; if (c.contains("ref") && c["ref"].is_object()) from = {num(c["ref"], "geo"), num(c["ref"], "pos")}; V2 a = from.geo > 0 && s.geo(from.geo) ? s.geo(from.geo)->at(from.pos) : from.geo < 0 ? V2{0, 0} : pt(c.at("from")), b, d;
+            if (!crossPoint(s, a, geo, c.contains("near") ? pt(c["near"]) : a, b, d)) bad("No line from this point is perpendicular to the curve");
+            if (flag(c, "on")) { a = b; if (!crossPoint(s, a, geo, a, b, d)) bad("No line from this point is perpendicular to the curve"); a = b; }   // The place on the curve is the start.
+            const bool on = std::hypot(a.x - b.x, a.y - b.y) < 1e-6; if (on) { const V2 to = pt(c.at("to")); const double t = (to.x - a.x) * d.x + (to.y - a.y) * d.y; b = {a.x + t * d.x, a.y + t * d.y}; if (std::fabs(t) < 1e-3) { if (!show) bad("The line has no length"); b = a; } }
+            lines.push_back({jp(a), jp(b)}); out["on"] = on; if (!show) out["ids"] = {addCrossLine(s, geo, from, a, b, on, wish)};
+        } else if (kind == "divide") {
+            const int geo = num(c, "geo"), n = (int)std::lround(value(c, "count", v)); const Geometry* g = s.geo(geo); if (!g || g->type == Geo::Point) bad("Select a line or a curve"); if (n < 1 || n > 100) bad("Use 1 to 100 points");
+            for (V2 q : along(*g, dividing(*g, n, flag(c, "ends")))) points.push_back(jp(q)); if (points.size() != (size_t)n) bad("Select a line or a curve"); if (!show) out["ids"] = addDivision(s, geo, n, flag(c, "ends"), wish);
+        } else bad("Unknown command: sketch." + kind);
+        if (show) { out["lines"] = lines; out["points"] = points; return out; }
+    } else if (op == "constrain_all") {
+        std::vector<Ref> refs; for (auto& r : c.at("refs")) refs.push_back({num(r, "geo"), num(r, "pos")});
+        const auto all = s.forAll(text(c, "type"), refs); if (all.empty()) bad("This constraint cannot use the selected geometry");
+        Sketch q = s; std::erase_if(q.cons, [](auto& k) { return k.weak; }); auto good = q.independentOf(all, v, 1e-6); if (good.empty()) bad("The sketch already has this constraint");
+        q = s; if (const auto gone = q.dropWeak(good, v); !gone.empty()) { s = q; out["removed"] = gone; }
+        const int first = s.nextId; const SolveResult r = s.addWishes(good, v); if (!r.ok) refuse(r);
+        json made = json::array(); for (auto& k : s.cons) if (k.id >= first) made.push_back(k.id); if (made.empty()) bad("This constraint does not agree with the other constraints");
+        out["constraints"] = made; out["left"] = (int)good.size() - (int)made.size(); now = r;
+    } else if (op == "free") {   // The sizes that hold these elements become references during a pull.
+        std::vector<Ref> refs; for (auto& r : c.at("refs")) refs.push_back({num(r, "geo"), num(r, "pos")});
+        const auto ids = s.holds(refs, v, flag(c, "formulas"), flag(c, "only_weak")); out["constraints"] = ids; if (ids.empty()) return out;
+        for (auto& k : s.cons) if (std::count(ids.begin(), ids.end(), k.id)) { k.reference = true; k.expr.clear(); }
+    } else if (op == "hold") {
+        std::set<int> ids; for (auto& i : c.at("constraints")) ids.insert(i.get<int>());
+        const SolveResult r = s.holdAgain(ids, v, c.value("step", 0.0)); if (!r.ok) refuse(r); now = r;
+    } else if (op == "set_values") {   // All new values in one solve. "factor" changes the full sketch first.
+        if (c.contains("factor")) { const double k = value(c, "factor", v); if (!(k > 0)) bad("The sizes must be more than zero"); if (!s.scale({}, {0, 0}, k)) bad("Select curves that can move"); }
+        for (auto& x : c.at("values")) {
+            const int id = num(x, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
+            if (it == s.cons.end() || it->expr.empty()) bad("Select a dimension");
+            it->expr = text(x, "expr"); it->weak = false; if (it->expr.empty()) bad("Give a value for the dimension");
+        }
     } else if (op == "reference") {   // Only shows the size, or controls it again.
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || (it->expr.empty() && !it->reference)) bad("Select a dimension");

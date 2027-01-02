@@ -1387,6 +1387,14 @@
     "round edge"
    ]
   },
+  "cross_line": {
+   "about": "Draws a line that is perpendicular to a curve.",
+   "phrases": [
+    "line across curve",
+    "perpendicular line",
+    "line across"
+   ]
+  },
   "cut_corner": {
    "about": "Cuts a corner of the sketch at an angle.",
    "phrases": [
@@ -1493,6 +1501,14 @@
     "vertical distance"
    ]
   },
+  "divide": {
+   "about": "Puts points at equal distances along a curve.",
+   "phrases": [
+    "equal points",
+    "divide curve",
+    "points along curve"
+   ]
+  },
   "draft": {
    "about": "Tilts faces, so that a part comes out of a mould.",
    "phrases": [
@@ -1585,10 +1601,18 @@
    ]
   },
   "equal": {
-   "about": "Gives two lines, circles or ellipses the same size.",
+   "about": "Gives lines, circles or ellipses the same size.",
    "phrases": [
     "equal",
     "same length"
+   ]
+  },
+  "even": {
+   "about": "Makes the distances between points or lines equal.",
+   "phrases": [
+    "equal distances",
+    "equal spacing",
+    "same distances"
    ]
   },
   "extend": {
@@ -1680,6 +1704,14 @@
    "about": "Moves the full model in front of you.",
    "phrases": [
     "fit view"
+   ]
+  },
+  "free_pull": {
+   "about": "Lets you pull elements that have a size. The size changes.",
+   "phrases": [
+    "free pull",
+    "pull freely",
+    "relax sizes"
    ]
   },
   "gear": {
@@ -1910,6 +1942,15 @@
     "kept measurements"
    ]
   },
+  "middle_line": {
+   "about": "Draws a guide line in the middle between two lines.",
+   "phrases": [
+    "middle line",
+    "centre line",
+    "line in the middle",
+    "center line"
+   ]
+  },
   "midpoint": {
    "about": "Puts a point at the middle of a line.",
    "phrases": [
@@ -2019,7 +2060,7 @@
    ]
   },
   "parallel": {
-   "about": "Makes two lines parallel.",
+   "about": "Makes lines parallel.",
    "phrases": [
     "parallel"
    ]
@@ -2298,6 +2339,14 @@
     "make a rib"
    ]
   },
+  "same_centre": {
+   "about": "Puts circles and arcs around one point.",
+   "phrases": [
+    "same centre",
+    "same center",
+    "concentric"
+   ]
+  },
   "same_edges": {
    "about": "Selects all edges with the same length and direction.",
    "phrases": [
@@ -2312,6 +2361,14 @@
     "repeat hole",
     "one more hole",
     "next hole"
+   ]
+  },
+  "same_line": {
+   "about": "Puts lines and points on one line.",
+   "phrases": [
+    "same line",
+    "collinear",
+    "on one line"
    ]
   },
   "save": {
@@ -2507,6 +2564,15 @@
     "cut at sketch",
     "cut model",
     "cut at plane"
+   ]
+  },
+  "sketch_sizes": {
+   "about": "Shows all sizes of the sketch in one table.",
+   "phrases": [
+    "all sizes",
+    "table of sizes",
+    "all dimensions",
+    "change all sizes"
    ]
   },
   "slot": {
@@ -2754,7 +2820,7 @@
    ]
   },
   "symmetric": {
-   "about": "Puts two points on opposite sides of a line.",
+   "about": "Puts two equal elements on opposite sides of a line.",
    "phrases": [
     "symmetric",
     "symmetry"
@@ -2804,6 +2870,30 @@
     "ring",
     "torus",
     "make a ring"
+   ]
+  },
+  "touch_arc": {
+   "about": "Draws an arc between two curves, with a radius.",
+   "phrases": [
+    "tangent arc",
+    "arc between",
+    "touching arc"
+   ]
+  },
+  "touch_circle": {
+   "about": "Draws a circle that touches two or three curves.",
+   "phrases": [
+    "tangent circle",
+    "circle with tangents",
+    "touching circle"
+   ]
+  },
+  "touch_line": {
+   "about": "Draws a line that touches two circles.",
+   "phrases": [
+    "tangent line",
+    "belt",
+    "touching line"
    ]
   },
   "trim": {
