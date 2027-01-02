@@ -42,6 +42,7 @@ json sketchJson(const Sketch& s) {
     }
     for (auto& k : s.cons) {
         c.push_back({{"id", k.id}, {"t", (int)k.type}, {"r", {k.a.geo, k.a.pos, k.b.geo, k.b.pos, k.c.geo, k.c.pos}}, {"e", k.expr}, {"v", k.value}});
+        if (k.weak) c.back()["weak"] = true;
         if (k.reference) c.back()["ref"] = true;
         if (!k.name.empty()) c.back()["n"] = k.name;
     }
@@ -68,9 +69,10 @@ static Sketch sketchFrom(const json& j) {
         s.geos.push_back(g);
     }
     for (auto& o : j.at("cons")) {
-        Constraint c; c.id = o.at("id"); int t = o.at("t"); if (t < 0 || t > 17) bad("The file is not correct"); c.type = (Con)t; auto& r = o.at("r");
+        Constraint c; c.id = o.at("id"); int t = o.at("t"); if (t < 0 || t > 22) bad("The file is not correct"); c.type = (Con)t; auto& r = o.at("r");
         c.a = {r.at(0), r.at(1)}; c.b = {r.at(2), r.at(3)}; c.c = {r.at(4), r.at(5)}; c.expr = o.at("e"); c.value = o.at("v");
         if (flag(o, "ref")) { c.reference = true; c.expr.clear(); c.name = text(o, "n"); if (!c.name.empty() && !validName(c.name)) bad("The file is not correct"); }
+        c.weak = flag(o, "weak");
         s.cons.push_back(c);
     }
     if (j.contains("faces")) for (auto& o : j["faces"]) s.faces.push_back({o.at("b"), sig(o.at("f")), o.at("ids").get<std::vector<int>>()});
@@ -107,7 +109,10 @@ static const std::set<std::string> kNew9 = {
 };
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
-    for (auto& f : d.features) if ((f.sketch && std::any_of(f.sketch->geos.begin(), f.sketch->geos.end(), [&](auto& g) { return g.extBody && isDatum(d, g.extBody); })) || (f.part && fileVersion(f.part->doc()) > 17)) return 18;
+    auto needs18 = [&](const Sketch& s) {
+        return std::any_of(s.geos.begin(), s.geos.end(), [&](auto& g) { return g.extBody && isDatum(d, g.extBody); }) || std::any_of(s.cons.begin(), s.cons.end(), [](auto& k) { return k.type >= Con::Gap; });
+    };
+    for (auto& f : d.features) if ((f.sketch && needs18(*f.sketch)) || (f.part && fileVersion(f.part->doc()) > 17)) return 18;
     if (!frames(d).empty()) return 17;
     for (auto& f : d.features) if (f.type == "datum" || (f.part && fileVersion(f.part->doc()) > 16)) return 17;
     for (auto& f : d.features) if (f.type == "remove" || (f.part && fileVersion(f.part->doc()) > 15)) return 16;

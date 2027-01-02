@@ -59,6 +59,13 @@ struct Examine {
             case Con::Diameter: return ca ? std::fabs(2 * ca->v[2] - k.value) : 0;
             case Con::Angle: { if (!la) return 0; double x = std::atan2(b.y - a.y, b.x - a.x); if (lb) x = std::atan2(d.y - c.y, d.x - c.x) - x; else if (k.b.geo) return 0;
                 return std::fabs(std::remainder(x - k.value * kPi / 180, 2 * kPi)); }
+            case Con::Gap: case Con::Far: {
+                if (!(pa || ca) || !(cb || lb)) return 0; if (ca) p = {ca->v[0], ca->v[1]}; if (cb) q = {cb->v[0], cb->v[1]}; const double D = cb ? len(sub(p, q)) : beside(p, c, d), x = ca ? ca->v[2] : 0, y = cb ? cb->v[2] : 0, w = k.value; double e = 1e9;
+                if (k.type == Con::Far) return std::min(std::fabs(D + x + y - w), cb ? std::fabs(std::fabs(x - y) + D - w) : 1e9);
+                for (double v : {D - x - y, cb ? std::fabs(x - y) - D : 1e9}) e = std::min(e, std::fabs(v - w)); return e;
+            }
+            case Con::Across: return pa && lb ? std::fabs(2 * beside(p, c, d) - k.value) : 0;
+            case Con::ArcLength: case Con::ArcAngle: { if (!ca || ca->type != Geo::Arc) return 0; double t = std::fmod(ca->v[4] - ca->v[3], 2 * kPi); if (t <= 0) t += 2 * kPi; return k.type == Con::ArcLength ? std::fabs(t * ca->v[2] - k.value) : std::fabs(t - k.value * kPi / 180); }
             default: return 0;
         }
     }
@@ -91,7 +98,8 @@ int main(int n, char** a) {
                 const auto [name, m] = t[R(16)]; json p = json::array(), q = json::array(); for (int i = 0; i < m; ++i) snapped(p, q); c = {{"cmd", "sketch.add"}, {"kind", name}, {"points", p}, {"refs", q}, {"radius", 1 + R(6)}, {"sides", 3 + R(6)}, {"construction", !R(8)}};
                 if (!R(4) && !g.empty()) if (const Geometry* l = k.geo(pick(g)); l && (l->type == Geo::Line || l->type == Geo::Arc)) { const int e = 1 + R(2); const V2 z = l->at(e); const bool arc = R(2); c = {{"cmd", "sketch.add"}, {"kind", arc ? "arc_tangent" : "line"}, {"points", {{z.x, z.y}, {X(), X()}}}, {"refs", {{{"geo", l->id}, {"pos", e}}, nullptr}}}; }
             } else if (kind < 15) {
-                static const char* t[] = {"coincident", "point_on", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "symmetric", "distance", "distance", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock"}; const std::string q = t[R(18)]; c = {{"cmd", "sketch.constrain"}, {"type", q}};
+                static const char* t[] = {"coincident", "point_on", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "symmetric", "distance", "distance", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock", "gap", "gap", "far", "axis_diameter", "arc_length", "arc_angle"}; const std::string q = t[R(seed < 10000 ? 18 : 24)];   // The seeds from 10000 use all types.
+                 c = {{"cmd", "sketch.constrain"}, {"type", q}};
                 if (q == "coincident") { c["a"] = end(); c["b"] = end(); } else if (q == "point_on") { c["a"] = end(); c["b"] = edge(R(8) ? pick(g) : -1 - R(2)); }
                 else if (q == "parallel" || q == "perpendicular" || q == "angle") { c["a"] = edge(typed(Geo::Line)); if (q != "angle" || R(3)) c["b"] = edge(R(8) ? typed(Geo::Line) : -1 - R(2)); }
                 else if (q == "tangent" || q == "equal") { c["a"] = edge(pick(g)); c["b"] = edge(pick(g)); if (q == "tangent" && !R(4)) c["a"] = end(); }
