@@ -446,7 +446,7 @@ func _export(type: String, all_ := false, wrong := false, hidden := 0) -> void:
 	ui.clay.keep_copy()   # The file must have the last changes of the clay.
 	var n: String = ui.part_files._file if ui.part_files._file != "" else ui.part_files._free_name("part")
 	var files := _export_files(n, type)
-	var away: Array = [] if type == "dxf" or _which_now() == 1 or _plate_used() and type in ["stl", "3mf", "obj"] else ui.part.bodies.keys().filter(ui.part.is_hidden)
+	var away: Array = [] if type == "dxf" or _which_now() == 1 or _plate_used() and type in ["stl", "3mf", "obj"] else ui.part.bodies.keys().filter(func(id: int) -> bool: return ui.part.is_hidden(id) and not ui.part.look(id).get("frame", false))
 	if away.size() == ui.part.bodies.size():
 		away = []
 	if hidden != 0:

@@ -785,6 +785,7 @@
   "auto_snap": {
    "about": "Finds points and lines near the pointer automatically.",
    "phrases": [
+    "auto snap",
     "snap"
    ]
   },
@@ -949,6 +950,53 @@
     "make a cylinder"
    ]
   },
+  "datum_axis": {
+   "about": "Makes an axis from edges, round faces, planes or points.",
+   "phrases": [
+    "construction axis",
+    "make an axis",
+    "datum axis",
+    "work axis",
+    "reference axis",
+    "centre axis",
+    "construction line",
+    "center axis"
+   ]
+  },
+  "datum_plane": {
+   "about": "Makes a plane to build on: at a distance, an angle or tangent.",
+   "phrases": [
+    "construction plane",
+    "make a plane",
+    "datum plane",
+    "work plane",
+    "reference plane",
+    "offset plane",
+    "parallel plane",
+    "angle plane",
+    "bisector plane",
+    "three point plane"
+   ]
+  },
+  "datum_point": {
+   "about": "Makes a point on a corner, a line, a centre or an intersection.",
+   "phrases": [
+    "construction point",
+    "make a point",
+    "datum point",
+    "work point",
+    "reference point"
+   ]
+  },
+  "datum_solid": {
+   "about": "Makes a solid only a help to build on. Files do not have it.",
+   "phrases": [
+    "construction solid",
+    "construction body",
+    "reference solid",
+    "make it construction"
+   ]
+  },
   "delete": {
    "about": "Removes the selected elements.",
    "phrases": [
@@ -968,9 +1016,9 @@
    "about": "Sets a length, a distance, a diameter or an angle.",
    "phrases": [
     "dimension",
-    "measure",
     "size",
-    "constrain"
+    "constrain",
+    "measure"
    ]
   },
   "distance_x": {
@@ -1040,6 +1088,13 @@
     "change points",
     "points of the pipe",
     "move the points"
+   ]
+  },
+  "edit_refs": {
+   "about": "Selects new elements for a construction object.",
+   "phrases": [
+    "change elements",
+    "change references"
    ]
   },
   "edit_sections": {
@@ -1353,6 +1408,16 @@
     "name dimension"
    ]
   },
+  "measure_part": {
+   "about": "Shows distances and angles between points, edges and faces.",
+   "phrases": [
+    "measure",
+    "measure distance",
+    "tape measure",
+    "how far",
+    "measure the part"
+   ]
+  },
   "midpoint": {
    "about": "Puts a point at the middle of a line.",
    "phrases": [
@@ -1369,6 +1434,16 @@
    "about": "Copies to the other side of a plane.",
    "phrases": [
     "mirror"
+   ]
+  },
+  "model_lines": {
+   "about": "Shows lines, corners and centres of the model, so that you can select them.",
+   "phrases": [
+    "model geometry",
+    "show model",
+    "show the model",
+    "hide model",
+    "show model geometry"
    ]
   },
   "model_plane": {
@@ -1819,6 +1894,14 @@
     "hollow"
    ]
   },
+  "show_datums": {
+   "about": "Shows or hides all construction planes, axes and points.",
+   "phrases": [
+    "show construction",
+    "hide construction",
+    "construction objects"
+   ]
+  },
   "show_solids": {
    "about": "Shows all hidden solids again.",
    "phrases": [
@@ -1846,6 +1929,99 @@
     "smooth edges",
     "tangent edges",
     "edge chain"
+   ]
+  },
+  "snap_center": {
+   "about": "Finds the centres of circles and arcs.",
+   "phrases": [
+    "centre snap",
+    "center snap"
+   ]
+  },
+  "snap_cross": {
+   "about": "Finds the points where two lines cross.",
+   "phrases": [
+    "intersection snap",
+    "cross snap"
+   ]
+  },
+  "snap_grid": {
+   "about": "Puts the points on the grid.",
+   "phrases": [
+    "grid snap"
+   ]
+  },
+  "snap_level": {
+   "about": "Keeps a new line horizontal or vertical.",
+   "phrases": [
+    "level snap",
+    "horizontal snap",
+    "vertical snap"
+   ]
+  },
+  "snap_line": {
+   "about": "Finds the nearest position on a line.",
+   "phrases": [
+    "line snap",
+    "on line snap"
+   ]
+  },
+  "snap_middle": {
+   "about": "Finds the middle of a line or an arc.",
+   "phrases": [
+    "middle snap",
+    "middle point snap"
+   ]
+  },
+  "snap_parallel": {
+   "about": "Finds the direction of a line near the pointer.",
+   "phrases": [
+    "parallel snap"
+   ]
+  },
+  "snap_picture": {
+   "about": "Finds the edges in the picture below the sketch.",
+   "phrases": [
+    "picture snap"
+   ]
+  },
+  "snap_point": {
+   "about": "Finds the ends of lines and single points.",
+   "phrases": [
+    "point snap"
+   ]
+  },
+  "snap_quarter": {
+   "about": "Finds the top, bottom and sides of a circle.",
+   "phrases": [
+    "quarter point snap"
+   ]
+  },
+  "snap_scan": {
+   "about": "Finds the points of the scan.",
+   "phrases": [
+    "scan point snap"
+   ]
+  },
+  "snap_square": {
+   "about": "Finds the direction at a right angle to a line.",
+   "phrases": [
+    "perpendicular snap",
+    "square snap"
+   ]
+  },
+  "snap_tangent": {
+   "about": "Finds the point where a line touches a circle.",
+   "phrases": [
+    "tangent snap"
+   ]
+  },
+  "snap_types": {
+   "about": "Turns each type of snap on or off, for example tangent or grid.",
+   "phrases": [
+    "snap types",
+    "snap settings",
+    "kinds of snap"
    ]
   },
   "solid_snap": {

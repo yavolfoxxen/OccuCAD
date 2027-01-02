@@ -96,6 +96,9 @@ func _position(o: Vector3, d: Vector3, depth: Variant) -> Dictionary:
 		if kind != "" and int(s["body"]) != 0:   # This point follows the solid.
 			out["send"] = {kind: U.arr3(s["p"]), "body": int(s["body"])}
 			out["on"] = kind
+		if s.has("datum"):   # The pipe follows the construction point.
+			out["send"] = {"datum": s["datum"]}
+			out["on"] = "construction point"
 		if not hit.is_empty():
 			out["normal"] = hit["normal"]
 		return out

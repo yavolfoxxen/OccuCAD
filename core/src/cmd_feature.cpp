@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The commands "feature.*", the checks of a feature, and the previews.
 #include "session_util.h"
+#include "datum.h"
 namespace vrcad {
 // The movement of a body in one step. A transform makes no faces, so the search for the feature goes through it.
 static gp_Trsf movedAt(const Result& r, size_t n, int body) {
@@ -170,9 +171,9 @@ gp_Ax3 Session::setPlane(Feature& f, const json& c, bool change, bool look) {
         if (d.Magnitude() > 1e-4) bad(late); return n;
     };
     std::optional<gp_Pnt> at; if (c.contains("at")) { auto& q = c["at"]; if (!q.is_array() || q.size() != 3 || !q[0].is_number() || !q[1].is_number() || !q[2].is_number()) bad("The position must have three values"); at = gp_Pnt(q[0], q[1], q[2]); }
-    const bool place = !change || c.contains("points") || num(c, "face") || num(c, "across") || c.contains("plane");
+    const bool place = !change || c.contains("points") || num(c, "face") || num(c, "across") || c.contains("plane") || num(c, "datum");
     if (place) {
-        for (auto* k : {"plane", "offset", "angle", "axis", "points", "corners", "corner_body", "frame", "face_sig", "face_body", "cap", "cap_end", "edge_sig", "edge_body", "mid_sig", "mid_body", "round", "across", "across_end", "across_sig", "across_body", "across_sketch", "chord", "start", "turn", "over"}) f.p.erase(k);
+        for (auto* k : {"plane", "offset", "angle", "axis", "points", "corners", "corner_body", "frame", "face_sig", "face_body", "cap", "cap_end", "edge_sig", "edge_body", "mid_sig", "mid_body", "round", "across", "across_end", "across_sig", "across_body", "across_sketch", "chord", "start", "turn", "over", "datum"}) f.p.erase(k);
         if (f.p.contains("now")) for (auto* k : {"face_sig", "edge_sig", "mid_sig", "across_sig", "chord", "corners", "t0", "cap0"}) f.p["now"].erase(k);
     }
     if (c.contains("points")) {   // With "body", they are corners of the solid, and the plane follows them.
@@ -225,6 +226,9 @@ gp_Ax3 Session::setPlane(Feature& f, const json& c, bool change, bool look) {
             double h = z.Dot(gp_Vec(a.Location(), gp_Pnt(i.origin.x, i.origin.y, i.origin.z))); const auto [lo, hi] = padEnds(q.p, v);
             if ((std::fabs(h - hi) < 1e-4 || std::fabs(h - lo) < 1e-4) && made(q, a, h)) { f.p["cap"] = q.id; f.p["cap_end"] = std::fabs(h - hi) < 1e-4; }
         }
+    } else if (const int id = num(c, "datum")) {   // On a construction plane
+        const Feature* q = nullptr; for (size_t i = 0, m = doc_.visible(); i < m && doc_.features[i].id != f.id; ++i) if (doc_.features[i].id == id) q = &doc_.features[i];
+        if (!q || !isDatum(doc_, id, 0)) bad(isDatum(doc_, id, 0) ? late : "Select a construction plane"); f.p["datum"] = id;
     } else if (place) {
         std::string p = text(c, "plane", "XY"); if (p != "XY" && p != "XZ" && p != "YZ") bad("Unknown plane: " + p);
         f.p["plane"] = p;
@@ -237,7 +241,7 @@ gp_Ax3 Session::setPlane(Feature& f, const json& c, bool change, bool look) {
     }
     if (c.contains("turn")) { const double t = c["turn"].is_number() ? c["turn"].get<double>() : 1; if (t != 0 && t != 90 && t != 180 && t != 270) bad("The turn must be 0, 90, 180 or 270"); f.p.erase("turn"); if (t != 0) f.p["turn"] = (int)t; }
     if (c.contains("over")) { f.p.erase("over"); if (flag(c, "over")) f.p["over"] = true; }
-    if (change || look || f.p.contains("angle") || f.p.contains("points") || f.p.contains("corners") || f.p.contains("mid_sig") || f.p.contains("across_end")) {   // Test the plane. The interface uses it until the solids are ready.
+    if (change || look || f.p.contains("angle") || f.p.contains("points") || f.p.contains("corners") || f.p.contains("mid_sig") || f.p.contains("across_end") || f.p.contains("datum")) {   // Test the plane. The interface uses it until the solids are ready.
         json now = json::object(); gp_Ax3 a = sketchPlane(doc_, f, vars(f.id), r->planes, b, now, moves); f.p["start"] = frameJson(a); return a;
     }
     return {};
@@ -274,11 +278,14 @@ void Session::checkFeature(const Feature& f) {
     auto before = [&](int id) -> const Feature* { for (size_t i = 0; i < pos; ++i) if (doc_.features[i].id == id) return &doc_.features[i]; return nullptr; };
     if (f.p.contains("more")) { if (f.type != "loft") bad("Only a loft has more than two sketches"); for (int i : ints(f.p, "more")) if (auto* q = before(i); !q || !q->sketch) bad("The sketch does not exist"); }
     for (auto* k : {"sketch", "path", "sketch2"}) if (f.p.contains(k)) { auto* q = before(num(f.p, k)); if (!q || (!q->sketch && !(q->type == "pipe" && k[0] == 'p'))) bad("The sketch does not exist"); }
+    for (auto [k, kind] : {std::pair{"to_datum", 0}, {"to_datum2", 0}, {"axis_datum", 1}}) if (f.p.contains(k)) { const int id = num(f.p, k); if (!before(id) || !isDatum(doc_, id, kind)) bad(kind ? "Select a construction axis" : "Select a construction plane"); }
+    if (num(f.p, "plane_sketch")) { auto* q = before(num(f.p, "plane_sketch")); if (!q || (!q->sketch && !isDatum(doc_, q->id, 0))) bad("Select a sketch or a construction plane"); }
+    if (f.p.contains("axis_datum") && f.type != "polar" && f.type != "linear" && f.type != "revolve" && f.type != "groove" && f.type != "helix") bad("This feature cannot use a construction axis");
     if (num(f.p, "source") && !before(num(f.p, "source"))) bad("The source feature does not exist");
     if (f.p.contains("sources")) for (int i : ints(f.p, "sources")) if (!before(i)) bad("The source feature does not exist");
     auto want = [&](std::initializer_list<const char*> ks) { for (auto* k : ks) if (!f.p.contains(k)) bad(std::string("The value is missing: ") + k); };
-    if (f.type == "pad" || f.type == "pocket") { want({"sketch"}); if (!flag(f.p, "through") && !f.p.contains("to_sig")) want({"length"}); if (f.type == "pad" && (flag(f.p, "through") || flag(f.p, "through2"))) bad("A pad must have a length"); }
-    else for (auto* k : {"length2", "through2", "to_sig2", "gap", "gap2"}) if (f.p.contains(k)) bad("Only a pad or a pocket has a second direction");
+    if (f.type == "pad" || f.type == "pocket") { want({"sketch"}); if (!flag(f.p, "through") && !f.p.contains("to_sig") && !f.p.contains("to_datum")) want({"length"}); if (f.type == "pad" && (flag(f.p, "through") || flag(f.p, "through2"))) bad("A pad must have a length"); }
+    else for (auto* k : {"length2", "through2", "to_sig2", "to_datum", "to_datum2", "gap", "gap2"}) if (f.p.contains(k)) bad("Only a pad or a pocket has a second direction");
     if (f.p.contains("taper")) { if (f.type != "pad" && f.type != "pocket") bad("Only a pad or a pocket has inclined sides"); if (std::fabs(value(f.p, "taper", v)) > 80) bad("The angle of the sides must be from -80 to 80 degrees"); }
     if (f.p.contains("angle2") && f.type != "revolve" && f.type != "groove") bad("Only a revolve has a second angle");
     if (f.type == "mesh") { if (!f.cage) bad("The mesh has no data"); if (f.p.contains("smooth") && (!f.p["smooth"].is_number_integer() || num(f.p, "smooth") < 0 || num(f.p, "smooth") > occumesh::kMostLevels)) bad("The smooth level must be from 0 to 3"); }
@@ -314,7 +321,6 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "split") {
         if (!f.p.contains("sketch") && !f.p.contains("plane") && !f.p.contains("plane_sketch") && !f.p.contains("plane_sig")) bad("Select a plane, a flat face or a sketch");
         if (f.p.contains("plane")) basePlane(text(f.p, "plane")); if (f.p.contains("sketch") && f.p.contains("distance")) bad("Only a plane or a face can have a distance");
-        if (f.p.contains("plane_sketch")) { auto* q = before(num(f.p, "plane_sketch")); if (!q || !q->sketch) bad("The sketch does not exist"); }
         if (const std::string k = text(f.p, "keep", "both"); k != "both" && k != "front" && k != "back") bad("Keep the front side, the back side or both");
     }
     if (f.type == "lid") {
@@ -422,6 +428,7 @@ static const std::set<std::string> kOwn = {   // One line for each item. This pr
     "part_vars",
     "home",
     "follows",
+    "from",
     "turn",
     "over",
 };
@@ -455,6 +462,7 @@ static json wayFrom(const json& c, const json& p, const std::function<TopoDS_Sha
     auto three = [](const json& q) { if (!q.is_array() || q.size() != 3) bad("The position must have three values"); for (auto& x : q) if (!x.is_number() && !x.is_string()) bad("The position must have three values"); };
     for (auto& x : c) {
         if (x.is_array()) { three(x); out.push_back({{"at", x}}); continue; }
+        if (x.is_object() && num(x, "datum")) { out.push_back({{"datum", num(x, "datum")}}); continue; }
         if (!x.is_object()) bad("The position must have three values");
         if (x.contains("keep")) { const int i = num(x, "keep"); if (!p.contains("way") || i < 0 || i >= (int)p["way"].size()) bad("The pipe does not have this point"); const json& own = p["way"][(size_t)i]; out.push_back(own.contains("at") ? own : refs(p, "way")[(size_t)i]); }
         else if (x.contains("corner")) { three(x["corner"]); for (auto& q : x["corner"]) if (!q.is_number()) bad("The corner must have three numbers"); out.push_back({{"corner", cornerJson(cornerNear(solid(num(x, "body")), {x["corner"][0], x["corner"][1], x["corner"][2]}))}, {"body", num(x, "body")}}); }
@@ -485,13 +493,14 @@ json Session::pipeLine(const json& c) {
     for (auto* k : {"bend", "smooth"}) if (c.contains(k)) p[k] = c[k];
     if (!p.contains("way")) bad("A pipe needs two points or more");
     if (p.contains("bend") && text(p, "bend").empty()) p.erase("bend");
-    const auto v = vars(id); json now, out = {{"points", json::array()}, {"line", json::array()}, {"error", ""}}; const auto q = wayPoints(p, v, all, m, now); auto three = [](Vec3 x) { return json::array({x.x, x.y, x.z}); };
-    for (size_t i = 0; i < q.size(); ++i) { const json& x = p["way"][i]; out["points"].push_back({{"p", three(q[i])}, {"on", x.contains("at") ? "" : x.contains("corner") ? "corner" : "center"}}); }
+    const auto v = vars(id); json now, out = {{"points", json::array()}, {"line", json::array()}, {"error", ""}}; const auto q = wayPoints(p, v, all, m, now, r->planes); auto three = [](Vec3 x) { return json::array({x.x, x.y, x.z}); };
+    for (size_t i = 0; i < q.size(); ++i) { const json& x = p["way"][i]; out["points"].push_back({{"p", three(q[i])}, {"on", x.contains("at") ? "" : x.contains("datum") ? "datum" : x.contains("corner") ? "corner" : "center"}}); }
     try { for (auto& x : pathLine(wayLine(p, v, q))) out["line"].push_back(three(x)); } catch (const KernelError& e) { out["error"] = e.text; out["line"] = json::array(); for (auto& x : q) out["line"].push_back(three(x)); }
     return out;
 }
 json Session::featureCmd(const std::string& op, const json& c) {
     auto fields = [&](Feature& f) {
+        if (f.type == "datum") { datumFields(f, c, op == "edit"); return; }
         for (auto& [k, x] : c.items()) if (!kOwn.count(k) && !(k == "mesh" && f.type == "mesh")) f.p[k] = x;
         if (f.type == "mesh" && c.contains("mesh")) f.cage = cageFrom(c["mesh"]);
         if (c.contains("set")) setValues(f, c["set"]);
@@ -537,7 +546,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
         }
         if (f.type == "loft") for (auto* k : {"smooth", "closed"}) if (f.p.contains(k) && !flag(f.p, k)) f.p.erase(k);
         if (num(c, "body")) f.p.erase("auto_body");
-        for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch", "split", "mate"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
+        for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch", "split", "mate", "to_datum", "to_datum2", "axis_datum"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
         if (c.contains("areas") || c.contains("sketch")) { f.p.erase("areas"); if (f.p.contains("now")) f.p["now"].erase("areas"); }   // An area is a part of one sketch.
         if (c.contains("areas") && !(c["areas"].is_array() && c["areas"].empty())) {   // Each area is a point in it.
             if (!kAreas.count(f.type)) bad("This feature cannot use one area of a sketch");
@@ -551,6 +560,8 @@ json Session::featureCmd(const std::string& op, const json& c) {
             if (text(f.p, "thin").empty()) { f.p.erase("thin"); f.p.erase("thin_side"); } else { f.p.erase("areas"); if (f.p.contains("now")) f.p["now"].erase("areas"); }
         }
         if (c.contains("taper") && text(f.p, "taper").empty()) f.p.erase("taper");   // "" makes straight sides again.
+        if (num(c, "to_datum")) for (auto* k : {"length", "through", "symmetric", "reversed", "to_sig", "to_body"}) f.p.erase(k); else if (num(c, "to_face") || c.contains("length") || flag(c, "through")) f.p.erase("to_datum");
+        if (num(c, "to_datum2")) for (auto* k : {"length2", "through2", "symmetric", "to_sig2", "to_body2"}) f.p.erase(k); else if (num(c, "to_face2") || c.contains("length2") || flag(c, "through2") || flag(c, "symmetric")) f.p.erase("to_datum2");
         if (c.contains("length") || flag(c, "through")) { f.p.erase("to_sig"); f.p.erase("to_body"); f.p.erase("gap"); }   // The user selected a different end.
         if (flag(c, "symmetric") || (c.contains("length2") && text(c, "length2").empty())) for (auto* k : {"length2", "through2", "to_sig2", "to_body2", "gap2"}) f.p.erase(k);   // An empty text removes the second direction.
         else if (c.contains("length2") || flag(c, "through2") || num(c, "to_face2")) {
@@ -562,17 +573,17 @@ json Session::featureCmd(const std::string& op, const json& c) {
         for (bool second : {false, true}) if (const int i = num(c, second ? "to_face2" : "to_face")) {
             if (f.type != "pad" && f.type != "pocket") bad("Only a pad or a pocket can stop at a face");
             const char *face = second ? "to_sig2" : "to_sig", *on = second ? "to_body2" : "to_body";
-            auto r = result(); int b = num(c, on); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
+            auto r = result(); int b = num(c, on); if (!b && !r->bodies.empty()) b = lastSolid(doc_, r->bodies);
             auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
             if (!faceInfo(it->second.shape, i).planar) bad("Select a flat face");
             EdgeSig q = faceSig(it->second.shape, i); if (op == "edit") q.count = 0;   // This body already contains the feature. The numbers of the faces can be different.
             if (!second) for (auto* k : {"length", "through", "symmetric", "reversed"}) f.p.erase(k);
             f.p[face] = sig(q); f.p[on] = b; if (f.p.contains("now")) f.p["now"].erase(face);
         }
-        if (!f.p.contains("to_sig")) f.p.erase("gap"); if (!f.p.contains("to_sig2")) f.p.erase("gap2");
+        if (!f.p.contains("to_sig") && !f.p.contains("to_datum")) f.p.erase("gap"); if (!f.p.contains("to_sig2") && !f.p.contains("to_datum2")) f.p.erase("gap2");
         // The solid that a pattern reads: at a change, the solid before the pattern.
         auto from = [&](const char* k, int& b) -> TopoDS_Shape {
-            auto r = result(); b = num(c, k); if (!b) b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
+            auto r = result(); b = num(c, k); if (!b) b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = lastSolid(doc_, r->bodies);
             if (op == "edit") return solidBefore(*r, f.id, b); auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist"); return it->second.shape;
         };
         auto drop = [&](std::initializer_list<const char*> ks) { for (auto* k : ks) { f.p.erase(k); if (f.p.contains("now")) f.p["now"].erase(k); } };
@@ -604,7 +615,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
             int b; const TopoDS_Shape q = from("path_body", b); const std::vector<int> l = ints(c, "path_edges"); edgePath(q, l);   // An error now is better than an error in the calculation.
             json e = json::array(); for (auto& x : itemSigs(q, l, false)) e.push_back(sig(x)); drop({"path", "path_sigs"}); f.p["path_sigs"] = e; f.p["path_body"] = b;
         }
-        if (c.contains("axis")) drop({"axis_sig", "axis_body", "axis_is_face"});
+        if (c.contains("axis")) drop({"axis_sig", "axis_body", "axis_is_face", "axis_datum"}); if (num(c, "axis_datum")) drop({"axis", "axis_sig", "axis_body", "axis_is_face"});
         if (int i = num(c, "plane_face")) {
             if (f.type != "mirror" && f.type != "split" && f.type != "lid") bad("Only a mirror, a split or a lid can use a face as its plane");
             int b; const TopoDS_Shape q = from("plane_body", b); if (!faceInfo(q, i).planar) bad("Select a flat face");
@@ -621,10 +632,10 @@ json Session::featureCmd(const std::string& op, const json& c) {
             if (f.type != "polar" && f.type != "linear") bad("Only a round pattern or a line pattern can use an edge or a face as its axis");
             const bool face = num(c, "axis_face") != 0; const int i = num(c, face ? "axis_face" : "axis_edge"); int b; const TopoDS_Shape q = from("axis_body", b);
             gp_Ax1 line; if (!axisOf(q, face ? Item{i, 0} : Item{0, i}, line)) bad("Select a straight edge, a round edge or a round face");
-            drop({"axis", "axis_sig"}); f.p["axis_sig"] = sig(itemSigs(q, {i}, face)[0]); f.p["axis_is_face"] = face; f.p["axis_body"] = b;
+            drop({"axis", "axis_sig", "axis_datum"}); f.p["axis_sig"] = sig(itemSigs(q, {i}, face)[0]); f.p["axis_is_face"] = face; f.p["axis_body"] = b;
         }
         if (c.contains("faces") && (f.type == "shell" || f.type == "draft" || f.type == "thread" || f.type == "remove_faces" || f.type == "move_faces" || f.type == "fill" || f.type == "wrap")) {
-            auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
+            auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = lastSolid(doc_, r->bodies);
             auto it = r->bodies.find(b); if (op != "edit" && it == r->bodies.end()) bad("The body does not exist");
             const TopoDS_Shape& on = op == "edit" ? solidBefore(*r, f.id, b) : it->second.shape; json e = json::array(); for (auto& q : itemSigs(on, ints(c, "faces"), true)) e.push_back(sig(q));
             if (e.empty()) bad("Select one face or more"); if (f.type == "fill") if (const std::string k = e.size() > 1 ? "" : faceInfo(on, ints(c, "faces")[0]).kind; k != "plane" && k != "cylinder" && k != "cone") bad("Select one flat face, cylinder, round hole or cone"); if (f.type == "wrap") if (const std::string k = e.size() > 1 ? "" : faceInfo(on, ints(c, "faces")[0]).kind; k != "cylinder" && k != "cone") bad("Select one cylinder, round hole or cone"); f.p["face_sigs"] = e; f.p["body"] = b; f.p.erase("faces"); if (f.p.contains("now")) f.p["now"].erase("face_sigs");
@@ -663,7 +674,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
         }
         if (f.type == "scale") {   // One factor for all axes, or one for each axis
             if (c.contains("factor")) for (auto* k : {"x", "y", "z"}) f.p.erase(k); else if (c.contains("x") || c.contains("y") || c.contains("z")) { for (auto* k : {"x", "y", "z"}) if (!f.p.contains(k) && f.p.contains("factor")) f.p[k] = f.p["factor"]; f.p.erase("factor"); }
-            if (!num(f.p, "body")) { auto r = result(); if (r->bodies.empty()) bad("There is no solid"); f.p["body"] = r->bodies.rbegin()->first; }
+            if (!num(f.p, "body")) { auto r = result(); if (r->bodies.empty()) bad("There is no solid"); f.p["body"] = lastSolid(doc_, r->bodies); }
             if (c.contains("corner")) {
                 if (!c["corner"].is_array() || c["corner"].size() != 3) bad("The corner must have three numbers"); auto r = result(); const int b = num(f.p, "body"); if (op != "edit" && !r->bodies.count(b)) bad("The body does not exist");
                 f.p["corner_sig"] = cornerJson(cornerNear(op == "edit" ? solidBefore(*r, f.id, b) : r->bodies.at(b).shape, {c["corner"][0], c["corner"][1], c["corner"][2]})); f.p["fixed"] = "corner"; if (f.p.contains("now")) f.p["now"].erase("corner_sig");
@@ -677,7 +688,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
             }
         }
         if (c.contains("edges") && (f.type == "fillet" || f.type == "chamfer" || f.type == "hinge")) {
-            auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
+            auto r = result(); int b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = lastSolid(doc_, r->bodies);
             auto it = r->bodies.find(b); if (op != "edit" && it == r->bodies.end()) bad("The body does not exist");
             json e = json::array(); for (auto& q : itemSigs(op == "edit" ? solidBefore(*r, f.id, b) : it->second.shape, ints(c, "edges"), false)) e.push_back(sig(q));
             if (e.empty()) bad("Select one edge or more"); f.p["edge_sigs"] = e; f.p["body"] = b; if (f.p.contains("now")) for (auto* k : {"edge_sigs", "sides"}) f.p["now"].erase(k);
@@ -695,7 +706,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
     };
     if (op == "add") {
         Feature f; f.type = text(c, "type"); if (!kNames.count(f.type) || f.type == "sketch" || f.type == "import") bad("Unknown feature: " + f.type);
-        f.id = doc_.nextId++; int n = 1; for (auto& x : doc_.features) n += x.type == f.type; f.name = kNames.at(f.type) + " " + std::to_string(n);
+        f.id = doc_.nextId++; int n = 1; for (auto& x : doc_.features) n += x.type == f.type; f.name = kNames.at(f.type) + " " + std::to_string(n); if (f.type == "datum") f.name = datumName(doc_, c);
         fields(f); if ((f.type == "fillet" || f.type == "chamfer" || f.type == "hinge") && !f.p.contains("edge_sigs")) bad("Select one edge or more");
         if (kSolid.count(f.type) && !num(f.p, "body") && text(f.p, "op") != "new") { f.p.erase("body"); f.p["auto_body"] = true; }
         checkFeature(f);

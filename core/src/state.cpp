@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The state for the interface, and the search for the place where the user points.
 #include "session_util.h"
+#include "datum.h"
 #include <numbers>
 namespace vrcad {
 json sketchHead(const SketchShown& s) {
@@ -86,12 +87,12 @@ json Session::state(std::map<int, SketchShown>* sketches) {
     for (auto& [id, b] : r->bodies) bs.push_back(id);
     std::map<int, gp_Ax3> planes; std::map<int, Shown> kept;
     for (auto& f : doc_.features) {
-        json o = f.p; for (auto* k : {"edge_sigs", "frame", "face_sig", "now", "start", "edge_sig", "corners", "points", "neutral_sig", "home", "corner_sig"}) o.erase(k); if (o.erase("areas")) o["area_count"] = f.p["areas"].size(); if (o.erase("plane_sig")) o["plane_face"] = true; if (o.erase("plane_sig2")) o["plane_face2"] = true; o.erase("chord"); if (o.erase("mid_sig")) o["plane_kind"] = "middle"; else if (o.erase("round")) o["plane_kind"] = "tangent"; else if (o.erase("across_sig") || o.contains("across_sketch")) o["plane_kind"] = "across"; if (o.erase("axis_sig")) o[flag(o, "axis_is_face") ? "axis_face" : "axis_edge"] = true; o.erase("axis_is_face"); if (f.p.contains("face_sigs")) { o["face_count"] = f.p["face_sigs"].size(); o.erase("face_sigs"); } if (o.erase("own_sigs")) { for (auto* k : {"to_sigs", "own_faces", "to_faces"}) o.erase(k); o["pair_count"] = f.p["own_sigs"].size(); if (f.p.contains("now") && f.p["now"].contains("rest")) o["rest"] = f.p["now"]["rest"]; } if (o.erase("to_sig")) o["to_face"] = true; if (o.erase("to_sig2")) o["to_face2"] = true; if (o.erase("path_sigs")) o["path_count"] = f.p["path_sigs"].size(); if (f.p.contains("edge_sigs")) o["edge_count"] = f.p["edge_sigs"].size();
+        json o = f.p; for (auto* k : {"edge_sigs", "frame", "face_sig", "now", "start", "edge_sig", "corners", "points", "neutral_sig", "home", "corner_sig"}) o.erase(k); if (o.erase("areas")) o["area_count"] = f.p["areas"].size(); if (o.erase("plane_sig")) o["plane_face"] = true; if (o.erase("plane_sig2")) o["plane_face2"] = true; o.erase("chord"); if (o.erase("mid_sig")) o["plane_kind"] = "middle"; else if (o.erase("round")) o["plane_kind"] = "tangent"; else if (o.erase("across_sig") || o.contains("across_sketch")) o["plane_kind"] = "across"; if (o.erase("axis_sig")) o[flag(o, "axis_is_face") ? "axis_face" : "axis_edge"] = true; o.erase("axis_is_face"); if (f.p.contains("face_sigs")) { o["face_count"] = f.p["face_sigs"].size(); o.erase("face_sigs"); } if (o.erase("own_sigs")) { for (auto* k : {"to_sigs", "own_faces", "to_faces"}) o.erase(k); o["pair_count"] = f.p["own_sigs"].size(); if (f.p.contains("now") && f.p["now"].contains("rest")) o["rest"] = f.p["now"]["rest"]; } if (o.erase("to_sig") || o.contains("to_datum")) o["to_face"] = true; if (o.erase("to_sig2") || o.contains("to_datum2")) o["to_face2"] = true; if (o.erase("path_sigs")) o["path_count"] = f.p["path_sigs"].size(); if (f.p.contains("edge_sigs")) o["edge_count"] = f.p["edge_sigs"].size();
         if (f.type == "lid" && text(f.p, "kind", "edge") == "screws") try { const LidScrews q = lidScrews(f.p, v); o["usual"] = {{"post", q.post}, {"post_depth", q.deep}}; o["screws"] = q.automatic ? f.p.contains("now") && f.p["now"].contains("places") ? f.p["now"]["places"].size() : 0 : q.at.size(); } catch (const KernelError&) {}   // Also the sizes from the table
         if (f.type == "screw_post") try { const PostShape q = postShape(f.p, v); o["usual"] = {{"post", q.screw.post}, {"post_depth", q.screw.deep}}; } catch (const KernelError&) {}
         if (f.type == "hinge" && f.p.contains("now") && f.p["now"].contains("parts")) o["parts"] = f.p["now"]["parts"];
         if (f.type == "fill" && f.p.contains("now") && f.p["now"].contains("shapes")) o["shapes"] = f.p["now"]["shapes"];
-        if (o.erase("way")) { json l = json::array(); for (auto& x : f.p["way"]) l.push_back(x.contains("at") ? x["at"] : json(x.contains("corner") ? "corner" : "center")); o["points"] = l; }
+        if (o.erase("way")) { json l = json::array(); for (auto& x : f.p["way"]) l.push_back(x.contains("at") ? x["at"] : json(x.contains("corner") ? "corner" : x.contains("datum") ? "construction point" : "center")); o["points"] = l; }
         o.erase("auto_body"); if (!num(o, "body") && f.p.contains("now") && num(f.p["now"], "body")) o["body"] = f.p["now"]["body"];
         if (f.type == "loft") { o["sketches"] = sectionsOf(f.p); o.erase("more"); }
         o.erase("set"); if (f.part) {   // The variables of an inserted part
@@ -109,12 +110,16 @@ json Session::state(std::map<int, SketchShown>* sketches) {
         if (f.type == "grid_box") try { const GridShape g = gridOf(f.p, v); const GridSize q = gridSize(g); o["outside"] = {q.x, q.y, q.z}; o["usual"] = {{"grid", g.grid}, {"unit", g.unit}, {"wall", g.wall}, {"floor", g.floor}, {"magnet_diameter", g.magnet}, {"magnet_depth", g.magnetDepth}}; } catch (const KernelError&) {}   // For the panel
         if (f.type == "gear") try { const GearPlace g = gearPlace(doc_, f, v); const GearSize q = gearSize(g.shape); if (num(f.p, "mate")) { o["usual"] = {{"module", g.shape.module}, {"pressure", g.shape.pressure}, {"height", g.shape.height}, {"backlash", g.shape.backlash}, {"helix", g.shape.helix}, {"teeth", g.shape.teeth}, {"bevel", g.shape.bevel}}; o["distance"] = g.distance; } if (g.shape.rack) o["length"] = std::numbers::pi * q.pitch; else { o["pitch_diameter"] = q.pitch; o["tip_diameter"] = q.tip; o["root_diameter"] = q.root; } } catch (const KernelError&) {}   // For the panel: two gears need the distance (pitch 1 + pitch 2) / 2.
         if (f.type == "bolt" || f.type == "nut") try { const BoltShape b = boltOf(f, v); o["usual"] = {{"pitch", b.pitch}, {"width", b.width}, {"height", f.type == "nut" ? b.nut : b.head}}; } catch (const KernelError&) {}   // For the panel: the sizes that the user did not type
+        if (f.type == "datum") {   // The position, for the display and for the other tools
+            o["from_count"] = f.p["from"].size(); o.erase("from"); json own = json::array(); for (auto& x : f.p["from"]) own.push_back(x.contains("at") ? "position" : x.contains("corner") ? "corner" : x.contains("edge") ? "edge" : x.contains("face") ? "face" : x.contains("datum") ? "construction" : x.contains("sketch") ? "sketch" : x.contains("axis") ? "axis" : "plane"); o["from"] = own;
+            if (auto q = r->planes.find(f.id); q != r->planes.end()) { const gp_Ax3& a = q->second; o["origin"] = jv(a.Location().XYZ()); o["normal"] = jv(a.Direction().XYZ()); o["xdir"] = jv(a.XDirection().XYZ()); if (auto s = r->datums.find(f.id); s != r->datums.end()) { o["size"] = s->second.size; o["solutions"] = s->second.solutions; } }
+        }
         fs.push_back(o);
         if (!f.sketch) continue;
         gp_Ax3 a; json now; const Feature* pad = f.p.contains("cap") ? doc_.find(num(f.p, "cap")) : nullptr;
         bool face = f.p.contains("face_sig") && (!(pad && !toFace(pad->p)) || (f.p.contains("now") && f.p["now"].contains("t0")));   // Only the worker knows the plane of such a sketch.
         static const std::map<int, TopoDS_Shape> none;
-        if (face || f.p.contains("edge_sig") || f.p.contains("across_sig") || f.p.contains("corners")) a = planes[f.id] = r->planes.count(f.id) ? r->planes.at(f.id) : fromFrame(f.p.at(f.p.contains("start") ? "start" : "frame"));
+        if (face || f.p.contains("edge_sig") || f.p.contains("across_sig") || f.p.contains("corners") || f.p.contains("datum")) a = planes[f.id] = r->planes.count(f.id) ? r->planes.at(f.id) : fromFrame(f.p.at(f.p.contains("start") ? "start" : "frame"));
         else try { a = sketchPlane(doc_, f, v, planes, none, now); planes[f.id] = a; } catch (...) {}
         Shown& w = kept[f.id] = std::move(shown_[f.id]);
         if (w.tested != f.sketch && !(dragging_ && w.tested)) {

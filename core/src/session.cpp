@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The session: the threads, the undo steps, and the general commands.
 #include "session_util.h"
+#include "datum.h"
 #ifdef __linux__
 #include <fcntl.h>
 #include <sys/resource.h>
@@ -148,6 +149,7 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
     auto of = [](const std::map<std::string, std::string>& m, const std::string& k, const char* other) { auto it = m.find(k); return it == m.end() ? std::string(other) : it->second; };
     if (cmd == "var.set") return str("name") + " = " + str("expr");
     if (cmd == "solid.delete") return "Delete a solid";
+    if (cmd == "solid.set" && c.contains("frame")) return flag(c, "frame") ? "Construction solid" : "Usual solid";
     if (cmd == "solid.set") return c.contains("print_face") ? num(c, "print_face") ? "Print side" : "Remove the print side" : c.contains("name") ? "Name of a solid" : c.contains("color") ? "Color of a solid" : c.contains("material") || c.contains("density") ? "Material of a solid" : flag(c, "hidden") ? "Hide a solid" : "Show a solid";
     if (cmd == "joint.teeth") return "Gears turn together";
     if (cmd == "joint.set") return c.contains("body") ? "Joint" : c.contains("gear") ? "Gears turn together" : c.contains("angle") || c.contains("distance") ? "Limits of a joint" : "Change a joint";
@@ -201,7 +203,7 @@ json Session::exec(const json& c) {
             r["ok"] = true; return r;
         }
         if (view_ && cmd != "new" && cmd != "load") {   // The numbers of faces and edges are for an earlier solid. Thus only the feature itself can change.
-            static const std::set<std::string> look = {"eval", "sketch.areas", "sketch.wall", "sketch.preview_plane", "save", "face_info", "face_corners", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "screw_sizes", "edge_group", "feature.handle", "face.handle", "group.begin", "group.end", "group.cancel"};
+            static const std::set<std::string> look = {"eval", "sketch.areas", "sketch.wall", "sketch.preview_plane", "datum.preview", "save", "face_info", "face_corners", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "screw_sizes", "edge_group", "feature.handle", "face.handle", "group.begin", "group.end", "group.cancel"};
             if (!look.count(cmd) && !(cmd == "feature.edit" && num(c, "feature") == view_) && !(cmd == "sketch.set_plane" && num(c, "sketch") == view_)) { auto* f = doc_.find(view_); bad("The app shows the solid before " + (f ? f->name : std::string("a feature")) + ". Complete that change first"); }
         }
         if (cmd == "group.begin") { if (group_) bad("A group is open"); group_ = true; groupUsed_ = false; groupActive_ = active_; groupView_ = view_; groupName_ = c.contains("name") && c["name"].is_string() ? c["name"].get<std::string>() : ""; return {{"ok", true}}; }
@@ -213,7 +215,7 @@ json Session::exec(const json& c) {
             return {{"ok", true}};
         }
         if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; groupRedo_.clear(); liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
-        static const std::set<std::string> readOnly = {"eval", "print_sides", "mesh.get", "mesh.read", "plate.objects", "joint.axis", "joint.move", "touch.state", "touch.stop", "sculpture.get", "picture.get", "sketch.areas", "sketch.wall", "sketch.middle", "sketch.preview_plane", "screw_sizes", "edge_group", "sketch.snap", "sketch.model", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_corners", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "feature.handle", "face.handle"};
+        static const std::set<std::string> readOnly = {"eval", "print_sides", "mesh.get", "mesh.read", "plate.objects", "joint.axis", "joint.move", "touch.state", "touch.stop", "sculpture.get", "picture.get", "sketch.areas", "sketch.wall", "sketch.middle", "sketch.preview_plane", "datum.preview", "screw_sizes", "edge_group", "sketch.snap", "sketch.model", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_corners", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "feature.handle", "face.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         if (cmd == "sketch.open" || cmd == "sketch.close") {   // They change nothing in the part. Thus they are not undo steps, and Redo continues to operate.
             json r = dispatch(c); const bool moved = dragging_; dragging_ = false; liveKey_.clear(); if (moved) submit();
@@ -295,6 +297,9 @@ json Session::dispatch(const json& c) {
             const GearPlace g = gearPlace(doc_, *f, v, step == r->steps.begin() ? Moves{} : r->moves[(size_t)(step - r->steps.begin()) - 1]); const gp_Vec out(g.center.Location(), g.ax.Location()), n(g.center.Direction()); const gp_Vec t = n.Crossed(out).Normalized(); gp_Pnt at = g.ax.Location(); at.Translate(n * g.shape.height);
             const gp_Trsf m = movedAfter(*r, f->id, f->id); gp_Pnt c = g.center.Location(); c.Translate(n * g.shape.height); auto j = [](const gp_XYZ& q) { return json{q.X(), q.Y(), q.Z()}; };
             return {{"origin", j(at.Transformed(m).XYZ())}, {"direction", j(t.Transformed(m).Normalized().XYZ())}, {"value", g.around}, {"field", "around"}, {"scale", 180 / (std::numbers::pi * g.distance)}, {"center", j(c.Transformed(m).XYZ())}, {"axis", j(n.Transformed(m).Normalized().XYZ())}};
+        } else if (f->type == "datum" && f->p["kind"] == "plane") {   // The arrow pulls the plane.
+            auto a = r->planes.find(f->id); if (a == r->planes.end()) bad("This feature has no handle now");
+            const gp_Pnt p = a->second.Location(); const gp_Dir n = a->second.Direction(); o = {p.X(), p.Y(), p.Z()}; d = {n.X(), n.Y(), n.Z()}; x = value(f->p, "offset", v, "0"); field = "offset";
         } else bad("This feature has no handle");
         int b = num(f->p, "body"); if (!b && f->p.contains("now")) b = num(f->p["now"], "body"); if (!b) b = f->id;
         noStretch(*r, doc_, f->id, b); const gp_Trsf t = movedAfter(*r, f->id, b); o = movedPoint(o, t); d = movedDir(d, t);
@@ -320,6 +325,7 @@ json Session::dispatch(const json& c) {
     }
     if (cmd == "solid.set") {   // The name, the color, the visibility and the print side of a solid
         auto r = result(); const int id = num(c, "body"); auto it = r->bodies.find(id); if (it == r->bodies.end()) bad("The body does not exist");
+        if (c.contains("frame") && flag(c, "frame") != isFrame(doc_, id)) setFrame(id, flag(c, "frame"));
         json o = doc_.solids.value(std::to_string(id), json::object());
         for (auto* k : {"name", "color", "hidden", "material", "density"}) if (c.contains(k)) o[k] = c[k];
         if (c.contains("print_face")) {
@@ -327,6 +333,7 @@ json Session::dispatch(const json& c) {
         }
         o = solidLook(o); if (o.empty()) doc_.solids.erase(std::to_string(id)); else doc_.solids[std::to_string(id)] = o; return json::object();
     }
+    if (cmd == "datum.preview") return datumPreview(c);
     if (cmd == "print_sides") return printSides(num(c, "body"));
     if (cmd == "solid.delete") return deleteSolid(c);
     if (cmd == "solid.show") {   // Shows all solids, or only one
@@ -372,7 +379,7 @@ json Session::dispatch(const json& c) {
         auto r = waitShort(5); Named v; int b = num(c, "body");
         absorb(); Colors colors; bool turn = false; std::vector<int> ids;
         const std::vector<int> skip = c.contains("skip") ? c["skip"].get<std::vector<int>>() : std::vector<int>();   // Solids that are a part of an object in "meshes"
-        for (auto& [id, x] : r->bodies) if ((!b || b == id) && std::find(skip.begin(), skip.end(), id) == skip.end()) {
+        for (auto& [id, x] : r->bodies) if ((!b || b == id) && std::find(skip.begin(), skip.end(), id) == skip.end() && (b || !isFrame(doc_, id))) {
             const json k = doc_.solids.value(std::to_string(id), json::object()); std::string name = text(k, "name"); if (name.empty()) name = "Body" + std::to_string(id);
             v.push_back({name, x.shape}); colors.push_back(text(k, "color")); ids.push_back(id); turn |= k.contains("print");
         }
@@ -451,7 +458,7 @@ json Session::dispatch(const json& c) {
     }
     if (cmd == "fit.start") {   // Where the solids overlap, and where the gap is too small
         auto r = result(); std::vector<FitPart> parts; std::vector<int> l = ints(c, "bodies"); double gap = 0;
-        if (l.empty()) for (auto& [id, b] : r->bodies) if (!doc_.solids.value(std::to_string(id), json::object()).value("hidden", false)) l.push_back(id);
+        if (l.empty()) for (auto& [id, b] : r->bodies) if (!isFrame(doc_, id) && !doc_.solids.value(std::to_string(id), json::object()).value("hidden", false)) l.push_back(id);
         std::sort(l.begin(), l.end()); l.erase(std::unique(l.begin(), l.end()), l.end()); if (l.size() < 2) bad("Select two solids or more");
         for (int id : l) { auto b = r->bodies.find(id); if (b == r->bodies.end()) bad("The body does not exist"); parts.push_back({id, b->second.shape}); }
         if (c.contains("gap")) { if (c["gap"].is_number()) gap = c["gap"]; else gap = value(c, "gap", vars()); } if (!(gap >= 0 && gap <= 100)) bad("The smallest gap must be from 0 to 100 mm");
@@ -466,7 +473,7 @@ json Session::dispatch(const json& c) {
     if (cmd == "thin.start") {   // The walls that are too thin for a 3D printer
         auto r = result(); std::vector<ThinPart> parts; std::vector<int> l = ints(c, "bodies"); const double limit = value(c, "limit", vars());
         if (!(limit >= 0.01 && limit <= 100)) bad("The smallest wall must be from 0.01 to 100 mm");
-        if (!c.contains("bodies")) for (auto& [id, b] : r->bodies) if (!doc_.solids.value(std::to_string(id), json::object()).value("hidden", false)) l.push_back(id);
+        if (!c.contains("bodies")) for (auto& [id, b] : r->bodies) if (!isFrame(doc_, id) && !doc_.solids.value(std::to_string(id), json::object()).value("hidden", false)) l.push_back(id);
         std::sort(l.begin(), l.end()); l.erase(std::unique(l.begin(), l.end()), l.end());
         for (int id : l) { auto b = r->bodies.find(id); if (b == r->bodies.end()) bad("The body does not exist"); parts.push_back({id, b->second.shape, ""}); }
         if (c.contains("files")) for (auto& f : c["files"]) { const std::string path = text(f, "path"); if (path.empty()) bad("The file does not exist"); parts.push_back({num(f, "id"), {}, path}); }   // Sculptures
@@ -480,7 +487,7 @@ json Session::dispatch(const json& c) {
         return {{"running", s.running}, {"progress", s.progress}, {"total", s.total}, {"objects", l}};
     }
     if (cmd == "measure") {
-        auto r = result(); int b = num(c, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
+        auto r = result(); int b = num(c, "body"); if (!b && !r->bodies.empty()) b = lastSolid(doc_, r->bodies);
         TopoDS_Shape shape;
         if (const int f = num(c, "feature")) {   // The body immediately after this feature
             auto step = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& x) { return x.first == f; });
@@ -493,7 +500,7 @@ json Session::dispatch(const json& c) {
     if (cmd == "part_info") {   // For the message before an export: the full size, and the number of pieces
         auto r = result(); const int b = num(c, "body"); if (b && !r->bodies.count(b)) bad("The body does not exist");
         int n = 0; Vec3 lo, hi; const std::vector<int> skip = ints(c, "skip");
-        for (auto& [id, s] : r->bodies) if ((!b || id == b) && !std::count(skip.begin(), skip.end(), id)) for (TopExp_Explorer e(s.shape, TopAbs_SOLID); e.More(); e.Next()) {
+        for (auto& [id, s] : r->bodies) if ((b ? id == b : !isFrame(doc_, id)) && !std::count(skip.begin(), skip.end(), id)) for (TopExp_Explorer e(s.shape, TopAbs_SOLID); e.More(); e.Next()) {
             Vec3 a, z; exactBounds(e.Current(), a, z);
             lo = n ? Vec3{std::min(lo.x, a.x), std::min(lo.y, a.y), std::min(lo.z, a.z)} : a; hi = n++ ? Vec3{std::max(hi.x, z.x), std::max(hi.y, z.y), std::max(hi.z, z.z)} : z;
         }

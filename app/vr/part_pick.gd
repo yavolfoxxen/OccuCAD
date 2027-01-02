@@ -22,6 +22,8 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 	match w:
 		"ends":
 			return part.own[part.tool].find(o, d)
+		"refs?":
+			return part.datum.find(o, d)
 		"way":
 			return part.pipe.find(o, d, ui.main.low)
 		"points":
@@ -55,7 +57,8 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		"area?":
 			return _find_area(o, d)
 		"axis":
-			var a: Variant = _find_axis(o, d)
+			var a: Variant = part.datums.find(o, d, ["axis"])
+			a = a if a != null else _find_axis(o, d)
 			return a if a != null else _find_round(o, d)
 		"from":
 			var h := _find_body(o, d)
@@ -84,9 +87,11 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			var h := _find_body(o, d)
 			# The base planes are visible through the solid. Thus they have priority for these tools.
 			var only: bool = part.tool in ["mirror3d", "edit_plane", "far_sketch"]
-			var q: Variant = _find_plane(o, d, INF if only else h.get("t", INF))
-			if q != null:
-				return q
+			var far: float = INF if only else h.get("t", INF)
+			var q: Variant = part.datums.find(o, d, ["plane"], far) if part.tool != "angle_sketch" else null
+			var base: Variant = _find_plane(o, d, far if q == null else minf(far, (q["p"] as Vector3).distance_to(o) - 1e-3))
+			if base != null or q != null:
+				return base if base != null else q
 			if h.is_empty() or part.tool == "far_sketch":
 				return null
 			var f := _face_of(h)
@@ -107,7 +112,9 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			if s != null:
 				return s
 			var h := _find_body(o, d)
-			var q: Variant = _find_plane(o, d, INF)   # The base planes are visible through the solid.
+			var q: Variant = part.datums.find(o, d, ["plane"])
+			if q == null:
+				q = _find_plane(o, d, INF)   # The base planes are visible through the solid.
 			if q != null:
 				return q
 			var f := _face_of(h) if not h.is_empty() else {}
@@ -133,6 +140,10 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 	if w != "" and not w.ends_with("?") and not w in ["own", "other"]:
 		return null
 	var hit := _find_body(o, d)
+	if w == "":   # The user can see an axis or a point through the solid, but the solid has priority. In front of it, a plane hides nothing.
+		var q: Variant = part.datums.find(o, d, ["point", "axis", "plane"], hit.get("t", INF) + 0.5, true)
+		if q != null:
+			return q
 	if w != "face?" and not hit.is_empty():
 		var r: float = (hit["p"] as Vector3).distance_to(o) * 0.018
 		var e := int(ui.cad.pick_edge(hit["body"], hit["p"], r))
@@ -146,6 +157,8 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		var s: Variant = _find_sketch(o, d, hit.get("t", INF) + 0.5, true)
 		if s != null:
 			return s
+		if hit.is_empty():
+			return part.datums.find(o, d, ["plane"])
 	return null if hit.is_empty() else _face_of(hit)
 
 func _find_body(o: Vector3, d: Vector3) -> Dictionary:
@@ -354,6 +367,9 @@ func _find_curve(o: Vector3, d: Vector3, far: float) -> Variant:
 	return out
 
 func _find_line(o: Vector3, d: Vector3) -> Variant:
+	var a: Variant = part.datums.find(o, d, ["axis"])
+	if a != null:
+		return a
 	var v: SketchView = part.sketches[int(part.data["sketch"])]
 	var p: Variant = U.ray_plane(o, d, v.transform.origin, v.transform.basis.z)
 	if p == null:
@@ -423,19 +439,22 @@ func _plane_corners(n: String) -> PackedVector3Array:
 ## Finds a flat face that the shape can stop at, and the length to it from the center of the sketch.
 func _find_end(o: Vector3, d: Vector3) -> Variant:
 	var hit := _find_body(o, d)
-	if hit.is_empty():
+	var q: Variant = part.datums.find(o, d, ["plane"], hit.get("t", INF))
+	if hit.is_empty() and q == null:
 		return null
 	var v: SketchView = part.sketches[int(part.data["sketch"])]
 	var c: Vector2 = part.area_pick._centre(v)
 	var n: Vector3 = v.transform.basis.z * part._way()
-	var m: Vector3 = hit["normal"]
+	var m: Vector3 = hit["normal"] if q == null else part.datums.item(q["id"])["frame"].basis.z
+	if q != null:
+		hit = q
 	if absf(n.dot(m)) < 1e-3:   # The face is parallel to the pull direction.
 		return null
 	var l: float = ((hit["p"] as Vector3) - v.transform * Vector3(c.x, c.y, 0)).dot(m) / n.dot(m)
 	if absf(l) < 1e-3 or absf(l) > 5000.0:
 		return null
-	var h := _face_of(hit)
-	if h["n"] <= 0 or not _is_flat(h["body"], h["n"]):
+	var h := _face_of(hit) if q == null else hit
+	if q == null and (h["n"] <= 0 or not _is_flat(h["body"], h["n"])):
 		return null
 	h["length"] = l
 	return h
@@ -449,6 +468,9 @@ func _snap_point(o: Vector3, d: Vector3, hit: Dictionary) -> Dictionary:
 	var c: Variant = _find_corner(o, d, 0, best)
 	if c != null:
 		list.append({"p": c["p"], "text": "Corner", "body": c["body"]})
+	var built: Variant = part.datums.find(o, d, ["point"])
+	if built != null:
+		list.append({"p": built["p"], "text": "Construction point", "body": 0, "datum": built["id"]})
 	if not hit.is_empty():
 		var f := _face_of(hit)
 		if f["n"] > 0 and [_spots.get("body"), _spots.get("n")] != [f["body"], f["n"]]:

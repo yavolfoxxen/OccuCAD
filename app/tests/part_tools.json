@@ -86,6 +86,27 @@
 			"{at: [20.0, 15.0, 20.0], height: 20, id: 8, name: Cylinder 2, op: new, radius: 10, suppressed: false, type: cylinder}"
 		]
 	},
+	"datum_axis": {
+		"asked": [],
+		"features": [
+			"{from: [face], from_count: 1, id: 8, kind: axis, name: Construction axis 1, normal: [0.0, 0.0, 1.0], origin: [20.0, 15.0, 20.0], size: 50.0, solutions: 1, suppressed: false, type: datum, xdir: [1.0, 0.0, 0.0]}",
+			"{body: 0, edges: [], faces: [], path_edges: []}"
+		]
+	},
+	"datum_plane": {
+		"asked": [],
+		"features": [
+			"{from: [face], from_count: 1, id: 8, kind: plane, name: Construction plane 1, normal: [0.0, 0.0, 1.0], origin: [20.0, 15.0, 20.0], size: 50.0, solutions: 1, suppressed: false, type: datum, xdir: [1.0, 0.0, 0.0]}",
+			"{body: 0, edges: [], faces: [], path_edges: []}"
+		]
+	},
+	"datum_point": {
+		"asked": [],
+		"features": [
+			"{from: [face], from_count: 1, id: 8, kind: point, name: Construction point 1, normal: [0.0, 0.0, 1.0], origin: [20.0, 15.0, 20.0], size: 0.0, solutions: 1, suppressed: false, type: datum, xdir: [1.0, 0.0, 0.0]}",
+			"{body: 0, edges: [], faces: [], path_edges: []}"
+		]
+	},
 	"draft": {
 		"asked": [
 			"Angle = 3"
@@ -146,6 +167,10 @@
 			"{bend: 0, diameter: 6, id: 8, name: Pipe 1, op: new, points: [[0.0, 100.0, 0.0], [0, 90, 0], [40, 90, 0], [40.0, 100.0, 0.0], [40.0, 140.0, 0.0]], suppressed: false, type: pipe, wall: 0}",
 			"{body: 0, edges: [], faces: [], path_edges: []}"
 		]
+	},
+	"edit_refs": {
+		"asked": [],
+		"features": []
 	},
 	"edit_sections": {
 		"asked": [],

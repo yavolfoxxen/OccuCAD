@@ -87,7 +87,9 @@ struct Cut { int back = 0; gp_Ax3 plane; TopoDS_Shape solid; gp_Trsf move; };   
 struct Result {
     std::map<int, BodyResult> bodies;
     std::map<int, std::string> errors;     // feature id to text
-    std::map<int, gp_Ax3> planes;          // sketch id to plane
+    std::map<int, gp_Ax3> planes;          // sketch id to plane. Also the construction objects: the Z direction is the normal or the axis
+    struct DatumInfo { double size = 0; int solutions = 1; };
+    std::map<int, DatumInfo> datums;
     std::map<int, json> now;               // feature id to the newest data of its faces and edges
     // Sketches that moved because a projected edge moved: the old sketch and the new sketch.
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::shared_ptr<const Sketch>>> moved;
@@ -254,6 +256,9 @@ private:
     std::vector<Joint> joints(const json& all);
     json jointCmd(const std::string& op, const json& c);
     json printSides(int body);   // print_sides.cpp
+    void datumFields(Feature& f, const json& c, bool edit);   // cmd_datum.cpp
+    json datumPreview(const json& c);
+    void setFrame(int body, bool on);
     json deleteSolid(const json& c); void dropFeatures(const std::set<int>& gone);   // solid_delete.cpp
     json pictureCmd(const std::string& op, const json& c);
     bool hidden(int feature) const { for (size_t i = doc_.visible(); i < doc_.features.size(); ++i) if (doc_.features[i].id == feature) return true; return false; }

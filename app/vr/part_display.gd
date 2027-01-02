@@ -4,6 +4,7 @@
 extends RefCounted
 
 const U := preload("util.gd")
+const DatumView := preload("datum_view.gd")
 
 var ui: Node3D
 var part: RefCounted
@@ -12,6 +13,7 @@ var _edges_of: Array = []            # The numbers of these solids.
 var _other: Array = [null, null]   # Materials of the section view: {color: material} for solids, a material for edges, or null.
 var _mats := {}              # Color -> material
 var _edge_mat: StandardMaterial3D
+static var _frame_mat: StandardMaterial3D
 var _clear := false          # The solids are transparent.
 var _face_mat: Material
 
@@ -46,6 +48,9 @@ func hidden_solids() -> int:
 	return n
 
 func _paint(id: int) -> void:
+	if look(id).get("frame", false) and _other[0] == null:   # A construction solid is always transparent.
+		part.bodies[id]["node"].material_override = frame_material()
+		return
 	var c := color_of(id)
 	var m: Material = _other[0].get(c) if _other[0] != null else null
 	if m == null:
@@ -57,6 +62,14 @@ func _paint(id: int) -> void:
 			_set_clear(s)
 		m = _mats[c]
 	part.bodies[id]["node"].material_override = m
+
+static func frame_material() -> StandardMaterial3D:
+	if _frame_mat == null:
+		_frame_mat = StandardMaterial3D.new()
+		_frame_mat.albedo_color = Color(DatumView.COLOR, 0.35)
+		_frame_mat.roughness = 0.55
+		_frame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return _frame_mat
 
 func _set_clear(m: StandardMaterial3D) -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if _clear else BaseMaterial3D.TRANSPARENCY_DISABLED

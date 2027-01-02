@@ -56,7 +56,7 @@ func grams(id: int) -> float:
 	return _measure(id)[1] * d / 1000.0 if d > 0.0 else 0.0
 
 func solids() -> Array:
-	return ui.part.bodies.keys().filter(func(id: int) -> bool: return ui.part.bodies[id]["solid"] and not ui.part.is_hidden(id))
+	return ui.part.bodies.keys().filter(func(id: int) -> bool: return ui.part.bodies[id]["solid"] and not ui.part.is_hidden(id) and not ui.part.look(id).get("frame", false))
 
 static func name_of(look: Dictionary) -> String:
 	return "" if density(look) <= 0.0 else str(look.get("material", OWN))

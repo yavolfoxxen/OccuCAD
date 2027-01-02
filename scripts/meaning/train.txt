@@ -81,6 +81,12 @@ magnifier: zoom in here; i can not see the small details; make this area bigger 
 make_variable: call this size width; give this size a name; name this dimension; turn the number into a variable; store this measurement; remember this size as a name; make a parameter from this
 midpoint: snap to the middle of the line; point in the center of the line; halfway on the line; center this point on the line; put it at half of the line
 mirror3d: mirror the part; reflect it; copy to the other side; same thing on the left side; make both halves equal; mirror across the plane; flip a copy; left and right the same; mirror image; make the other half
+datum_plane: make a helper plane; i need a plane above this face; plane at a distance from the face; put a plane twenty millimeters away; plane that i can build on; tilted plane through this edge; plane halfway between two holes; plane through three corners; add a guide plane
+datum_axis: make a helper axis; show the axis of this hole; line through two corners; axis where two faces meet; put an axis through the cylinder; i need a center line in space; add a guide axis; axis to build on
+datum_point: put a helper point here; mark this corner; point in the center of the hole; point where the line meets the face; i need a point in space; add a guide point; point halfway between two corners
+datum_solid: use this solid only as a frame; this body is only for reference; do not print this solid; make it a helper solid; this solid is only a scaffold; make this body a skeleton; turn the solid into a reference
+show_datums: hide the helper planes; show the helper planes; take away all the guide planes and axes; i do not want to see the planes; make the axes visible; hide all the reference things
+edit_refs: choose other elements for this plane; attach the plane to a different face; the plane must use another edge; select the references again; move the axis to a different hole; use a different corner for the point
 model_plane: draw on the round surface; sketch on a cylinder; plane in the middle between two faces; plane that touches the round face; sketch across this edge; plane at right angles to the edge
 move_faces: pull this face out; push this face in; make this side longer; drag the surface; move the wall; make the part thicker on this side; change the radius of the round face; press the face inward; shift this face
 move_solid: move the part; turn the part around; rotate this; slide it over; change the position of the solid; shift the body; put it in another place; turn it ninety degrees; drag the part to the left; lift it up
@@ -180,6 +186,22 @@ polar2d: = polar3d
 scale2d: = scale
 split2d: = split
 turn2d: = move_solid
+measure_part: how long is this edge; what is the distance between these two; show me the angle between these faces; check the size with a ruler; how far apart are they; get the gap between two holes; use a tape measure; what is the thickness here
+model_lines: show the edges of the solid in my sketch; i want to use the corners of the part; display the existing geometry; reference the model; hide the violet lines; select an edge of the body; see the outline of the part below
+snap_center: catch the middle of the circle; stick to the centre of a hole; turn centre points on; do not stick to circle centres
+snap_cross: stick where two lines cross; catch the crossing of lines; find the intersections
+snap_grid: stick to the grid; round the points to the grid; do not use the grid; place points on round numbers
+snap_level: keep my line straight and level; stop making lines horizontal; draw lines exactly vertical
+snap_line: stick to a line; catch any place on the edge; place the point on the line
+snap_middle: stick to the halfway point of a line; catch the midpoint; find the middle of the edge
+snap_parallel: draw in the same direction as the other line; catch parallel directions; stop matching the direction of lines
+snap_picture: stick to the edges in the photo; catch lines of the image; follow the picture
+snap_point: stick to the end of a line; catch the corners and end points; stop catching points
+snap_quarter: stick to the top of the circle; catch the side of a circle; quadrant points
+snap_scan: stick to the scanned points; catch the point cloud; use the points of my scan
+snap_square: stick at ninety degrees to a line; catch a right angle; draw square to the edge
+snap_tangent: stick where the line just touches the circle; catch tangents; touch the round smoothly
+snap_types: choose what it sticks to; which things can i catch; turn off some kinds of snapping; change the snapping options; only catch certain points
 [clay]
 clay_add: put more clay here; build it up; add some material; make more clay; grow it here; stick clay on; lay clay on top; draw with clay
 clay_coarser: make it faster; fewer details; it is too slow; lower the resolution; less detailed; bigger clay blocks; make the clay lighter for the computer; coarse clay

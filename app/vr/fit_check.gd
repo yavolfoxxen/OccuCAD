@@ -33,7 +33,7 @@ func setup() -> void:
 		ui.model.add_child(n)
 
 func solids() -> Array:
-	var all: Array = ui.part.bodies.keys().filter(func(id: int) -> bool: return ui.part.bodies[id]["solid"] and not ui.part.is_hidden(id))
+	var all: Array = ui.part.bodies.keys().filter(func(id: int) -> bool: return ui.part.bodies[id]["solid"] and not ui.part.is_hidden(id) and not ui.part.look(id).get("frame", false))
 	var some := all.filter(func(id: int) -> bool: return id in only)
 	return some if some.size() > 1 else all
 

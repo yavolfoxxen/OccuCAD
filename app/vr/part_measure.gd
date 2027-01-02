@@ -78,7 +78,7 @@ func value_of(l: Array) -> Array:
 
 ## The core measures only one time for each pair.
 func _between() -> Dictionary:
-	if part.tool != "select" or part.sel.size() != 2 or part.sel[0]["kind"] == "sketch":
+	if part.tool != "select" or part.sel.size() != 2 or part.sel.any(func(s: Dictionary) -> bool: return s["kind"] in ["sketch", "datum"]):
 		return {}
 	return between(part.sel[0], part.sel[1])
 
