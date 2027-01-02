@@ -25,13 +25,13 @@ public:
     // `last` is false for a request that gives an early result. The engine ignores such a request when it is busy.
     void request(int id, const godot::String& mode, const godot::PackedFloat32Array& samples, int rate, bool last);
     void clear();  // Removes the requests that did not start.
-    // Gives the next result, or an empty Dictionary. Fields: id, last, ok, words, text, command, name, expr, expr2, expr3, sizes, ms.
+    // Gives the next result, or an empty Dictionary. Fields: id, last, ok, words, text, command, name, expr, expr2, expr3, sizes, ms, loss.
     godot::Dictionary take_result();
 protected:
     static void _bind_methods();
 private:
     struct Job { int id; occuvoice::Mode mode; std::vector<float> samples; int rate; bool last; };
-    struct Answer { int id; bool last; occuvoice::Understood u; double ms; };
+    struct Answer { int id; bool last; occuvoice::Understood u; double ms, loss; };
     void run(godot::String folder, int threads);
     void readWords();
     occuvoice::Grammar& list(occuvoice::Recognizer& r, occuvoice::Mode mode);
