@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- Number pad: if the first key is `+`, `*` or `/`, the calculation starts with the present size (#526). No person tested this in a headset.
 - If a solid is hidden, an export asks if the file must contain only the visible solids or all solids (#523).
 - New functions for sizes and variables: `floor`, `ceil`, `round`, `min` and `max`. For example, `floor(width / 20)` as the number of copies (#522). Such a part needs this version or a newer one.
 - Correction: "Delete" on a selected sketch that a feature uses. A second push now deletes the two, the same as in the history (#519).

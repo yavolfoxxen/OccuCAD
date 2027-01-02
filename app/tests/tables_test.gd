@@ -72,6 +72,7 @@ func run() -> void:
 	await _center_shapes(v)
 	await _delete_sketch(v)
 	_functions(v)
+	_operators(v)
 	await _hidden_export(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
@@ -535,3 +536,13 @@ func _hidden_export(v: Node) -> void:
 	check(FileAccess.file_exists(path), "no question without a hidden solid")
 	DirAccess.remove_absolute(path)
 	v.part_files._file = ""
+
+
+## An operator as the first key continues with the present size. A digit or "-" replaces it.
+func _operators(v: Node) -> void:
+	for q: Array in [["20", "+5", "20+5"], ["20", "*2", "20*2"], ["10+5", "/3", "(10+5)/3"], ["10 + 5", "+1", "10 + 5+1"], ["20", "-5", "-5"], ["20", "7", "7"], ["", "+5", "+5"]]:
+		v.ask("Length", q[0], func(_e: String) -> void: pass)
+		for c: String in q[1]:
+			v.keypad.key("k:" + c)
+		check(v.keypad.text == q[2], "%s, then %s: %s" % [q[0], q[1], v.keypad.text])
+		v.keypad.cancel()

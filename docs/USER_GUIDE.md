@@ -628,6 +628,8 @@ Each size can be a number or an expression.
 - You can type a fraction before a unit: `3/8 in` or `1 1/2 in`.
 - A name can contain letters, numbers and `_`. It cannot start with a number. `Width` and `width` are different names.
 
+A number pad opens with the present size. The first key replaces it. To calculate with it, start with `+`, `*` or `/`: for 20, the keys `+5` give `20+5`.
+
 To make a variable, push "Variables" on the hand panel, then "New variable". The number pad has buttons for the variables. If there are more than four, push "More" to see the next ones.
 
 You can also make a variable while the number pad is open:
