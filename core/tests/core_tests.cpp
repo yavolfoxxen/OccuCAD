@@ -4144,6 +4144,20 @@ static void sameEdgesTest() {   // The vertical edges of a box with a pocket: th
     int ring = 0; for (int i = 1; i <= 24 && !ring; ++i) if (const ItemInfo k = itemInfo(z.wait()->bodies.at(p).shape, {0, i}); k.kind == "circle" && k.radius == 3) ring = i; CHECK(ring);
     CHECK(ok(z, {{"cmd", "edge_group"}, {"body", p}, {"edges", {ring}}, {"same", true}})["edges"].size() == 4);   // The two ends of two holes
 }
+static void solidDeleteTest() {   // A solid goes away with its features. The other solids stay.
+    Session s; auto add = [&](json c) { c["cmd"] = "feature.add"; return ok(s, c)["feature"].get<int>(); };
+    const int a = add({{"type", "box"}, {"op", "new"}, {"x", "10"}, {"y", "10"}, {"z", "10"}}), b = add({{"type", "box"}, {"op", "new"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"at", {30, 0, 0}}}); noErrors(s);
+    const int f = add({{"type", "fillet"}, {"body", a}, {"edges", {1}}, {"radius", "1"}}), c = add({{"type", "cylinder"}, {"op", "cut"}, {"radius", "2"}, {"height", "10"}, {"at", {0, 0, 0}}}); noErrors(s);
+    json q = ok(s, {{"cmd", "solid.delete"}, {"body", a}, {"look", true}}); CHECK(q["features"] == json::array({a, f, c})); CHECK(q["solids"].empty() && !q["side"]); CHECK(s.wait()->bodies.size() == 2);
+    ok(s, {{"cmd", "solid.delete"}, {"body", a}}); noErrors(s); CHECK(s.wait()->bodies.size() == 1 && s.wait()->bodies.count(b)); ok(s, {{"cmd", "undo"}}); noErrors(s); CHECK(s.wait()->bodies.size() == 2);
+    // One side of a split: the other side stays as it is.
+    const int k = add({{"type", "split"}, {"body", b}, {"plane", "XY"}, {"distance", "4"}}); noErrors(s); const double back = volume(s.wait()->bodies.at(b).shape);
+    const int g = add({{"type", "fillet"}, {"body", k}, {"edges", {1}}, {"radius", "1"}}); noErrors(s);
+    q = ok(s, {{"cmd", "solid.delete"}, {"body", k}}); CHECK(q["side"] == true && q["features"] == json::array({g})); noErrors(s); CHECK(s.wait()->bodies.size() == 2 && !s.wait()->bodies.count(k)); NEAR(volume(s.wait()->bodies.at(b).shape), back, 1e-6);
+    ok(s, {{"cmd", "undo"}}); noErrors(s); CHECK(s.wait()->bodies.size() == 3);
+    q = ok(s, {{"cmd", "solid.delete"}, {"body", b}, {"look", true}}); CHECK(q["solids"] == json::array({k}));   // The full solid has the two sides.
+    CHECK(!s.exec({{"cmd", "solid.delete"}, {"body", 99}})["ok"].get<bool>());
+}
 static void edgeGroups() {   // Issue 49
     Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "10"}})["feature"]; noErrors(s);
     auto group = [&](json c) { c["cmd"] = "edge_group"; c["body"] = b; return ok(s, c)["edges"].get<std::vector<int>>(); };
@@ -4964,6 +4978,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
+        {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},
         {"many tools", manyTools},

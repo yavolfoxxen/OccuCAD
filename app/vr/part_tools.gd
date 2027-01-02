@@ -24,9 +24,11 @@ const STEPS := {
 	"wrap": ["sketch", "wrapped", "height"],
 	"printed_hinge": ["hinge_edge"],
 	"fill_pattern": ["filled", "size", "wall", "border", "fill"],
-	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"],
+	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"], "edit_plane": ["plane"], "edit_axis": ["axis"],
 	"areas": ["area?"],
 }
+## The names of the tools that only a table starts
+const TITLES := {"edit_corner": "Select corner", "edit_plane": "Select plane", "edit_axis": "Select axis"}
 ## These tools can put one point, a point at each corner or points on a circle on a flat face.
 const HOLES := ["hole", "same_hole", "screw_post"]
 ## These tools can use only some of the areas between the lines of a sketch.

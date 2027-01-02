@@ -81,14 +81,14 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 		"plane":
 			var h := _find_body(o, d)
 			# The base planes are visible through the solid. Thus they have priority for these tools.
-			var only: bool = part.tool in ["mirror3d", "far_sketch"]
+			var only: bool = part.tool in ["mirror3d", "edit_plane", "far_sketch"]
 			var q: Variant = _find_plane(o, d, INF if only else h.get("t", INF))
 			if q != null:
 				return q
 			if h.is_empty() or part.tool == "far_sketch":
 				return null
 			var f := _face_of(h)
-			return f if part.tool != "mirror3d" or (f["n"] > 0 and _is_flat(f["body"], f["n"])) else null
+			return f if not part.tool in ["mirror3d", "edit_plane"] or (f["n"] > 0 and _is_flat(f["body"], f["n"])) else null
 		"guide", "face2":
 			var h := _find_body(o, d)
 			var lines: bool = w == "guide" and part.tool in part.SKETCH_PLANES
@@ -493,7 +493,7 @@ func _go_behind(o: Vector3, d: Vector3, move: int) -> void:
 	var w: String = part.want()
 	if not _deep.is_empty() and (_deep["want"] != w or d.angle_to((_deep["item"]["p"] as Vector3) - o) > part.DEEP_ANGLE):
 		_deep = {}
-	if move != 0 and (w in ["", "face?", "edge?", "body", "body2", "axis", "own", "other"] or (w == "plane" and part.tool == "mirror3d")):
+	if move != 0 and (w in ["", "face?", "edge?", "body", "body2", "axis", "own", "other"] or (w == "plane" and part.tool in ["mirror3d", "edit_plane"])):
 		var list := _all_on_ray(o, d, w)
 		if list.size() > 1:
 			var i := 0

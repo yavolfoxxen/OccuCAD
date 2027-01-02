@@ -594,7 +594,7 @@ func _selected_sketch() -> int:
 
 ## True while the user changes the edges or the faces of a finished feature.
 func changing() -> bool:
-	return tool in ["edit_edges", "edit_faces", "edit_body", "edit_corner", "edit_sections", "edit_path", "edit_points"] or (tool in ["areas", "change_plane"] and data.has("feature"))
+	return tool in ["edit_edges", "edit_faces", "edit_body", "edit_corner", "edit_plane", "edit_axis", "edit_sections", "edit_path", "edit_points"] or (tool in ["areas", "change_plane"] and data.has("feature"))
 
 ## True if this finished feature can use only some shapes of its sketch.
 func can_areas(id: int) -> bool:
@@ -624,7 +624,7 @@ func change_elements(id: int, t: String = EDITS.get(ui._feature(id).get("type"),
 	if t == "edit_path":   # The first sketch of the sweep cannot be the path.
 		data["sketch"] = int(ui._feature(id).get("sketch", 0))
 		data["body"] = int(r.get("path_body", 0))
-	if t in ["edit_body", "edit_corner", "edit_points"]:
+	if t in ["edit_body", "edit_corner", "edit_plane", "edit_axis", "edit_points"]:
 		return
 	if t == "edit_sections":
 		for s: int in sections(ui._feature(id)):

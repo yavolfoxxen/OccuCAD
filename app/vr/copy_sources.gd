@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# The features that a mirror or a pattern can copy, and its axis or plane.
+# The features that a mirror or a pattern can copy. The axis or the plane of a mirror, a pattern or a split.
 extends RefCounted
+
+const U := preload("util.gd")
 
 const NO := ["sketch", "fillet", "chamfer", "shell", "boolean", "draft", "thread", "transform", "place", "split", "lid", "pins", "hinge", "scale", "remove_faces", "move_faces"]
 const PATTERNS := ["mirror", "polar", "linear", "path_pattern", "point_pattern"]
@@ -8,6 +10,7 @@ const WAYS := {
 	"linear": {"text": "Direction", "field": "axis", "all": ["X", "Y", "Z"], "first": "X"},
 	"polar": {"text": "Axis", "field": "axis", "all": ["X", "Y", "Z"], "first": "Z"},
 	"mirror": {"text": "Plane", "field": "plane", "all": ["XY", "XZ", "YZ"], "first": "YZ"},
+	"split": {"text": "Plane", "field": "plane", "all": ["XY", "XZ", "YZ"], "first": "XY"},
 }
 
 ## The sources of a pattern. Empty: it copies the full solid.
@@ -32,20 +35,40 @@ static func full(ui: Variant, l: Array[int]) -> Array[int]:
 				out.append(i)
 	return out
 
-## The row of the table for the axis or the plane. Each push gives the next one.
+## The row of the table for the axis or the plane. Each push gives the next one. "Select" uses an element of the model.
 static func rows(f: Dictionary) -> Array:
 	var type := str(f.get("type", ""))
 	if not WAYS.has(type):
 		return []
 	var w: Dictionary = WAYS[type]
 	var k: String = w["field"]
-	var now := "A face" if f.has("plane_body") or f.has("axis_face") else "An edge" if f.has("axis_body") else "A sketch" if int(f.get("plane_sketch", 0)) != 0 else str(f.get(k, w["first"]))
-	return [[{"text": w["text"], "w": 0.5}, {"id": "pattern_way", "text": now, "w": 0.5}]]
+	var now := "A face" if f.has("plane_body") or f.has("axis_face") else "An edge" if f.has("axis_body") else "A sketch" if int(f.get("plane_sketch", 0)) != 0 or type == "split" and int(f.get("sketch", 0)) != 0 else str(f.get(k, w["first"]))
+	return [[{"text": w["text"], "w": 0.5}, {"id": "pattern_way", "text": now, "w": 0.25}, {"id": "pattern_pick", "text": "Select", "w": 0.25, "align": 1}]]
 
 ## The fields for the next axis or plane. After an edge, a face or a sketch, the first one comes.
 static func next_way(f: Dictionary) -> Dictionary:
 	var w: Dictionary = WAYS[f["type"]]
 	var k: String = w["field"]
 	var all: Array = w["all"]
-	var other: bool = f.has("plane_body") or f.has("axis_body") or int(f.get("plane_sketch", 0)) != 0
+	var other: bool = f.has("plane_body") or f.has("axis_body") or int(f.get("plane_sketch", 0)) != 0 or f["type"] == "split" and int(f.get("sketch", 0)) != 0
 	return {k: w["first"] if other else all[(all.find(str(f.get(k, w["first"]))) + 1) % all.size()]}
+
+## The fields for the element h that the user selects for a finished feature.
+static func changed(ui: Variant, part: Variant, h: Dictionary) -> Dictionary:
+	var f: Dictionary = ui._feature(int(part.data["feature"]))
+	var split: bool = f.get("type", "") == "split"
+	match str(h["kind"]):
+		"axis":
+			return {"axis": h["axis"]}
+		"plane":
+			return {"plane": h["plane"]}.merged({"distance": "0"} if split else {})
+		_ when part.want() == "axis":
+			return {"axis_body": h["body"], "axis_" + str(h["kind"]): h["n"]}
+	return {"plane_body": h["body"], "plane_face": h["n"]}.merged({"distance": to_middle(ui, part, h) if h["body"] == int(f["body"]) else "0"} if split else {})
+
+## A plane at the outer side does not divide the solid. This is the distance from the face h to the middle.
+static func to_middle(ui: Variant, part: Variant, h: Dictionary) -> String:
+	var box: AABB = part.bodies[h["body"]]["mesh"].get_aabb()
+	var q: Dictionary = ui.cad.exec({"cmd": "face_info", "body": h["body"], "face": h["n"]})
+	var n := U.v3(q["normal"])
+	return U.expr(-snappedf((U.v3(q["origin"]) - box.get_support(-n)).dot(n) * 0.5, 0.5))

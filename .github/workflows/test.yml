@@ -107,13 +107,15 @@ jobs:
           photo/build.sh host
           ../build/photo-host/photo_tests
       - name: Load the project in Godot
+        id: load
         # Godot 4.8 stops with a segmentation fault at the end of the first import, if the project has a native library.
         # The fault is in Godot, after the import is complete. The second import must be correct.
         run: |
           timeout 300 "$GODOT" --headless --path app --import || echo "First import: exit code $?"
           timeout 300 "$GODOT" --headless --path app --import
       - name: Tests in Godot
-        if: ${{ !cancelled() }}
+        # Without all libraries, each test waits for its time limit.
+        if: ${{ steps.load.outcome == 'success' }}
         run: |
           # Each test runs, also after a failure. A script error is also a failure.
           # The tests that simulate the hands, the controllers or the voice do not run (decision of the project owner, 2027-01-01). Their files stay in app/*/test.

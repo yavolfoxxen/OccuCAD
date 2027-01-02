@@ -252,6 +252,7 @@ private:
     std::map<int, gp_Ax1> jointAxis_;      // The axes in the newest result. An axis that is gone is not here.
     std::vector<Joint> joints(const json& all);
     json jointCmd(const std::string& op, const json& c);
+    json deleteSolid(const json& c); void dropFeatures(const std::set<int>& gone);   // solid_delete.cpp
     json pictureCmd(const std::string& op, const json& c);
     bool hidden(int feature) const { for (size_t i = doc_.visible(); i < doc_.features.size(); ++i) if (doc_.features[i].id == feature) return true; return false; }
     std::map<std::string, double> vars(int before = 0);   // Also the named sizes of the sketches before this feature.

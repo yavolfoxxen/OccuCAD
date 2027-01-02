@@ -6,6 +6,7 @@ const U := preload("util.gd")
 const Actions := preload("actions.gd")
 const SketchView := preload("sketch_view.gd")
 const SolidTool := preload("solid_tool.gd")
+const CopySources := preload("copy_sources.gd")
 
 var ui: Node3D
 var part: RefCounted
@@ -52,6 +53,8 @@ func _begin(t: String, start := {}) -> void:
 				part._add_edges(s["body"], {"face": s["n"]})
 		if not part.picks.is_empty():
 			next()
+	elif part.tool in ["join", "subtract", "common"]:
+		_take_solids(part.selected_solids())
 	elif part.tool in ["split", "scale"]:
 		var of: Array[int] = part.selected_solids()
 		if of.is_empty():
@@ -89,6 +92,19 @@ func _begin(t: String, start := {}) -> void:
 				_take(s)
 				break
 	part.sel.clear()
+
+## The selected solids, in the sequence of the selection. "Join" can use more than two.
+func _take_solids(l: Array[int]) -> void:
+	if part.tool == "join" and l.size() > 2:
+		part.cancel()
+		ui.exec({"cmd": "group.begin", "name": "Join"}, true)
+		var done := l.slice(1).all(func(id: int) -> bool: return ui.exec({"cmd": "feature.add", "type": "boolean", "op": "add", "body": l[0], "body2": id}).get("ok", false))
+		ui.exec({"cmd": "group.end"}, true)
+		if done:
+			ui.toast("Join: complete. %d solids are now one solid." % l.size())
+		return
+	for id: int in l.slice(0, 2):
+		_take({"kind": "body", "body": id})
 
 ## Push A or the thumbstick: complete a list of elements, or type the length.
 func next() -> void:
@@ -244,6 +260,12 @@ func _take(h: Dictionary) -> void:
 				ui.toast("The feature changes the selected solid.")
 				ui.tick(0.6)
 			return
+		"plane", "axis" when part.changing() and part.tool != "change_plane":   # Of a mirror, a pattern or a split
+			var c := CopySources.changed(ui, part, h)
+			if ui.exec({"cmd": "feature.edit", "feature": part.data["feature"]}.merged(c)).get("ok", false):
+				ui.toast("The feature uses the new selection.")
+				ui.tick(0.6)
+			return
 		"corner":
 			if ui.exec({"cmd": "feature.edit", "feature": part.data["feature"], "corner": [h["p"].x, h["p"].y, h["p"].z]}).get("ok", false):
 				ui.toast("This corner does not move.")
@@ -297,11 +319,8 @@ func _take(h: Dictionary) -> void:
 				_:
 					part.data["plane_body"] = h["body"]
 					part.data["plane_face"] = h["n"]
-					if h["body"] == part.data["body"]:   # A plane at the outer side does not divide the solid. Start in the middle.
-						var box: AABB = part.bodies[h["body"]]["mesh"].get_aabb()
-						var q: Dictionary = ui.cad.exec({"cmd": "face_info", "body": h["body"], "face": h["n"]})
-						var n := U.v3(q["normal"])
-						part.data["distance"] = U.expr(-snappedf((U.v3(q["origin"]) - box.get_support(-n)).dot(n) * 0.5, 0.5))
+					if h["body"] == part.data["body"]:
+						part.data["distance"] = CopySources.to_middle(ui, part, h)
 		"rim":
 			part.data["body"] = h["body"]
 			part.data["plane_body"] = h["body"]
