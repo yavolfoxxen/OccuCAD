@@ -793,6 +793,19 @@ static void faceLines() {   // All edges of a face in one step
     json in = ok(s, {{"cmd", "sketch.offset"}, {"ids", ids}, {"distance", "-2"}})["ids"]; CHECK(in.size() == 4); CHECK(sk(s, k)["closed"] == true);
     ok(s, {{"cmd", "sketch.close"}}); const int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"op", "join"}, {"length", "3"}})["feature"]; noErrors(s); NEAR(vol(s), 6000 + 26 * 16 * 3, 1e-6);
     ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"x", "40"}}); noErrors(s); NEAR(vol(s), 8000 + 36 * 16 * 3, 1e-6); (void)p;
+    {   // A fillet of an earlier feature adds lines to the copy of the face, and removes them again.
+        Session z; const int c = ok(z, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}})["feature"]; z.wait(); const double cut = (4 - M_PI) * 4;
+        const int q = ok(z, {{"cmd", "sketch.begin"}, {"body", c}, {"face", faceAt(z, c, {0, 0, 1}, 10)}})["sketch"]; z.wait(); ok(z, {{"cmd", "sketch.project"}, {"body", c}, {"face", faceAt(z, c, {0, 0, 1}, 10)}, {"solid", true}}); ok(z, {{"cmd", "sketch.close"}});
+        ok(z, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", q}, {"op", "join"}, {"length", "5"}}); noErrors(z); NEAR(vol(z), 9000, 1e-6);
+        ok(z, {{"cmd", "history.marker"}, {"feature", c}}); z.wait(); json sides = json::array(); for (int i = 1; i <= 12; ++i) if (const EdgeSig k = edgeSig(z.wait()->bodies.at(c).shape, i); std::fabs(k.dir.z) > 0.9) sides.push_back(i); CHECK(sides.size() == 4);
+        const int r = ok(z, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", c}, {"edges", sides}, {"radius", "2"}})["feature"]; ok(z, {{"cmd", "history.marker"}, {"feature", z.state()["features"].back()["id"]}}); noErrors(z); CHECK(sk(z, q)["geos"].size() == 8); NEAR(vol(z), 15 * (600 - cut), 1e-4);
+        ok(z, {{"cmd", "feature.edit"}, {"feature", r}, {"radius", "4"}}); noErrors(z); NEAR(vol(z), 15 * (600 - 4 * cut), 1e-4);
+        json j; ok(z, {{"cmd", "save"}, {"path", "face_copy.vrcad"}}); std::ifstream("face_copy.vrcad") >> j; CHECK(j["version"] == 14);
+        Session y; ok(y, {{"cmd", "load"}, {"path", "face_copy.vrcad"}}); noErrors(y); NEAR(vol(y), 15 * (600 - 4 * cut), 1e-4);
+        ok(y, {{"cmd", "feature.suppress"}, {"feature", r}, {"on", true}}); noErrors(y); CHECK(sk(y, q)["geos"].size() == 4); NEAR(vol(y), 9000, 1e-4);
+        ok(y, {{"cmd", "feature.suppress"}, {"feature", r}, {"on", false}}); noErrors(y); NEAR(vol(y), 15 * (600 - 4 * cut), 1e-4);
+        ok(y, {{"cmd", "sketch.open"}, {"sketch", q}}); ok(y, {{"cmd", "sketch.delete"}, {"ids", {sk(y, q)["geos"][0]["id"]}}}); ok(y, {{"cmd", "sketch.close"}}); ok(y, {{"cmd", "save"}, {"path", "face_copy.vrcad"}}); std::ifstream("face_copy.vrcad") >> j; CHECK(j["version"] < 14);   // Without one line, the sketch does not follow the face.
+    }
     {   // From the side, a flat face is one line. The edges of a round face are two circles at the same position.
         Session z; const int c = ok(z, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "5"}, {"height", "8"}})["feature"]; z.wait(); int side = 0; for (int i = 1; i <= 3; ++i) if (!faceInfo(z.wait()->bodies.at(c).shape, i).planar) side = i;
         CHECK(ok(z, {{"cmd", "edge_group"}, {"body", c}, {"face", side}, {"all", true}})["edges"].size() == 2);

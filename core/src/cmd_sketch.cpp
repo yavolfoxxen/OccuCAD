@@ -12,7 +12,7 @@ void fixGeo(Sketch& s, const Geometry& g) {
     else { s.addConstraint(Con::Lock, {g.id, Start}); if (g.type == Geo::Line) s.addConstraint(Con::Lock, {g.id, End}); }
 }
 Sketch freeCopy(const Sketch& s) {
-    Sketch n = s; for (auto& k : n.cons) k.name.clear();
+    Sketch n = s; n.faces.clear(); for (auto& k : n.cons) k.name.clear();
     for (auto& o : s.geos) if (o.extBody) {
         Geometry& g = *n.geo(o.id); g.extBody = 0; g.ext = {}; g.corner = {}; if (g.cut) g.pts.clear(); g.cut = 0;
         n.cons.erase(std::remove_if(n.cons.begin(), n.cons.end(), [&](const Constraint& k) { return k.a.geo == g.id && !k.b.geo && !k.reference && (k.type == Con::Lock || k.type == Con::Radius); }), n.cons.end());
@@ -306,6 +306,11 @@ json Session::sketchCmd(const std::string& op, const json& c) {
                 lines.push_back(g); auto have = std::find_if(s.geos.begin(), s.geos.end(), [&](auto& k) { return k.extBody == it->first && !k.isCorner() && !k.isSection() && !k.cut && findEdge(old->second, k.ext) == e; });
                 if (have != s.geos.end()) { made.push_back(have->id); continue; }   // The sketch already has this line.
                 g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first; g.ext = edgeSig(old->second, e); s.geos.push_back(g); made.push_back(g.id); lock(g);
+            }
+            const EdgeSig k = faceSig(shape, num(c, "face")); const int n = hadItem(old->second, shape, {num(c, "face"), 0}) ? findFace(old->second, k) : 0;
+            if (FaceCopy all{it->first, {}, made}; n && faceLines(old->second, n, r->planes.at(active_)).size() == made.size()) {   // The sketch follows the face.
+                all.face = faceSig(old->second, n); s.faces.erase(std::remove_if(s.faces.begin(), s.faces.end(), [&](auto& q) { return q.ids == made || !faceCopyOk(s, q); }), s.faces.end());
+                if (faceCopyOk(s, all)) s.faces.push_back(all);
             }
         }
         if (c.contains("edges")) for (int shown : ints(c, "edges")) { const int e = below(shown); Geometry g = projectEdge(old->second, e, r->planes.at(active_)); g.id = s.nextId++; g.construction = !flag(c, "solid"); g.extBody = it->first; g.ext = edgeSig(old->second, e); s.geos.push_back(g); made.push_back(g.id); lock(g); }
