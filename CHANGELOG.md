@@ -2,10 +2,13 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## 0.20.0 (2027-01-01)
+## Not released
 
 - A sketch that copies all edges of a face follows the face. If an earlier corner gets a fillet or loses it, the sketch gets the new lines. Before, the sketch had an error. Such a part needs this version or a newer one.
 - "Fill with pattern" through a thread can give a solid without a volume. The app now shows an error.
+
+## 0.20.0 (2027-01-01)
+
 - The table of a mirror, a round pattern or a line pattern changes its plane, axis or direction (#498). No person tested this in a headset.
 - A mirror or a pattern can copy a different pattern. Two line patterns make rows and columns (#497). No person tested this in a headset.
 - "Model edges": pull the trigger on a face to copy all its edges. The lines are then selected for "Offset" (#495). No person tested this in a headset.
