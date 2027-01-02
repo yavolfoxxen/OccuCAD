@@ -713,6 +713,7 @@ func action(id: String) -> void:
 			elif strength.find_body() == 0:
 				toast("Select a face of the solid first.", true)
 			else:
+				surface.on = false   # Its colors replace the colors of the stress.
 				strength.start()
 				_show_table("strength")
 		"import":

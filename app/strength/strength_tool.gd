@@ -340,7 +340,7 @@ func update() -> void:
 	if seen != _seen:
 		_seen = seen
 		_show()
-	var here: bool = ui.active == 0 and ui._mode() == null and int(ui.state.get("show_before", 0)) == 0 and not ui.section.active() and not ui.part.is_hidden(body) and not ui.clay.hides_part()
+	var here: bool = ui.active == 0 and ui._mode() == null and int(ui.state.get("show_before", 0)) == 0 and not ui.section.active() and not ui.surface.on and not ui.part.is_hidden(body) and not ui.clay.hides_part()
 	_view.visible = here and _view.mesh != null and factor() > 0.0
 	_marks.visible = here and not _view.visible   # They would hide the colors of the stress.
 	_arrows.visible = here

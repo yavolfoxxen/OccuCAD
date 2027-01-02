@@ -33,6 +33,7 @@ class Stub:
 	var part := Part.new()
 	var clay := Clay.new()
 	var section := Section.new()
+	var surface := {"on": false}
 	var hand_panel := HandPanel.new()
 	var view: RefCounted = preload("res://vr/view_control.gd").new()
 	var table := {"visible": true}
@@ -130,6 +131,11 @@ func run() -> void:
 	near(tool_.safety(), 50.0 / tool_.stress(), 0.001, "factor")
 	check(tool_._view.visible and not ui.part.bodies[box]["node"].visible and tool_._view.mesh.get_surface_count() == 1, "colors")
 	check(tool_._view.mesh.get_aabb().is_equal_approx(at), "the colored surface is at the place of the solid")
+	ui.surface["on"] = true
+	tool_.update()
+	check(not tool_._view.visible, "\"Examine surface\" hides the colors of the stress")
+	ui.surface["on"] = false
+	tool_.update()
 	# A different size of the force or of the strength needs no new calculation.
 	var was: float = tool_.stress()
 	ui.type_ = "200"
