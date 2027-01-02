@@ -2,6 +2,8 @@
 # Shaders for the section view and the magnifier. The normal display does not use them, because they need more time.
 extends RefCounted
 
+const ControllerModel := preload("controller_model.gd")
+
 ## The section hides all points where cut.xyz * point + cut.w is more than 0.
 ## A ray can go into a solid through the section plane. It then finds the back of a face. The shader draws the cut surface there.
 ## The magnifier draws the same meshes again, larger around the point "lens", in a circle with the radius lens.w.
@@ -95,6 +97,7 @@ static func warm() -> Node3D:
 	brush.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	brush.cull_mode = BaseMaterial3D.CULL_DISABLED
 	all.append(brush)
+	all.append_array(ControllerModel.materials())
 	var top := Node3D.new()
 	for m in all:
 		var n := MeshInstance3D.new()
@@ -104,6 +107,13 @@ static func warm() -> Node3D:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.custom_aabb = AABB(Vector3.ONE * -0.1, Vector3.ONE * 0.2)
 		top.add_child(n)
+	var l := Label3D.new()   # The letters of the texts at the controllers, refer to _label() in vr_root.gd.
+	l.text = "".join(range(33, 127).map(func(c: int) -> String: return String.chr(c)))
+	l.font_size = 30
+	l.outline_size = 16
+	l.no_depth_test = true
+	l.pixel_size = 1.0e-6
+	top.add_child(l)
 	return top
 
 ## kind: "SOLID", "LINE" (edges of a solid) or "FLAT" (drawings that are always on top).
