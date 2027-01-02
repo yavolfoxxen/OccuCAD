@@ -360,7 +360,8 @@ Use this to see if a mechanism operates before you print it, for example a lid o
 4. On the solid that moves, select the hole, the pin or the edge of the axis. Then select the solid that holds it. If the part has only two solids, the second selection is not necessary.
 5. A table shows the joint. To set limits, push "From" and "To", for example 0 and 110 degrees. Push "Show the solids".
 6. Point to the solid, hold the trigger and pull. It moves only on its joint. Red shows where it goes into a different solid.
-7. Push "Put back" to see the normal positions, or "Finish joints" to go back to the part.
+7. To see how far the solid can go, push "Stop at contact" on the hand panel, and then "Play". The app moves the solid and tells the values of the two contacts. Push B to stop.
+8. Push "Put back" to see the normal positions, or "Finish joints" to go back to the part.
 
 You can also select the hole, the edge or the face before "Joint". A flat face makes a slide, and the others make a hinge. "Type" in the table changes this. To set a limit quickly, pull the solid to it before you push "From" or "To".
 

@@ -169,6 +169,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `apart_editor.gd` | "Apart", an added mode: the solids move apart, only in the view |
 | `apart_ways.gd` | The direction and the distance of each solid for "Apart", from the joints, the pins and the contacts |
 | `joint_editor.gd` | "Joint", an added mode: hinges and slides, the movement with the hand, and the red parts |
+| `joint_mover.gd` | "Play" and "Stop at contact" for a joint. It tries a position before the user sees it |
 | `thin_walls.gd` | "Find thin walls": the colors and the list of the smallest walls |
 | `supports.gd` | The colors of the faces that need support on a 3D printer |
 | `room.gd` | The real room behind the model (passthrough) |

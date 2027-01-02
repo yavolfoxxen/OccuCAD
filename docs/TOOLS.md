@@ -483,6 +483,8 @@ These tools are on the wheel while the joints are open. To move a solid, point t
 | Hinge and slide | A solid turns and also moves along the axis, for example a pin in a hole. | The same. | "hinge and slide", "cylinder joint" |
 | Turn together | Two solids with joints move together. The app knows the ratio of two gears, bevel gears, a worm and its gear, or a gear and a rack, from their teeth. For other solids, you type it. | Select the first solid and then the second one. | "turn together", "connect gears", "gear ratio" |
 | Exact position | Sets the angle or the distance of the selected joint. | Pull a solid first, or push the thumbstick in. 0 is the normal position. | "exact position", "exact angle", "exact distance" |
+| Play | Moves the selected joint between its limits. Without limits, a hinge turns fully. With "Stop at contact", it turns back at each contact and tells the two values. | Pull a solid first. Push the button on the hand panel. Push it again, or push B, to stop. The list of joints sets the time of one way. | "play", "play joint", "animate", "stop playing" |
+| Stop at contact | A solid stops where it touches a different solid, and there are no red parts. Contacts that are there before the movement do not stop it. | Push the button on the hand panel. Push it again to switch it off. | "stop at contact", "contact", "detect contact" |
 | List of joints | Shows all joints. Here you set the limits and the type, and delete a joint. | Push the name of a joint to see its limits. The limits must contain 0. | "list of joints", "joints", "limits" |
 | Put back | Puts all solids back to their normal positions. | | "put back", "reset", "go back" |
 | Finish joints | Goes back to the part. | | "finish joints", "finish", "done" |
