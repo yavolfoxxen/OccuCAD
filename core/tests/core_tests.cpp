@@ -4203,6 +4203,25 @@ static void threadChamferTest() {
         ok(s, {{"cmd", "undo"}}); noErrors(s);
     }
 }
+// Balls and rings with other features
+static void ringTest() {
+    for (const char* kind : {"sphere", "torus"}) for (const char* at : {"XY", "XZ", "YZ", "Z"}) {   // A copy at the same place does not change the solid. Before, a ring then had no edges and no triangles.
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", kind}, {"radius", "18"}, {"radius2", "3"}, {"op", "new"}})["feature"]; const double v = volume(s.wait()->bodies.at(b).shape);
+        json c = {{"cmd", "feature.add"}, {"source", 0}, {"body", b}}; if (at[1]) { c["type"] = "mirror"; c["plane"] = at; } else { c["type"] = "polar"; c["axis"] = at; c["count"] = "3"; c["angle"] = "360"; }
+        ok(s, c); noErrors(s); auto r = s.wait(); const auto& q = r->bodies.at(b); NEAR(volume(q.shape), v, 1e-3 * v); CHECK(q.mesh->tri.size() > 300); CHECK(BRepCheck_Analyzer(q.shape).IsValid());
+    }
+    {   // From the random part 100105 of core_mix, where this fillet stopped the program.
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "32.5"}, {"y", "28.2"}, {"z", "13"}})["feature"]; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"];
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{12.5500001, 2.469999938}, {19.9500001, 6.169999938}}}}); ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "groove"}, {"sketch", k}, {"axis", -2}, {"angle", "360"}, {"body", b}}); noErrors(s);
+        ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {16, 15, 14}}, {"radius", "1.79"}}); auto r = s.wait(); CHECK(r->bodies.count(b)); CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid());
+    }
+    {   // A different factor for each axis. Before, one face had a border that crossed itself.
+        Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "26.5"}, {"y", "23.5"}, {"z", "23"}})["feature"];
+        const int t = ok(s, {{"cmd", "feature.add"}, {"type", "torus"}, {"op", "cut"}, {"body", b}, {"radius", "10.5"}, {"radius2", "2.28"}, {"at", {-6.635007994018711, -11.770015988037422, 17.26000799401871}}})["feature"];
+        ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"body", b}, {"source", t}, {"axis", "Y"}, {"count", "3"}, {"step", "13.1"}}); noErrors(s); const double v = volume(s.wait()->bodies.at(b).shape);
+        ok(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", b}, {"fixed", "center"}, {"x", "1.1"}, {"y", "1"}, {"z", "0.9"}}); noErrors(s); auto r = s.wait(); CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); NEAR(volume(r->bodies.at(b).shape), 0.99 * v, 1e-3 * v);
+    }
+}
 // The sides on which a solid can stand. The bottom of a pocket is not one of them.
 static void printSidesTest() {
     Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"]; noErrors(s);
@@ -5075,7 +5094,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},

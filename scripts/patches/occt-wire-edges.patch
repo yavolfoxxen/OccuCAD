@@ -1,0 +1,29 @@
+CorrectUnclosedWire removes edges from a wire while it goes through the edges of the same wire. Thus it reads free memory, and a fillet can stop the program.
+diff --git a/src/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx b/src/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
+index 8d1e93e0..5d70da71 100644
+--- a/src/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
++++ b/src/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
+@@ -129,17 +129,12 @@ static void CorrectUnclosedWire(TopoDS_Shape& aWire)
+ {
+   //  std::cout << "-------CorrectUnclosedWire" << std::endl;
+   BRep_Builder    BB;
+-  TopoDS_Iterator tdi(aWire, Standard_False, Standard_False);
+-  for (; tdi.More(); tdi.Next())
+-  {
+-    const TopoDS_Shape& ed  = tdi.Value();
+-    Standard_Integer    nbv = ed.NbChildren();
+-    if (nbv <= 1)
+-    {
+-      //      std::cout << "Remove bad edge" << std::endl;
+-      BB.Remove(aWire, ed);
+-    }
+-  }
++  TopTools_ListOfShape aBadEdges; // Changed by the OccuCAD contributors on 2027-01-02: "Remove" frees the list item that the iterator reads, so find all edges first.
++  for (TopoDS_Iterator tdi(aWire, Standard_False, Standard_False); tdi.More(); tdi.Next())
++    if (tdi.Value().NbChildren() <= 1)
++      aBadEdges.Append(tdi.Value());
++  for (TopTools_ListIteratorOfListOfShape aBad(aBadEdges); aBad.More(); aBad.Next())
++    BB.Remove(aWire, aBad.Value());
+ 
+   TopTools_IndexedDataMapOfShapeListOfShape VElists;
+   VElists.Clear();
