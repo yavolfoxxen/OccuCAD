@@ -199,6 +199,11 @@ static void splines() {
     }
 }
 static void ellipses() {
+    {   // The ends of the two axes cannot be one point
+        Session e; ok(e, {{"cmd", "sketch.begin"}, {"plane", "XY"}}); const int id = ok(e, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{-33.512, 30}, {-10, 40}, {20, -35}}}})["ids"][0], arc = ok(e, {{"cmd", "sketch.add"}, {"kind", "slot"}, {"points", {{30, 30}, {35, 25}}}, {"radius", 5}})["ids"][2];
+        ok(e, {{"cmd", "sketch.constrain"}, {"type", "distance_y"}, {"a", {{"geo", id}, {"pos", 2}}}, {"b", {{"geo", arc}, {"pos", 1}}}, {"expr", "35.172"}});
+        err(e, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", {{"geo", id}, {"pos", 1}}}, {"b", {{"geo", id}, {"pos", 2}}}});
+    }
     auto value = [](const Geometry& g, V2 p) { V2 c = g.at(Center), a = g.at(Start), b = g.at(End); double x = a.x - c.x, y = a.y - c.y, u = b.x - c.x, w = b.y - c.y, k = ((p.x - c.x) * x + (p.y - c.y) * y) / (x * x + y * y), l = ((p.x - c.x) * u + (p.y - c.y) * w) / (u * u + w * w); return std::hypot(k, l) - 1; };
     {   // Sizes, a point on the ellipse, and the first axis can be the short one.
         Sketch s; int e = s.addEllipse({0, 0}, {10, 0}, 4); auto q = s.solve({}); CHECK(q.ok); NEAR(q.dof, 5, 0); CHECK(q.redundant.empty());

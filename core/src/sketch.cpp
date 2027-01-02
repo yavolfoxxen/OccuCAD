@@ -1026,11 +1026,11 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
     for (double* p : unknown) if (!(std::fabs(*p) < 100 * far)) {   // Constraints that do not agree can move a point almost without end. A file with this point does not open.
         res.error = "The solver found no solution"; return res; }
     // The errors of the solver are in proportion to the length. Thus it can make a line almost zero to fulfil constraints that do not agree.
-    auto tooShort = [&](double now, int id) { const Geometry* g = geo(id); if (!g || now < 1e-6 || now > 0.01) return now < 1e-6; return now < 1e-3 * (g->type == Geo::Line ? std::hypot(g->v[2] - g->v[0], g->v[3] - g->v[1]) : g->v[2]); };
+    auto tooShort = [&](double now, int id, bool minor = false) { const Geometry* g = geo(id); if (!g || now < 1e-6 || now > 0.01) return now < 1e-6; return now < 1e-3 * (g->type == Geo::Line || (g->type == Geo::Ellipse && !minor) ? std::hypot(g->v[2] - g->v[0], g->v[3] - g->v[1]) : g->type == Geo::Ellipse ? std::fabs(g->v[4]) : g->v[2]); };
     for (auto& [id, s] : slot) {
         if (s.type == Geo::Line && id > 0 && tooShort(std::hypot(*s.l.p1.x - *s.l.p2.x, *s.l.p1.y - *s.l.p2.y), id)) { res.error = "A line has no length"; return res; }
         if (auto* c = id > 0 ? circ({id, Edge}) : nullptr; c && tooShort(*c->rad, id)) { res.error = "A circle has no radius"; return res; }
-        if (s.type == Geo::Ellipse) { for (int i : {1, 2}) if (std::hypot(*s.k[i].x - *s.k[0].x, *s.k[i].y - *s.k[0].y) < 1e-6) { res.error = "An ellipse has no size"; return res; } }
+        if (s.type == Geo::Ellipse) { for (int i : {1, 2}) if (tooShort(std::hypot(*s.k[i].x - *s.k[0].x, *s.k[i].y - *s.k[0].y), id, i == 2)) { res.error = "An ellipse has no size"; return res; } }
         else for (size_t i = 1; i < s.k.size(); ++i) if (std::hypot(*s.k[i].x - *s.k[i - 1].x, *s.k[i].y - *s.k[i - 1].y) < 1e-6) { res.error = "A spline has two points at the same position"; return res; }
     }
     // planegcs divides the error of a direction by the lengths at the start. Thus the error of two lines that became very short is small, also if the direction is not correct.
