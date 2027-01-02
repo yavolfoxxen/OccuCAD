@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- A size change of a part with many curved faces is quicker. For a gear with slanted teeth and a hole, it needs about a third of the time.
+
 ## 0.22.0 (2027-01-02)
 
 - Files panel: you can get an older version of a part back, and also a part that you deleted or replaced (#530).
