@@ -69,7 +69,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
 | `var.delete` | `name`, `keep_value` (optional) | If a size uses the variable, there is an error. With `keep_value` (true), each of these sizes gets the expression of the variable. |
-| `measure` | `body` (optional) | `volume`, `center` (the centre of gravity), `min`, `max` |
+| `measure` | `body` (optional), `feature` (optional: the body immediately after this feature) | `volume`, `center` (the centre of gravity), `min`, `max` |
 | `fit.start` | `bodies` (optional: two ids or more; without it, all visible solids), `gap` (optional: the smallest permitted gap in mm, 0 to 100) | `total`: the number of pairs. See "Examine the fit". |
 | `fit.state` | | `running`, `done`, `total`, `pairs` |
 | `fit.stop` | `clear` (optional bool) | Stops the calculation. The pairs until now stay, but not with `clear`. |

@@ -472,9 +472,14 @@ json Session::dispatch(const json& c) {
     }
     if (cmd == "measure") {
         auto r = result(); int b = num(c, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
-        auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
-        Vec3 a, z; exactBounds(it->second.shape, a, z);
-        Vec3 m; const double v = exactVolume(it->second.shape, &m); return {{"volume", v}, {"center", {m.x, m.y, m.z}}, {"min", {a.x, a.y, a.z}}, {"max", {z.x, z.y, z.z}}};
+        TopoDS_Shape shape;
+        if (const int f = num(c, "feature")) {   // The body immediately after this feature
+            auto step = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& x) { return x.first == f; });
+            if (step != r->steps.end() && step->second.count(b)) shape = step->second.at(b);
+        } else if (auto it = r->bodies.find(b); it != r->bodies.end()) shape = it->second.shape;
+        if (shape.IsNull()) bad("The body does not exist");
+        Vec3 a, z; exactBounds(shape, a, z);
+        Vec3 m; const double v = exactVolume(shape, &m); return {{"volume", v}, {"center", {m.x, m.y, m.z}}, {"min", {a.x, a.y, a.z}}, {"max", {z.x, z.y, z.z}}};
     }
     if (cmd == "part_info") {   // For the message before an export: the full size, and the number of pieces
         auto r = result(); const int b = num(c, "body"); if (b && !r->bodies.count(b)) bad("The body does not exist");

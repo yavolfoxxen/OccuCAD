@@ -223,6 +223,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - Push A to accept. Push B to put the solid back.
   - The table of the feature changes the distance, the angle and the position along the face. The solid follows when one of the two solids changes.
 - **Scale:** this tool makes a solid larger or smaller. Use it, for example, for the shrinkage of a 3D print, or for an imported file with incorrect units. If there is more than one solid, select it first. Type the factor: 2 makes the solid two times larger. The table then opens:
+  - "Size X, Y, Z" shows the size of the solid. Point to one of these sizes and type the real size. The app then calculates the factor.
   - "In percent" accepts a percentage, for example 101.5.
   - "Different for X, Y and Z" gives a factor for each direction. Round faces then become free curved faces. You cannot make a thread on them, and the arrows for the earlier sizes are not there.
   - "Point that does not move" is the centre of the solid, the origin or a corner. For a corner, the model shows the solid before the scale. Select the corner there.
@@ -252,7 +253,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 ## Measure
 
 1. Stop the tool with B.
-2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the volume of the solid. If the solid has a material, it shows the weight.
+2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the size of the solid along X, Y and Z, and its volume. If the solid has a material, it shows the weight.
 3. Select a second face or edge. The hand panel shows the shortest distance and the angle. A line in the view shows the distance. If one of them is round, for example a hole, the first size is from its centre. Between two holes, this is the distance between the centres. "Make variable" uses it.
 4. To use the value again, push "Make variable". The app gives a name. Change it if necessary, and push OK. If the two elements touch, the variable contains the angle.
 
@@ -788,7 +789,7 @@ The app can read `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.brp`, `.3mf`, `.st
 3. Wait until the app tells you that the import is complete. A large file can take some time.
 4. STL, OBJ and PLY files have no unit. The app shows the size and asks for the unit: millimetre, inch or metre.
 
-The import is a row in the history. Select the row to change the scale, the direction, the position or the operation (new solid, add or cut). You can also use the solid with other tools, for example Fillet or Subtract.
+The import is a row in the history. Select the row to change the scale, the direction, the position or the operation (new solid, add or cut). If you know a real size, type it in "Size X, Y, Z", and the app calculates the scale. You can also use the solid with other tools, for example Fillet or Subtract.
 
 If the solid is far from the origin or has an incorrect direction, select the flat face that must be at the bottom. Push "Edit sizes", then "The selected face down". The middle of the solid is then on the Z axis, and this face is on the XY plane. Without a selected flat face, the button is "The lowest point down", and the solid does not turn.
 
