@@ -1,4 +1,43 @@
 {
+ "apart": {
+  "apart_done": {
+   "about": "Goes back to the part. All solids are at their normal positions.",
+   "phrases": [
+    "finish",
+    "done"
+   ]
+  },
+  "apart_home": {
+   "about": "Puts all solids back to their normal positions.",
+   "phrases": [
+    "put back",
+    "together",
+    "reset",
+    "go back"
+   ]
+  },
+  "apart_open": {
+   "about": "Moves all solids apart.",
+   "phrases": [
+    "move apart",
+    "apart",
+    "explode"
+   ]
+  },
+  "apart_reset": {
+   "about": "Removes your changes of the directions.",
+   "phrases": [
+    "first directions"
+   ]
+  },
+  "apart_value": {
+   "about": "Types the distance in percent. 100 % moves all solids free.",
+   "phrases": [
+    "exact distance",
+    "percent"
+   ]
+  }
+ },
  "clay": {
   "clay_add": {
    "about": "Adds clay, or removes it.",

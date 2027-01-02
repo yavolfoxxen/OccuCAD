@@ -7,7 +7,7 @@ const Training := preload("res://vr/voice_training.gd")
 
 func _initialize() -> void:
 	var lists := {"part": [Training.Actions.phrases(false), Training.Actions.phrases(true)], "clay": [Training.SculptEditor.phrases()], "mesh": [Training.MeshEditor.phrases()],
-		"scan": [Training.ScanEditor.phrases()], "joint": [Training.JointEditor.phrases()], "plate": [Training.PlateEditor.phrases()]}
+		"scan": [Training.ScanEditor.phrases()], "joint": [Training.JointEditor.phrases()], "plate": [Training.PlateEditor.phrases()], "apart": [Training.ApartEditor.phrases()]}
 	var out := {}
 	for mode: String in lists:
 		out[mode] = {}
