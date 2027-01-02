@@ -13,6 +13,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Correction: a feature, also one that does not work, cannot damage the solids of the earlier steps. Before, a later change could then give an incorrect solid, and Undo did not correct it (#582).
 - Correction: if all sizes changed together, a fillet or a sketch could move to a different flat face with the old height.
 - Correction: after you hid and showed a groove, "Fill with pattern" could move to the other half of the round face.
+- Correction: after a change of a size, a hole on the top could move to a lower step without an error. This occurred if the step got the old height of the top.
+- Correction: after a change of a size, a fillet could move to the other end of a round pad without an error.
+- Correction: after you hid and showed a groove before "Shell", a pattern could move to the other half of a round face.
 - "From network" in the table "Import" gets files from the browser of a PC or a phone in the same network (#188). The app now has the Android permission for network connections. It opens a connection only after your command. No person tested this in a headset.
 - "OccuCAD diagnostics" 1.16.0: the report shows the time of slow clay commands (#510).
 
