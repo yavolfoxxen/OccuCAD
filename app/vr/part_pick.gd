@@ -448,16 +448,19 @@ func _find_end(o: Vector3, d: Vector3) -> Variant:
 	var v: SketchView = part.sketches[int(part.data["sketch"])]
 	var c: Vector2 = part.area_pick._centre(v)
 	var n: Vector3 = v.transform.basis.z * part._way()
+	var from: Vector3 = v.transform * Vector3(c.x, c.y, 0)
+	var h: Dictionary = _face_of(hit) if q == null else q
+	if q == null and h["n"] <= 0:
+		return null
+	if q == null and not _is_flat(h["body"], h["n"]):   # The core finds the exact end on a round face. This is the length at the pointer.
+		h["round"] = true
+		h["length"] = ((h["p"] as Vector3) - from).dot(n)
+		return h
 	var m: Vector3 = hit["normal"] if q == null else part.datums.item(q["id"])["frame"].basis.z
-	if q != null:
-		hit = q
 	if absf(n.dot(m)) < 1e-3:   # The face is parallel to the pull direction.
 		return null
-	var l: float = ((hit["p"] as Vector3) - v.transform * Vector3(c.x, c.y, 0)).dot(m) / n.dot(m)
+	var l: float = ((h["p"] as Vector3) - from).dot(m) / n.dot(m)
 	if absf(l) < 1e-3 or absf(l) > 5000.0:
-		return null
-	var h := _face_of(hit) if q == null else hit
-	if q == null and (h["n"] <= 0 or not _is_flat(h["body"], h["n"])):
 		return null
 	h["length"] = l
 	return h

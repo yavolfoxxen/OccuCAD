@@ -29,6 +29,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
+| `22` | `to_next`, `to_round`, or a pad or a pocket with `begin`, `begin_sig` or `begin_datum`, also in an inserted part |
 | `21` | A sketch with a constraint type from 23 to 25, also in an inserted part. Or a line that is perpendicular to an ellipse or a spline |
 | `20` | `screws`, `measures`, or `views`. `screws` also in an inserted part |
 | `19` | A sculpture with `format` 4 (paint) |

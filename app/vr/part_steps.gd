@@ -194,7 +194,7 @@ func next() -> void:
 			_advance()
 		"pull":
 			ui.ask("Second length" if part.data.has("second") else "Length", U.expr(absf(part.length)), func(e: String) -> void:
-				if part.side == part.THROUGH:   # The typed length has priority over "Through all".
+				if part.side in [part.THROUGH, part.TO_NEXT]:   # The typed length has priority over "Through all".
 					part.side = 0
 				part.data.erase("through2")
 				part._pull_done(e))
@@ -280,7 +280,10 @@ func _take(h: Dictionary) -> void:
 				ui.tick(0.6)
 			return
 		"plane", "axis" when part.changing() and part.tool != "change_plane":   # Of a mirror, a pattern or a split
-			var c := CopySources.changed(ui, part, h)
+			var c := CopySources.changed(ui, part, h) if part.data.get("key", "") != "begin" else _begin_at(h)
+			if c.is_empty():
+				ui.toast("Select a flat face of a solid or a construction plane.", true)
+				return
 			if ui.exec({"cmd": "feature.edit", "feature": part.data["feature"]}.merged(c)).get("ok", false):
 				ui.toast("The feature uses the new selection.")
 				ui.tick(0.6)
@@ -470,3 +473,9 @@ func _advance() -> void:
 			part.asking._ask_keep()
 		if w == "diameter" and part.tool == "hole":
 			ui.keypad.add_extra("Screw size", ui._show_table.bind("screws"))
+
+## The start of a pad or a pocket is at this face or construction plane.
+static func _begin_at(h: Dictionary) -> Dictionary:
+	if h["kind"] == "datum":
+		return {"begin_datum": h["id"]}
+	return {"begin_face": h["n"], "begin_body": h["body"]} if h["kind"] == "face" else {}

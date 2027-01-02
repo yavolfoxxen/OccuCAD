@@ -287,8 +287,8 @@ void Session::checkFeature(const Feature& f) {
     if (num(f.p, "source") && !before(num(f.p, "source"))) bad("The source feature does not exist");
     if (f.p.contains("sources")) for (int i : ints(f.p, "sources")) if (!before(i)) bad("The source feature does not exist");
     auto want = [&](std::initializer_list<const char*> ks) { for (auto* k : ks) if (!f.p.contains(k)) bad(std::string("The value is missing: ") + k); };
-    if (f.type == "pad" || f.type == "pocket") { want({"sketch"}); if (!flag(f.p, "through") && !f.p.contains("to_sig") && !f.p.contains("to_datum")) want({"length"}); if (f.type == "pad" && (flag(f.p, "through") || flag(f.p, "through2"))) bad("A pad must have a length"); }
-    else for (auto* k : {"length2", "through2", "to_sig2", "to_datum", "to_datum2", "gap", "gap2"}) if (f.p.contains(k)) bad("Only a pad or a pocket has a second direction");
+    if (f.type == "pad" || f.type == "pocket") { want({"sketch"}); if (!flag(f.p, "through") && !f.p.contains("to_sig") && !f.p.contains("to_datum") && !flag(f.p, "to_next")) want({"length"}); if (f.type == "pad" && (flag(f.p, "through") || flag(f.p, "through2"))) bad("A pad must have a length"); }
+    else for (auto* k : {"length2", "through2", "to_sig2", "to_datum", "to_datum2", "gap", "gap2", "to_next", "begin", "begin_sig", "begin_datum"}) if (f.p.contains(k)) bad("Only a pad or a pocket has a second direction or a different end");
     if (f.p.contains("taper")) { if (f.type != "pad" && f.type != "pocket") bad("Only a pad or a pocket has inclined sides"); if (std::fabs(value(f.p, "taper", v)) > 80) bad("The angle of the sides must be from -80 to 80 degrees"); }
     if (f.p.contains("angle2") && f.type != "revolve" && f.type != "groove") bad("Only a revolve has a second angle");
     if (f.type == "mesh") { if (!f.cage) bad("The mesh has no data"); if (f.p.contains("smooth") && (!f.p["smooth"].is_number_integer() || num(f.p, "smooth") < 0 || num(f.p, "smooth") > occumesh::kMostLevels)) bad("The smooth level must be from 0 to 3"); }
@@ -383,6 +383,10 @@ static const std::set<std::string> kOwn = {   // One line for each item. This pr
     "to_face",
     "to_body",
     "to_sig2",
+    "begin_sig",
+    "to_round",
+    "begin_face",
+    "begin_body",
     "to_face2",
     "to_body2",
     "faces",
@@ -575,6 +579,17 @@ json Session::featureCmd(const std::string& op, const json& c) {
             if (text(f.p, "thin").empty()) { f.p.erase("thin"); f.p.erase("thin_side"); } else { f.p.erase("areas"); if (f.p.contains("now")) f.p["now"].erase("areas"); }
         }
         if (c.contains("taper") && text(f.p, "taper").empty()) f.p.erase("taper");   // "" makes straight sides again.
+        if (c.contains("length") || flag(c, "through") || num(c, "to_face") || num(c, "to_datum") || !flag(f.p, "to_next")) f.p.erase("to_next"); else if (flag(c, "to_next")) for (auto* k : {"length", "through", "symmetric", "to_sig", "to_body", "to_datum"}) f.p.erase(k);
+        for (auto* k : {"begin", "begin_sig", "begin_datum"}) {   // The start of the shape: a distance, a face or a construction plane. A shape with two directions starts at the sketch.
+            const bool face = k[5] == '_' && k[6] == 's'; if (!c.contains(face ? "begin_face" : k)) continue;
+            if (face ? num(c, "begin_face") != 0 : k[5] == '_' ? num(c, k) != 0 : !text(c, k).empty()) { for (auto* q : {"begin", "begin_sig", "begin_body", "begin_datum"}) if (std::string(q) != k) f.p.erase(q); for (auto* q : {"symmetric", "length2", "through2", "to_sig2", "to_body2", "to_datum2", "gap2"}) f.p.erase(q); }
+            else for (auto* q : {"begin", "begin_sig", "begin_body", "begin_datum"}) f.p.erase(q);   // An empty text or 0: the start is at the sketch again.
+        }
+        if (flag(c, "symmetric") || (c.contains("length2") && !text(c, "length2").empty()) || flag(c, "through2") || num(c, "to_face2") || num(c, "to_datum2")) for (auto* q : {"begin", "begin_sig", "begin_body", "begin_datum"}) f.p.erase(q);
+        if (const int i = num(c, "begin_face")) {
+            auto r = result(); int b = num(c, "begin_body"); if (!b && !r->bodies.empty()) b = lastSolid(doc_, r->bodies); auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
+            if (!faceInfo(it->second.shape, i).planar) bad("Select a flat face"); EdgeSig q = faceSig(it->second.shape, i); if (op == "edit") q.count = 0; f.p["begin_sig"] = sig(q); f.p["begin_body"] = b; if (f.p.contains("now")) f.p["now"].erase("begin_sig");
+        }
         if (num(c, "to_datum")) for (auto* k : {"length", "through", "symmetric", "reversed", "to_sig", "to_body"}) f.p.erase(k); else if (num(c, "to_face") || c.contains("length") || flag(c, "through")) f.p.erase("to_datum");
         if (num(c, "to_datum2")) for (auto* k : {"length2", "through2", "symmetric", "to_sig2", "to_body2"}) f.p.erase(k); else if (num(c, "to_face2") || c.contains("length2") || flag(c, "through2") || flag(c, "symmetric")) f.p.erase("to_datum2");
         if (c.contains("length") || flag(c, "through")) { f.p.erase("to_sig"); f.p.erase("to_body"); f.p.erase("gap"); }   // The user selected a different end.
@@ -590,12 +605,13 @@ json Session::featureCmd(const std::string& op, const json& c) {
             const char *face = second ? "to_sig2" : "to_sig", *on = second ? "to_body2" : "to_body";
             auto r = result(); int b = num(c, on); if (!b && !r->bodies.empty()) b = lastSolid(doc_, r->bodies);
             auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
-            if (!faceInfo(it->second.shape, i).planar) bad("Select a flat face");
             EdgeSig q = faceSig(it->second.shape, i); if (op == "edit") q.count = 0;   // This body already contains the feature. The numbers of the faces can be different.
-            if (!second) for (auto* k : {"length", "through", "symmetric", "reversed"}) f.p.erase(k);
+            if (!second) for (auto* k : {"length", "through", "symmetric", "reversed"}) if (k[0] != 'r' || !flag(c, k)) f.p.erase(k);
+            if (!faceInfo(it->second.shape, i).planar) f.p["to_round"] = true;   // An old app cannot calculate this end.
             f.p[face] = sig(q); f.p[on] = b; if (f.p.contains("now")) f.p["now"].erase(face);
         }
-        if (!f.p.contains("to_sig") && !f.p.contains("to_datum")) f.p.erase("gap"); if (!f.p.contains("to_sig2") && !f.p.contains("to_datum2")) f.p.erase("gap2");
+        if (!f.p.contains("to_sig") && !f.p.contains("to_datum") && !f.p.contains("to_next")) f.p.erase("gap"); if (!f.p.contains("to_sig2") && !f.p.contains("to_datum2")) f.p.erase("gap2");
+        if (!f.p.contains("to_sig") && !f.p.contains("to_sig2")) f.p.erase("to_round");
         // The solid that a pattern reads: at a change, the solid before the pattern.
         auto from = [&](const char* k, int& b) -> TopoDS_Shape {
             auto r = result(); b = num(c, k); if (!b) b = num(f.p, "body"); if (!b && !r->bodies.empty()) b = lastSolid(doc_, r->bodies);

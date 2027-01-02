@@ -93,6 +93,8 @@ func can(t: String) -> bool:
 			return part.tool == "select" and not on.is_empty()
 		"taper":
 			return part.want() == "pull" and part.tool in ["pad", "pocket", "wall"] or part.tool == "select" and ui._feature(part.target()).get("type") in ["pad", "pocket"]
+		"to_next":
+			return part.want() == "pull" and part.tool in ["pad", "pocket", "wall"] and not part.data.has("second") and not part.bodies.is_empty() or part.tool == "select" and ui._feature(part.target()).get("type") in ["pad", "pocket"] and not ui._feature(part.target()).get("to_next", false)
 		"edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points", "edit_refs":
 			return part.selected_feature() != 0 and part.EDITS.get(ui._feature(part.selected_feature()).get("type")) == t
 		"leave_out":
@@ -135,6 +137,8 @@ func suggestions() -> Array[String]:
 		out.append("areas")
 	if part.want() == "pull" and can("taper"):
 		out.append("taper")
+	if part.want() == "pull" and can("to_next"):
+		out.append("to_next")
 	if part.tool == "measure_part" and not part.measured().is_empty():
 		out.append_array(["keep_measure", "make_variable"] if can("keep_measure") else ["make_variable"])
 	if part.tool == "measure_part" and not ui.state.get("measurements", []).is_empty():
