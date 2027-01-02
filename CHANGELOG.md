@@ -32,6 +32,7 @@ This version also has the changes of 0.25.0, which was not given to a user.
 - Correction: a fillet does not stop the app when its edges do not make a closed border (#563).
 - Correction: a ring that is mirrored or patterned on itself stays visible (#564).
 - Correction: a scale with a different factor for each axis gives a correct solid (#565).
+- "From network" in the table "Import" gets files from the browser of a PC or a phone in the same network (#188). The app now has the Android permission for network connections. It opens a connection only after your command. No person tested this in a headset.
 
 ## 0.24.0 (2027-01-02)
 

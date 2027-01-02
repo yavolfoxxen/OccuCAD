@@ -473,6 +473,13 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 - To read a file of a different app, the app uses the file selector of Android. The permission "All files access" also permits this, but it opens all files of the headset to the app. Thus the app does not use it.
 - Developers of other apps report that a Quest gives the answer of the selector late or not at all. The folder of the parts and the USB cable stay as the safe method.
 
+## Files from the network
+
+- The upload page is our own code in GDScript (`app/net/upload_server.gd`). A library is not necessary for it, and the thread of the server does not stop the picture.
+- HTTPS is not possible without a warning in the browser, because no authority gives a certificate for a local address. Thus the page uses HTTP. The code prevents use by other persons, but it does not hide the data.
+- The server accepts only local addresses, and 10 incorrect codes from one address. It is active only after the user starts it.
+- The app has the permission `INTERNET`, because Android needs it for each network connection. The app opens no connection without a command of the user.
+
 ## Known limits
 
 - No test in a headset is complete.

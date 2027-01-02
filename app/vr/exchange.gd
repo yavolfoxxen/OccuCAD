@@ -45,7 +45,7 @@ func import_rows(kind: String) -> Array:
 	if rows.is_empty():
 		for l: String in ui.hand_panel._wrap("There is no saved part. Save a part, and make a new part. Then you can insert the saved part." if kind == "parts" else "There is no file to import. Save a part to use it again in a different part. Or copy a STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF, SVG, JPG or PNG file to the folder of the parts on the headset.", 730.0, 28):
 			rows.append([{"text": l, "w": 1.0}])
-	foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
+	foot = [{"id": "files", "text": "Files", "w": 0.2, "align": 1}, {"id": "network", "text": "From network", "w": 0.4, "align": 1, "bg": Color("20734a")}]
 	if ui.transfer.available():
 		foot.append({"id": "pick", "text": "From Download", "w": 0.4, "align": 1, "bg": Color("20734a"), "off": ui.transfer.busy})
 	return [title, rows, foot]
