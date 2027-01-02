@@ -2,7 +2,7 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.23.0 (2027-01-02)
 
 - "Joint" uses the selected hole, edge or face. With two solids, it does not ask for the second one. A new limit starts at the position of the solid (#548). No person tested this in a headset.
 - "Scale" with a different factor for each axis gives a correct solid for a part with screw posts (#543). Before, the solid often had an edge with an incorrect tolerance.
