@@ -149,6 +149,13 @@ func suggestions() -> Array[String]:
 		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points", "edit_sketch", "areas", "copy_feature", "hide_feature", "delete", "taper"])
 	elif part.sel.size() > 1:
 		out.append("copy_feature")
+	var solids: int = part.selected_solids().size()
+	if solids > 1:   # Tools for one solid are not useful here.
+		for t: String in ["hole", "shell", "screw_post", "move_faces", "remove_faces", "thread"]:
+			out.erase(t)
+		out.push_front("join")
+		if solids == 2:
+			out.insert(1, "subtract")
 	if not part.measured().is_empty():
 		out.append("make_variable")
 	out = out.filter(func(t: String) -> bool: return can(t))

@@ -4,6 +4,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## 0.22.0 (2027-01-02)
 
+- "Join", "Subtract" and "Keep common" use the selected solids, and the hand panel offers them (#532). No person tested this in a headset.
+- The table of a mirror, a split or a pattern can select a new plane or axis in the model (#533). No person tested this in a headset.
 - Files panel: you can get an older version of a part back, and also a part that you deleted or replaced (#530).
 - "Add a worm" in the table of a gear makes a screw that turns the gear. "Turn together" also operates for bevel gears, worms and racks. "Turn them" in the table of a second gear makes the joints for you. No person tested this in a headset or printed it.
 - Hold X or Y to do many Undo or Redo steps (#527). No person tested this in a headset.

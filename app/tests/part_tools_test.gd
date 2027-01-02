@@ -175,6 +175,10 @@ func one(t: String, id := 0) -> Dictionary:
 				id = int(ex({"cmd": "feature.add", "type": "cylinder", "radius": "5", "height": "25", "at": [20, 15, 0], "body": ids["box"], "op": "cut"})["feature"])
 			"edit_corner":
 				id = int(ex({"cmd": "feature.add", "type": "scale", "body": ids["box"], "factor": "2"})["feature"])
+			"edit_plane":
+				id = int(ex({"cmd": "feature.add", "type": "split", "body": ids["box"], "plane": "YZ", "distance": "20"})["feature"])
+			"edit_axis":
+				id = int(ex({"cmd": "feature.add", "type": "linear", "source": ids["second"], "axis": "X", "count": "2", "step": "50"})["feature"])
 			"edit_sections":
 				sketch({"plane": "XY", "offset": "60"}, [{"kind": "circle", "points": [[35, -75]], "radius": "6"}])
 				id = int(ex({"cmd": "feature.add", "type": "loft", "sketches": [ids["shape"], ids["upper"]], "op": "new"})["feature"])

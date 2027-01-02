@@ -95,6 +95,12 @@
 			"{body: 1, edges: [], faces: [6], path_edges: []}"
 		]
 	},
+	"edit_axis": {
+		"asked": [],
+		"features": [
+			"{axis: X, count: 2, id: 8, name: Linear pattern 1, source: 2, step: 50, suppressed: false, type: linear}"
+		]
+	},
 	"edit_body": {
 		"asked": [],
 		"features": [
@@ -126,6 +132,12 @@
 		"features": [
 			"{id: 8, name: Sweep 1, op: new, path: 5, sketch: 4, suppressed: false, type: sweep}",
 			"{body: 0, edges: [], faces: [], path_edges: []}"
+		]
+	},
+	"edit_plane": {
+		"asked": [],
+		"features": [
+			"{body: 1, distance: 0, id: 8, name: Split 1, plane: XY, suppressed: false, type: split}"
 		]
 	},
 	"edit_points": {

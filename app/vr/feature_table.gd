@@ -37,7 +37,7 @@ const OPTIONS_OF := {"screw_post": ["reversed"], "grid_box": ["flat", "magnets"]
 	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal", "rack", "herringbone"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
 const BUTTONS := ["largest", "solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
-	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "pattern_way", "bolt_head", "bolt_start", "bolt_nut",
+	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "pattern_way", "pattern_pick", "bolt_head", "bolt_start", "bolt_nut",
 	"second_gear", "clone_gear", "bevel_gear", "gears_turn", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
 	"base_point", "elements", "wall", "chamfer_type", "section_up", "section_off", "orientation", "wall_side", "plane_axis",
@@ -174,6 +174,7 @@ func feature_rows() -> Array:
 			rows.append([{"text": "The space is", "w": 0.5}, {"id": "exit", "text": PartEditor.WAYS.get(f.get("exit", ""), ""), "w": 0.5}])
 	if f.get("type") == "split":
 		rows.append([{"text": "Sides", "w": 0.4}, {"id": "keep", "text": PartEditor.KEEP[f.get("keep", "both")], "w": 0.6}])
+		rows.append_array(PartEditor.CopySources.rows(f))
 	if f.get("type") == "lid":
 		rows = rows.slice(0, sizes_at) + [[{"text": "Type", "w": 0.4}, {"id": "lid_kind", "text": PartEditor.LIDS[f.get("kind", "edge")], "w": 0.6}]] + LidTool.rows(f) + rows.slice(sizes_at)   # The type is more important than the sizes.
 	if f.get("type") == "grid_box":
@@ -373,6 +374,9 @@ func press(k: String, a: String) -> void:
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "op": "add" if ui._feature(ui._shown).get("op", "add") == "new" else "new"})
 		"pattern_way":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown}.merged(PartEditor.CopySources.next_way(ui._feature(ui._shown))))
+		"pattern_pick":
+			ui.table.visible = false
+			ui.part.change_elements(ui._shown, "edit_" + PartEditor.CopySources.WAYS[ui._feature(ui._shown)["type"]]["field"])
 		"bolt_head":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "head": "hexagon" if ui._feature(ui._shown).get("head", "") == "round" else "round"})
 		"bolt_start":
