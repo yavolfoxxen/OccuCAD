@@ -1,0 +1,144 @@
+# Test sentences. Do not use them for the training. Format: tool: sentence; sentence
+[part]
+fillet: make the corners round; round off the edge; make this edge softer; the edge is too sharp; get the sharp edges off
+chamfer: cut the corner at an angle; slope this edge at forty five
+shell: i want to make it hollow; make the walls thin; empty the inside of the part
+hole: drill through this; put a hole here; i need a place for a screw to go in
+revolve: spin the sketch around an axis; turn this profile into a round part
+join: combine these two solids; glue these parts together; make them one piece
+subtract: take this solid away from the other; use this one to cut the other one
+polar3d: copy it in a circle; place six of them around the center
+linear3d: repeat it in a row; five of these side by side
+mirror3d: flip it to the other side; mirror it; make the same on the opposite side
+pad: pull the shape up; stretch this out ten millimeters; give the drawing some thickness
+pocket: push the shape into the part; sink this drawing into the block
+bolt: i need a screw; give me a machine screw with its nut
+text: write some letters on it; put my name on the front
+delete: get rid of this; throw this one away
+undo: go back; undo the last thing; oops that was wrong
+redo: bring back what i just took back
+fit_view: show me everything; i can not see the whole part
+files: where are my files; open the other file; export for printing
+thin_walls: how thick are the walls; is any wall too weak to print
+pipe: make a tube through these points; run a wire from here to there
+lid: put a cover on the box; something to close the box
+true_size: make it look real size; how large is it in reality
+view_top: look from the top; see it from above
+variables: give it a name; list of my named values
+fill_pattern: fill it with holes; cover this face with hexagons
+split: slice it in half; break the part into two pieces
+move_solid: move this over there; put this part somewhere else
+copy_solid: make another one of these; i need a second one
+cylinder: i want a cylinder shape; a round bar
+new_sketch: draw a new sketch here; i want to draw on this face
+save: save my work; do not lose this
+dimension: how big is this; set how long the line is
+thread: thread for a screw; cut a screw spiral into the hole
+gear: a gear please for my clock; wheel with teeth
+hide_solid: hide this solid; i do not want to see this part now
+section: show the inside; look into the middle of the part
+cone: make a cone shape; round shape with a point on top
+fit_check: check if it fits; do these parts touch each other
+sweep: twist along a path; push the profile along the line
+edit_feature: change the size of the hole; make this step different
+helix: spring shape; coil it up
+weight: how heavy will it be
+supports: will this print without help under it
+printed_hinge: a hinge that comes finished out of the printer
+real_room: let me see my real surroundings
+help: i do not know what to do
+lessons: teach me the basics
+circle: draw something round in the sketch
+rect: draw a box with four sides
+trim: cut off the extra piece of the line
+in_front: the model is behind me
+screw_post: a holder for the circuit board screws
+move_faces: pull this side out a little
+[clay]
+say_larger: make the brush bigger; the brush is too small
+clay_smooth: make it smoother; take the bumps off
+say_delete: throw away the sculpture
+clay_color: i want to paint it blue; use red now
+clay_mirror: make it symmetrical; do both sides together
+say_new: start with a new piece
+say_remove: take clay away; dig into it
+clay_mask: protect this area; do not touch this part
+clay_finer: make more details; it looks too rough and blocky
+clay_to_solid: turn it into a solid
+clay_pinch: squeeze it; make this edge sharper
+clay_done: i am finished; go back to the part
+say_smaller: the brush is too wide
+clay_hollow: make it empty inside
+clay_flatten: press this down level
+clay_inflate: puff this up
+clay_twist: spiral this around
+[mesh]
+mesh_point: let me pick corners; i want to grab single dots
+mesh_edge: pick the lines between the corners
+mesh_face: i want to pick flat areas
+mesh_all: take the whole thing
+mesh_loop: pick everything that goes around
+mesh_grow: take a few more next to it
+mesh_invert: i want the ones that are not picked
+mesh_extrude: stretch this face outward
+mesh_inset: put a smaller square inside this face
+mesh_bevel: cut the sharp edge flat
+mesh_divide: break this into more pieces
+mesh_plane: slice it straight through
+mesh_add_point: i need another corner on this edge
+mesh_fill: cover this gap with a surface
+mesh_merge: squash these dots into a single one
+mesh_delete: throw these triangles away
+mesh_turn: spin what i picked
+mesh_scale: make the picked piece bigger
+mesh_flatten: get all these points level
+mesh_mirror: the left side should follow the right side
+mesh_smooth: make it look rounder everywhere
+mesh_close: it is leaking so patch it
+mesh_flip: this face looks the wrong way
+mesh_reduce: too many triangles
+mesh_done: back to the solid please
+[scan]
+scan_sphere: pick points with a ball
+scan_box: take everything inside this cube
+scan_cut: look inside the scan
+scan_clean: remove the dirt from the scan
+scan_table: get rid of the desk under it
+scan_thin: the scan is too heavy so drop some points
+scan_smooth: the surface is too noisy
+scan_delete: throw the picked points away
+scan_keep: remove everything except my selection
+scan_clear: forget what i picked
+scan_plane: find the flat face here
+scan_cylinder: this is a round pipe so find it
+scan_ball: there is a ball here
+scan_level: this side goes down
+scan_scale: i know how long this is in reality
+scan_unit: the file is in inches
+scan_compare: how far is the scan from my model
+scan_mark: where is the biggest error
+scan_surface: turn the points into triangles
+scan_clay: i want to shape the scan by hand
+scan_save: keep the cleaned scan
+scan_close: i am finished with the scan
+[joint]
+joint_hinge: let it swing like a door
+joint_cylinder: it spins and also moves in and out
+joint_slide: this should move like a drawer
+joint_gear: when one wheel turns the other should turn too
+joint_value: set it to thirty degrees
+joint_list: which connections do i have
+joint_home: everything back where it was
+joint_done: i am finished testing the motion
+[plate]
+plate_arrange: find a good place for all parts
+plate_copies: i need five pieces of this
+plate_turn: spin it a quarter
+plate_side: lay it on another face
+plate_gap: more room between the parts
+plate_size: my printer is bigger than this
+plate_remove: do not print this one
+plate_export: give me the file for the slicer
+plate_done: back to my part
+[none]
+none: banana; what time is it; hello there my friend; the cat sat on the mat; i am not sure about that; turn on the lights; play some music; did you eat lunch; the dog wants to go outside; call me tomorrow; it is raining again; who won the game

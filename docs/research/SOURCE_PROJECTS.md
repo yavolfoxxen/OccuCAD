@@ -52,6 +52,9 @@ The voice module has its own sound feature code and its own decoder. The voice t
 |---|---|---|---|---|
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | 1.28.2 | MIT. It contains parts with other licenses. | `libonnxruntime.so` for arm64, from the sherpa-onnx 2.0.4 Android package | Include `ONNX-Runtime-MIT.txt` and `ONNX-Runtime-ThirdPartyNotices.txt`. |
 | Speech model `sherpa-onnx-zipformer-small-en-2023-06-26` | 2023-06-26 | Apache-2.0 | English speech to text | Include `Apache-2.0.txt`. Name the model and its training data in the "About" panel. |
+| [fastText word vectors](https://fasttext.cc/docs/en/english-vectors.html) `wiki-news-300d-1M` | 2018 | CC BY-SA 3.0 | 20,000 words, changed by our training, in `app/voice/model/meaning.bin` | Name the source, the license and the change in the "About" panel. Our changed file keeps the license CC BY-SA 3.0. |
+
+Do not use all-MiniLM-L6-v2 for the meaning of sentences. Its license is Apache-2.0, but its training data contains MS MARCO, whose [terms](https://github.com/microsoft/msmarco/blob/master/Notice.md) permit only non-commercial research. Note B gives the reason.
 
 If a person copies code from sherpa-onnx or its libraries into the decoder, add that project to this record first. The license is Apache-2.0.
 

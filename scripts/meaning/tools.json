@@ -1,0 +1,2394 @@
+{
+ "clay": {
+  "clay_add": {
+   "about": "Adds clay, or removes it.",
+   "phrases": [
+    "clay",
+    "add clay",
+    "add"
+   ]
+  },
+  "clay_coarser": {
+   "about": "Makes the clay faster, with fewer details.",
+   "phrases": [
+    "less fine clay",
+    "less detail"
+   ]
+  },
+  "clay_color": {
+   "about": "Sets the next color.",
+   "phrases": [
+    "color of the clay",
+    "change color",
+    "next color"
+   ]
+  },
+  "clay_crease": {
+   "about": "Makes a sharp groove or a sharp ridge.",
+   "phrases": [
+    "crease",
+    "line"
+   ]
+  },
+  "clay_cut": {
+   "about": "Removes the clay on one side of a plane.",
+   "phrases": [
+    "cut clay",
+    "cut"
+   ]
+  },
+  "clay_done": {
+   "about": "Keeps the sculpture in the part and goes back.",
+   "phrases": [
+    "finish sculpture",
+    "finish",
+    "done",
+    "close sculpture",
+    "leave sculpture"
+   ]
+  },
+  "clay_finer": {
+   "about": "Makes smaller details possible. The clay is then slower.",
+   "phrases": [
+    "finer clay",
+    "more detail",
+    "finer"
+   ]
+  },
+  "clay_flatten": {
+   "about": "Makes an area flat.",
+   "phrases": [
+    "flatten",
+    "flat"
+   ]
+  },
+  "clay_hole": {
+   "about": "Makes an opening to the empty space.",
+   "phrases": [
+    "hole for resin",
+    "hole",
+    "opening"
+   ]
+  },
+  "clay_hollow": {
+   "about": "Makes an empty space in the clay, or fills it again.",
+   "phrases": [
+    "hollow",
+    "make hollow"
+   ]
+  },
+  "clay_inflate": {
+   "about": "Makes an area thicker or thinner.",
+   "phrases": [
+    "inflate",
+    "make thicker"
+   ]
+  },
+  "clay_inside": {
+   "about": "Cuts the view, so that you see the wall and the empty space.",
+   "phrases": [
+    "show the wall",
+    "cut view",
+    "wall"
+   ]
+  },
+  "clay_loose": {
+   "about": "Removes small pieces that do not touch the clay.",
+   "phrases": [
+    "remove loose pieces"
+   ]
+  },
+  "clay_mask": {
+   "about": "Protects an area. The brushes do not change it.",
+   "phrases": [
+    "mask",
+    "protect"
+   ]
+  },
+  "clay_mask_clear": {
+   "about": "Removes the full mask.",
+   "phrases": [
+    "clear mask",
+    "remove mask"
+   ]
+  },
+  "clay_mask_grow": {
+   "about": "Makes the protected area larger.",
+   "phrases": [
+    "grow mask",
+    "larger mask"
+   ]
+  },
+  "clay_mask_invert": {
+   "about": "Protects the free area, and makes the protected area free.",
+   "phrases": [
+    "invert mask",
+    "invert"
+   ]
+  },
+  "clay_mirror": {
+   "about": "Makes the same change on the other side.",
+   "phrases": [
+    "mirror clay",
+    "mirror",
+    "symmetry"
+   ]
+  },
+  "clay_move": {
+   "about": "Pulls or turns a part of the clay with your hand.",
+   "phrases": [
+    "move clay",
+    "move",
+    "grab",
+    "pull"
+   ]
+  },
+  "clay_part": {
+   "about": "Shows or hides the solids of the part.",
+   "phrases": [
+    "show the solids",
+    "show solids",
+    "hide solids"
+   ]
+  },
+  "clay_pinch": {
+   "about": "Pulls the surface together to an edge.",
+   "phrases": [
+    "pinch"
+   ]
+  },
+  "clay_place": {
+   "about": "Moves and turns the full clay.",
+   "phrases": [
+    "move all clay",
+    "move sculpture"
+   ]
+  },
+  "clay_size": {
+   "about": "Sets the size of the full clay.",
+   "phrases": [
+    "size of the clay",
+    "size"
+   ]
+  },
+  "clay_smooth": {
+   "about": "Makes the surface smooth.",
+   "phrases": [
+    "smooth clay",
+    "smooth"
+   ]
+  },
+  "clay_smooth_all": {
+   "about": "Makes the full surface smoother.",
+   "phrases": [
+    "smooth all"
+   ]
+  },
+  "clay_solid": {
+   "about": "Adds the shape of a solid to the clay.",
+   "phrases": [
+    "add solid to clay",
+    "add solid"
+   ]
+  },
+  "clay_subtract": {
+   "about": "Removes the shape of a solid from the clay.",
+   "phrases": [
+    "cut solid from clay",
+    "cut solid",
+    "subtract"
+   ]
+  },
+  "clay_tip": {
+   "about": "Selects a ball, a cube, a cylinder or your own stamp.",
+   "phrases": [
+    "shape of the tip",
+    "tip",
+    "change tip",
+    "stamp",
+    "my shape"
+   ]
+  },
+  "clay_to_solid": {
+   "about": "Makes a solid with flat faces for the part.",
+   "phrases": [
+    "make solid from clay",
+    "make solid"
+   ]
+  },
+  "clay_twist": {
+   "about": "Turns the clay in the brush.",
+   "phrases": [
+    "twist",
+    "swirl"
+   ]
+  },
+  "say_brush": {
+   "about": "",
+   "phrases": [
+    "size of the brush",
+    "brush size"
+   ]
+  },
+  "say_delete": {
+   "about": "Deletes this sculpture. Undo gives it back.",
+   "phrases": [
+    "delete sculpture",
+    "delete the sculpture",
+    "delete clay",
+    "delete all",
+    "delete everything",
+    "delete",
+    "clear clay",
+    "clear all"
+   ]
+  },
+  "say_larger": {
+   "about": "Makes the brush larger.",
+   "phrases": [
+    "larger brush",
+    "bigger brush",
+    "larger",
+    "bigger"
+   ]
+  },
+  "say_new": {
+   "about": "Keeps this sculpture and starts a new one.",
+   "phrases": [
+    "new sculpture",
+    "new clay",
+    "start again",
+    "start over"
+   ]
+  },
+  "say_remove": {
+   "about": "The brush removes clay.",
+   "phrases": [
+    "remove clay",
+    "remove",
+    "erase"
+   ]
+  },
+  "say_smaller": {
+   "about": "Makes the brush smaller.",
+   "phrases": [
+    "smaller brush",
+    "smaller"
+   ]
+  }
+ },
+ "joint": {
+  "joint_cylinder": {
+   "about": "A solid turns about an axis and also moves along it.",
+   "phrases": [
+    "hinge and slide",
+    "cylinder joint"
+   ]
+  },
+  "joint_done": {
+   "about": "Goes back to the part. All solids are at their normal positions.",
+   "phrases": [
+    "finish joints",
+    "finish",
+    "done"
+   ]
+  },
+  "joint_gear": {
+   "about": "Two solids with joints move together. Gears get their correct ratio.",
+   "phrases": [
+    "turn together",
+    "connect gears",
+    "gear ratio"
+   ]
+  },
+  "joint_hinge": {
+   "about": "A solid turns about the axis of a hole, a pin or an edge.",
+   "phrases": [
+    "hinge",
+    "make hinge",
+    "new hinge"
+   ]
+  },
+  "joint_home": {
+   "about": "Puts all solids back to their normal positions.",
+   "phrases": [
+    "put back",
+    "reset",
+    "go back"
+   ]
+  },
+  "joint_list": {
+   "about": "Shows all joints, with their limits.",
+   "phrases": [
+    "list of joints",
+    "joints",
+    "limits"
+   ]
+  },
+  "joint_slide": {
+   "about": "A solid moves along an axis, an edge or at a right angle to a face.",
+   "phrases": [
+    "slide",
+    "slider"
+   ]
+  },
+  "joint_value": {
+   "about": "Types the angle or the distance of the selected joint.",
+   "phrases": [
+    "exact position",
+    "exact angle",
+    "exact distance"
+   ]
+  }
+ },
+ "mesh": {
+  "mesh_add_point": {
+   "about": "Adds a point on an edge or a face.",
+   "phrases": [
+    "add points",
+    "add point",
+    "new point"
+   ]
+  },
+  "mesh_all": {
+   "about": "Selects all elements of the mesh.",
+   "phrases": [
+    "select all"
+   ]
+  },
+  "mesh_bevel": {
+   "about": "Makes flat faces at the selected edges.",
+   "phrases": [
+    "bevel",
+    "chamfer",
+    "round edge"
+   ]
+  },
+  "mesh_bridge": {
+   "about": "Connects two faces or two holes with new faces.",
+   "phrases": [
+    "bridge"
+   ]
+  },
+  "mesh_close": {
+   "about": "Fills the holes of the mesh with faces.",
+   "phrases": [
+    "close holes",
+    "close mesh",
+    "fill holes"
+   ]
+  },
+  "mesh_connect": {
+   "about": "Makes edges between the selected points.",
+   "phrases": [
+    "connect points",
+    "connect"
+   ]
+  },
+  "mesh_copy": {
+   "about": "Makes a copy of the selected elements.",
+   "phrases": [
+    "copy elements",
+    "duplicate",
+    "copy"
+   ]
+  },
+  "mesh_delete": {
+   "about": "Removes the selected elements and leaves a hole.",
+   "phrases": [
+    "delete elements",
+    "delete",
+    "remove"
+   ]
+  },
+  "mesh_dissolve": {
+   "about": "Removes the selected elements, but keeps the surface.",
+   "phrases": [
+    "dissolve"
+   ]
+  },
+  "mesh_divide": {
+   "about": "Divides each selected edge and face into smaller ones.",
+   "phrases": [
+    "divide",
+    "subdivide"
+   ]
+  },
+  "mesh_done": {
+   "about": "Ends the mesh mode. The part keeps the mesh.",
+   "phrases": [
+    "finish mesh",
+    "finish",
+    "done"
+   ]
+  },
+  "mesh_edge": {
+   "about": "Selects edges.",
+   "phrases": [
+    "edges",
+    "edge"
+   ]
+  },
+  "mesh_extrude": {
+   "about": "Pulls the selected faces or edges out of the mesh.",
+   "phrases": [
+    "extrude",
+    "pull",
+    "push pull"
+   ]
+  },
+  "mesh_face": {
+   "about": "Selects faces.",
+   "phrases": [
+    "faces",
+    "face",
+    "polygons"
+   ]
+  },
+  "mesh_fill": {
+   "about": "Makes a face between the selected points or edges.",
+   "phrases": [
+    "fill",
+    "make face",
+    "new face"
+   ]
+  },
+  "mesh_flatten": {
+   "about": "Moves the selected points to one flat plane.",
+   "phrases": [
+    "make flat",
+    "flat"
+   ]
+  },
+  "mesh_flip": {
+   "about": "Turns the selected faces over.",
+   "phrases": [
+    "turn faces over"
+   ]
+  },
+  "mesh_grow": {
+   "about": "Adds the adjacent elements to the selection.",
+   "phrases": [
+    "select more"
+   ]
+  },
+  "mesh_inset": {
+   "about": "Makes a smaller face in each selected face.",
+   "phrases": [
+    "inset"
+   ]
+  },
+  "mesh_invert": {
+   "about": "Selects the other elements in place of the selected ones.",
+   "phrases": [
+    "invert selection"
+   ]
+  },
+  "mesh_linked": {
+   "about": "Selects all elements that connect to the selection.",
+   "phrases": [
+    "select connected"
+   ]
+  },
+  "mesh_loop": {
+   "about": "Selects the line of edges or the band of faces around the mesh.",
+   "phrases": [
+    "select loop",
+    "loop"
+   ]
+  },
+  "mesh_loop_cut": {
+   "about": "Cuts a band of faces around the mesh.",
+   "phrases": [
+    "loop cut",
+    "edge loop"
+   ]
+  },
+  "mesh_merge": {
+   "about": "Joins the selected elements into one point.",
+   "phrases": [
+    "merge",
+    "collapse"
+   ]
+  },
+  "mesh_mirror": {
+   "about": "Makes each change on the two sides at the same time.",
+   "phrases": [
+    "mirror edits",
+    "mirror",
+    "symmetry"
+   ]
+  },
+  "mesh_move": {
+   "about": "Moves the selected elements by a distance that you type.",
+   "phrases": [
+    "move by distance",
+    "move"
+   ]
+  },
+  "mesh_open": {
+   "about": "Selects the edges that prevent a solid.",
+   "phrases": [
+    "show open edges",
+    "find holes"
+   ]
+  },
+  "mesh_outside": {
+   "about": "Turns all faces to the correct side.",
+   "phrases": [
+    "outside"
+   ]
+  },
+  "mesh_part": {
+   "about": "Hides or shows the solids of the part while you edit.",
+   "phrases": [
+    "show other solids"
+   ]
+  },
+  "mesh_plane": {
+   "about": "Cuts the mesh along a plane.",
+   "phrases": [
+    "cut with plane",
+    "knife",
+    "cut"
+   ]
+  },
+  "mesh_point": {
+   "about": "Selects points.",
+   "phrases": [
+    "points",
+    "vertices",
+    "point"
+   ]
+  },
+  "mesh_quads": {
+   "about": "Joins triangles in pairs, so that the mesh has fewer edges.",
+   "phrases": [
+    "join triangles"
+   ]
+  },
+  "mesh_reduce": {
+   "about": "Makes the same shape with fewer faces.",
+   "phrases": [
+    "fewer faces",
+    "simplify"
+   ]
+  },
+  "mesh_relax": {
+   "about": "Makes the distances between the selected points more equal.",
+   "phrases": [
+    "relax"
+   ]
+  },
+  "mesh_ring": {
+   "about": "Selects the edges that are opposite each other around the mesh.",
+   "phrases": [
+    "select ring",
+    "ring"
+   ]
+  },
+  "mesh_scale": {
+   "about": "Makes the selected elements larger or smaller.",
+   "phrases": [
+    "scale elements",
+    "scale",
+    "resize"
+   ]
+  },
+  "mesh_sharp": {
+   "about": "Keeps the selected edges sharp in the smooth surface.",
+   "phrases": [
+    "sharp edge",
+    "sharp",
+    "crease"
+   ]
+  },
+  "mesh_shrink": {
+   "about": "Removes the elements at the limit of the selection.",
+   "phrases": [
+    "select less"
+   ]
+  },
+  "mesh_smooth": {
+   "about": "Calculates a round surface from the points of the mesh.",
+   "phrases": [
+    "smooth surface",
+    "smooth",
+    "round surface"
+   ]
+  },
+  "mesh_soft": {
+   "about": "Also moves the points near the selection, but less.",
+   "phrases": [
+    "soft movement",
+    "proportional editing",
+    "soft"
+   ]
+  },
+  "mesh_symmetry": {
+   "about": "Copies one side of the mesh to the other side.",
+   "phrases": [
+    "copy to other side"
+   ]
+  },
+  "mesh_turn": {
+   "about": "Turns the selected elements.",
+   "phrases": [
+    "turn elements",
+    "turn",
+    "rotate"
+   ]
+  },
+  "mesh_weld": {
+   "about": "Joins the points that are very near each other.",
+   "phrases": [
+    "join near points",
+    "weld"
+   ]
+  }
+ },
+ "part": {
+  "again": {
+   "about": "Starts the last tool again.",
+   "phrases": [
+    "repeat last tool",
+    "again",
+    "do it again",
+    "repeat last command"
+   ]
+  },
+  "all_edges": {
+   "about": "Selects all edges of the solid.",
+   "phrases": [
+    "all edges",
+    "select all edges"
+   ]
+  },
+  "angle_sketch": {
+   "about": "Starts a sketch on an inclined plane.",
+   "phrases": [
+    "sketch at angle",
+    "angled sketch",
+    "inclined sketch"
+   ]
+  },
+  "arc3": {
+   "about": "Draws an arc through three points.",
+   "phrases": [
+    "three point arc",
+    "arc"
+   ]
+  },
+  "arc_center": {
+   "about": "Draws an arc around a centre.",
+   "phrases": [
+    "centre arc",
+    "center arc"
+   ]
+  },
+  "arc_slot": {
+   "about": "Draws a slot along an arc.",
+   "phrases": [
+    "curved slot",
+    "arc slot",
+    "round slot"
+   ]
+  },
+  "areas": {
+   "about": "Selects only some of the shapes in a sketch.",
+   "phrases": [
+    "select shapes",
+    "select areas",
+    "choose shapes"
+   ]
+  },
+  "auto_snap": {
+   "about": "Finds points and lines near the pointer automatically.",
+   "phrases": [
+    "snap"
+   ]
+  },
+  "bolt": {
+   "about": "Makes a bolt and a nut with a thread, and a gap between them.",
+   "phrases": [
+    "bolt and nut",
+    "bolt",
+    "screw",
+    "make a bolt",
+    "nut and bolt"
+   ]
+  },
+  "box": {
+   "about": "Makes a solid box.",
+   "phrases": [
+    "box",
+    "make a box"
+   ]
+  },
+  "cancel": {
+   "about": "",
+   "phrases": [
+    "cancel",
+    "stop",
+    "back"
+   ]
+  },
+  "center_shapes": {
+   "about": "Moves the selection to the middle of the face.",
+   "phrases": [
+    "centre on face",
+    "put in the middle",
+    "centre shape",
+    "center on face",
+    "center shape"
+   ]
+  },
+  "chamfer": {
+   "about": "Cuts edges at an angle.",
+   "phrases": [
+    "chamfer",
+    "bevel"
+   ]
+  },
+  "change_plane": {
+   "about": "Moves a finished sketch to a different plane.",
+   "phrases": [
+    "change plane",
+    "move sketch",
+    "different plane",
+    "attach sketch"
+   ]
+  },
+  "circle": {
+   "about": "Draws a circle from its centre.",
+   "phrases": [
+    "centre circle",
+    "circle",
+    "center circle"
+   ]
+  },
+  "circle3": {
+   "about": "Draws a circle through three points.",
+   "phrases": [
+    "three point circle"
+   ]
+  },
+  "coincident": {
+   "about": "Puts two points at the same position.",
+   "phrases": [
+    "same point",
+    "join points"
+   ]
+  },
+  "common": {
+   "about": "Keeps only the material that is in the two solids.",
+   "phrases": [
+    "keep common",
+    "intersect"
+   ]
+  },
+  "cone": {
+   "about": "Makes a solid cone.",
+   "phrases": [
+    "cone",
+    "make a cone"
+   ]
+  },
+  "connect_ends": {
+   "about": "Closes the small gaps between the ends of lines.",
+   "phrases": [
+    "connect ends",
+    "close the gaps",
+    "join ends"
+   ]
+  },
+  "construction": {
+   "about": "Changes a curve to a guide line, or back.",
+   "phrases": [
+    "guide line"
+   ]
+  },
+  "copy2d": {
+   "about": "Copies curves to a new position.",
+   "phrases": [
+    "copy",
+    "duplicate",
+    "move copy"
+   ]
+  },
+  "copy_feature": {
+   "about": "Repeats the selected feature.",
+   "phrases": [
+    "copy feature"
+   ]
+  },
+  "copy_sketch": {
+   "about": "Uses the same sketch on a second plane.",
+   "phrases": [
+    "copy sketch",
+    "duplicate sketch"
+   ]
+  },
+  "copy_solid": {
+   "about": "Copies a solid to a new position.",
+   "phrases": [
+    "copy solid",
+    "duplicate",
+    "duplicate solid",
+    "copy"
+   ]
+  },
+  "corner": {
+   "about": "Rounds a corner of the sketch.",
+   "phrases": [
+    "round corner",
+    "fillet",
+    "round edge"
+   ]
+  },
+  "cut_corner": {
+   "about": "Cuts a corner of the sketch at an angle.",
+   "phrases": [
+    "cut corner",
+    "chamfer",
+    "bevel"
+   ]
+  },
+  "cut_lines": {
+   "about": "Copies the lines where the sketch plane cuts the solid.",
+   "phrases": [
+    "cut lines",
+    "intersection lines",
+    "section lines"
+   ]
+  },
+  "cylinder": {
+   "about": "Makes a solid cylinder.",
+   "phrases": [
+    "cylinder",
+    "make a cylinder"
+   ]
+  },
+  "delete": {
+   "about": "Removes the selected elements.",
+   "phrases": [
+    "delete",
+    "delete selection",
+    "delete this",
+    "delete it",
+    "erase",
+    "erase this",
+    "remove this",
+    "remove",
+    "delete line",
+    "delete lines"
+   ]
+  },
+  "dimension": {
+   "about": "Sets a length, a distance, a diameter or an angle.",
+   "phrases": [
+    "dimension",
+    "measure",
+    "size",
+    "constrain"
+   ]
+  },
+  "distance_x": {
+   "about": "Sets the horizontal distance between two points.",
+   "phrases": [
+    "horizontal distance"
+   ]
+  },
+  "distance_y": {
+   "about": "Sets the vertical distance between two points.",
+   "phrases": [
+    "vertical distance"
+   ]
+  },
+  "draft": {
+   "about": "Tilts faces, so that a part comes out of a mould.",
+   "phrases": [
+    "draft",
+    "draft angle",
+    "tilt faces"
+   ]
+  },
+  "edit_body": {
+   "about": "Selects the solid for the feature.",
+   "phrases": [
+    "select solid"
+   ]
+  },
+  "edit_edges": {
+   "about": "Adds edges to the feature, or removes them.",
+   "phrases": [
+    "change edges"
+   ]
+  },
+  "edit_faces": {
+   "about": "Adds faces to the feature, or removes them.",
+   "phrases": [
+    "change faces"
+   ]
+  },
+  "edit_feature": {
+   "about": "Changes the sizes of the selected feature.",
+   "phrases": [
+    "edit sizes"
+   ]
+  },
+  "edit_mesh": {
+   "about": "Changes the points, the edges and the faces of a mesh.",
+   "phrases": [
+    "mesh",
+    "edit mesh",
+    "new mesh",
+    "edit points",
+    "polygon editing"
+   ]
+  },
+  "edit_path": {
+   "about": "Changes the path of a sweep or a path pattern.",
+   "phrases": [
+    "change path",
+    "select the path"
+   ]
+  },
+  "edit_points": {
+   "about": "Moves, adds and removes the points of a pipe.",
+   "phrases": [
+    "change points",
+    "points of the pipe",
+    "move the points"
+   ]
+  },
+  "edit_sections": {
+   "about": "Changes the sketches of a loft.",
+   "phrases": [
+    "change sections",
+    "sections of the loft"
+   ]
+  },
+  "edit_sketch": {
+   "about": "Opens the sketch again to change it.",
+   "phrases": [
+    "edit sketch"
+   ]
+  },
+  "edit_text": {
+   "about": "Changes the letters or the size of a text.",
+   "phrases": [
+    "edit text",
+    "change text"
+   ]
+  },
+  "ellipse": {
+   "about": "Draws an ellipse from its centre.",
+   "phrases": [
+    "ellipse",
+    "oval"
+   ]
+  },
+  "equal": {
+   "about": "Gives two lines, circles or ellipses the same size.",
+   "phrases": [
+    "equal",
+    "same length"
+   ]
+  },
+  "extend": {
+   "about": "Makes a line or an arc longer, to the next curve.",
+   "phrases": [
+    "extend",
+    "make longer"
+   ]
+  },
+  "far_sketch": {
+   "about": "Starts a sketch at a distance from a plane.",
+   "phrases": [
+    "sketch at distance",
+    "offset sketch"
+   ]
+  },
+  "files": {
+   "about": "Opens, saves, imports and exports parts.",
+   "phrases": [
+    "files",
+    "open files"
+   ]
+  },
+  "fill_pattern": {
+   "about": "Fills a face with a honeycomb, holes, slots, diamonds or a grip.",
+   "phrases": [
+    "fill with pattern",
+    "fill pattern",
+    "fill face",
+    "honeycomb",
+    "honeycomb pattern",
+    "grille",
+    "pattern of holes",
+    "make a grip"
+   ]
+  },
+  "fillet": {
+   "about": "Rounds edges.",
+   "phrases": [
+    "fillet",
+    "round edge"
+   ]
+  },
+  "final_part": {
+   "about": "Shows the solids and the sculptures together, as one part.",
+   "phrases": [
+    "final part",
+    "show final part",
+    "show the final part",
+    "combine everything"
+   ]
+  },
+  "finish_sketch": {
+   "about": "Goes back to the part. You can open the sketch again.",
+   "phrases": [
+    "finish sketch",
+    "done",
+    "finish",
+    "close sketch"
+   ]
+  },
+  "fit_check": {
+   "about": "Finds places where two solids overlap or are too near.",
+   "phrases": [
+    "examine fit",
+    "check fit",
+    "overlap",
+    "interference"
+   ]
+  },
+  "fit_scan": {
+   "about": "Finds a line, a circle or an arc in the scan.",
+   "phrases": [
+    "fit to scan",
+    "fit scan",
+    "find shape",
+    "fit to the scan"
+   ]
+  },
+  "fit_view": {
+   "about": "Moves the full model in front of you.",
+   "phrases": [
+    "fit view"
+   ]
+  },
+  "gear": {
+   "about": "Makes a gear wheel.",
+   "phrases": [
+    "gear",
+    "make a gear",
+    "gear wheel",
+    "cog"
+   ]
+  },
+  "grid_box": {
+   "about": "Makes a storage box for a Gridfinity plate, or the plate.",
+   "phrases": [
+    "grid box",
+    "storage box",
+    "grid plate",
+    "box with a grid"
+   ]
+  },
+  "groove": {
+   "about": "Turns a sketch around an axis to cut the solid.",
+   "phrases": [
+    "revolve cut",
+    "groove"
+   ]
+  },
+  "helix": {
+   "about": "Makes a spring from a sketch.",
+   "phrases": [
+    "helix",
+    "make a spring",
+    "spring"
+   ]
+  },
+  "help": {
+   "about": "Shows the controls and all tools.",
+   "phrases": [
+    "help"
+   ]
+  },
+  "hide_feature": {
+   "about": "Stops the feature. The history starts it again.",
+   "phrases": [
+    "hide feature"
+   ]
+  },
+  "hide_solid": {
+   "about": "Hides a solid. It stays in the part.",
+   "phrases": [
+    "hide solid"
+   ]
+  },
+  "history": {
+   "about": "Shows all steps of the part. You can change each one.",
+   "phrases": [
+    "history"
+   ]
+  },
+  "hole": {
+   "about": "Makes holes for screws, nuts or pins.",
+   "phrases": [
+    "hole",
+    "drill",
+    "nut",
+    "insert",
+    "heat set insert",
+    "make a hole",
+    "drill a hole"
+   ]
+  },
+  "horizontal": {
+   "about": "Makes a line or two points horizontal.",
+   "phrases": [
+    "horizontal"
+   ]
+  },
+  "import": {
+   "about": "Reads a solid or a mesh from a file.",
+   "phrases": [
+    "import"
+   ]
+  },
+  "in_front": {
+   "about": "Puts everything where you look, also if you lie down.",
+   "phrases": [
+    "in front of me",
+    "put in front of me",
+    "bring it here",
+    "come here",
+    "centre the view",
+    "reset the view",
+    "lying down",
+    "i lie down",
+    "sitting up",
+    "center the view"
+   ]
+  },
+  "insert_part": {
+   "about": "Adds a saved part, with its own sizes.",
+   "phrases": [
+    "insert part",
+    "insert a part",
+    "add a saved part"
+   ]
+  },
+  "join": {
+   "about": "Makes one solid from two solids.",
+   "phrases": [
+    "join",
+    "union",
+    "add"
+   ]
+  },
+  "joint": {
+   "about": "Moves solids on a hinge or a slide, and shows where they touch.",
+   "phrases": [
+    "joint",
+    "hinge",
+    "mechanism",
+    "move joints"
+   ]
+  },
+  "lessons": {
+   "about": "Opens the list of the short lessons.",
+   "phrases": [
+    "lessons",
+    "lesson",
+    "tutorial",
+    "show me how"
+   ]
+  },
+  "lid": {
+   "about": "Makes a lid that fits on a box, or cuts a lid from a closed solid.",
+   "phrases": [
+    "lid",
+    "cover",
+    "make a lid"
+   ]
+  },
+  "line": {
+   "about": "Draws lines. Each one starts at the end of the last one.",
+   "phrases": [
+    "line"
+   ]
+  },
+  "linear2d": {
+   "about": "Copies curves along a line, at equal distances.",
+   "phrases": [
+    "line pattern",
+    "repeat"
+   ]
+  },
+  "linear3d": {
+   "about": "Copies along a line, at equal distances.",
+   "phrases": [
+    "line pattern",
+    "repeat"
+   ]
+  },
+  "lock": {
+   "about": "Holds a point at its position.",
+   "phrases": [
+    "lock position"
+   ]
+  },
+  "lock_view": {
+   "about": "Holds the model at its position.",
+   "phrases": [
+    "lock view"
+   ]
+  },
+  "loft": {
+   "about": "Makes a solid between two sketches.",
+   "phrases": [
+    "loft",
+    "loft between sketches"
+   ]
+  },
+  "magnifier": {
+   "about": "Shows the area around the pointer three times larger.",
+   "phrases": [
+    "magnifier",
+    "make larger",
+    "magnify",
+    "show larger"
+   ]
+  },
+  "make_variable": {
+   "about": "Gives a name to the size.",
+   "phrases": [
+    "make variable",
+    "save measurement",
+    "name dimension"
+   ]
+  },
+  "midpoint": {
+   "about": "Puts a point at the middle of a line.",
+   "phrases": [
+    "middle"
+   ]
+  },
+  "mirror2d": {
+   "about": "Copies curves to the other side of a line.",
+   "phrases": [
+    "mirror"
+   ]
+  },
+  "mirror3d": {
+   "about": "Copies to the other side of a plane.",
+   "phrases": [
+    "mirror"
+   ]
+  },
+  "model_plane": {
+   "about": "Starts a sketch across a line or on a round face.",
+   "phrases": [
+    "sketch on shape",
+    "middle plane",
+    "tangent plane",
+    "plane across line"
+   ]
+  },
+  "move_faces": {
+   "about": "Pulls or pushes a face. A round face gets a new radius.",
+   "phrases": [
+    "move faces",
+    "move face",
+    "push pull",
+    "change radius"
+   ]
+  },
+  "move_solid": {
+   "about": "Moves or turns a solid.",
+   "phrases": [
+    "move solid",
+    "move",
+    "rotate",
+    "turn solid",
+    "rotate solid"
+   ]
+  },
+  "new_sketch": {
+   "about": "Starts a drawing on a plane or on a face.",
+   "phrases": [
+    "new sketch",
+    "sketch"
+   ]
+  },
+  "offset": {
+   "about": "Makes a parallel copy at a distance.",
+   "phrases": [
+    "offset",
+    "parallel copy"
+   ]
+  },
+  "ok": {
+   "about": "",
+   "phrases": [
+    "okay",
+    "ok",
+    "accept",
+    "next"
+   ]
+  },
+  "only_solid": {
+   "about": "Hides all other solids.",
+   "phrases": [
+    "only this solid",
+    "isolate"
+   ]
+  },
+  "open_part": {
+   "about": "Opens a saved part.",
+   "phrases": [
+    "open"
+   ]
+  },
+  "pad": {
+   "about": "Pulls a sketch into a solid.",
+   "phrases": [
+    "pad",
+    "extrude"
+   ]
+  },
+  "parallel": {
+   "about": "Makes two lines parallel.",
+   "phrases": [
+    "parallel"
+   ]
+  },
+  "path3d": {
+   "about": "Copies along a sketch or along edges.",
+   "phrases": [
+    "path pattern",
+    "pattern along path",
+    "copy along path"
+   ]
+  },
+  "perpendicular": {
+   "about": "Makes an angle of 90 degrees between two lines.",
+   "phrases": [
+    "perpendicular"
+   ]
+  },
+  "picture": {
+   "about": "Puts a photo or a plan on the sketch plane, to draw over it.",
+   "phrases": [
+    "picture",
+    "photo",
+    "image"
+   ]
+  },
+  "picture_corners": {
+   "about": "Sets the corners of a sheet, to correct the perspective.",
+   "phrases": [
+    "corners in the picture",
+    "picture corners"
+   ]
+  },
+  "picture_edges": {
+   "about": "Copies edges of the photo into the sketch as lines and arcs.",
+   "phrases": [
+    "picture edges",
+    "photo edges",
+    "copy picture edges"
+   ]
+  },
+  "picture_level": {
+   "about": "Turns the picture until a line is straight.",
+   "phrases": [
+    "straighten picture"
+   ]
+  },
+  "picture_move": {
+   "about": "Moves a point of the picture, for example to the origin.",
+   "phrases": [
+    "move picture"
+   ]
+  },
+  "picture_part": {
+   "about": "Finds the outline and the holes of one part in the photo.",
+   "phrases": [
+    "part in picture",
+    "find part outline",
+    "picture outline"
+   ]
+  },
+  "picture_size": {
+   "about": "Sets the size from a distance that you know.",
+   "phrases": [
+    "picture size",
+    "scale picture"
+   ]
+  },
+  "picture_sizes": {
+   "about": "Measures in the photo. A real size corrects all others.",
+   "phrases": [
+    "measure picture",
+    "measure photo"
+   ]
+  },
+  "pins": {
+   "about": "Adds pins and holes to a divided solid, so that the sides fit.",
+   "phrases": [
+    "pins",
+    "add pins",
+    "split pins",
+    "dovetail"
+   ]
+  },
+  "pipe": {
+   "about": "Makes a pipe or a cable through points in space.",
+   "phrases": [
+    "pipe",
+    "tube",
+    "cable",
+    "wire",
+    "hose",
+    "make a pipe",
+    "pipe through points",
+    "cable through points"
+   ]
+  },
+  "place": {
+   "about": "Puts a solid on a face or in a hole of a different solid.",
+   "phrases": [
+    "put on solid",
+    "put on",
+    "put on a solid",
+    "place solid",
+    "assemble",
+    "align solids"
+   ]
+  },
+  "pocket": {
+   "about": "Cuts a sketch into the solid.",
+   "phrases": [
+    "pocket",
+    "cut",
+    "extrude cut"
+   ]
+  },
+  "point": {
+   "about": "Sets a point, for example for a hole.",
+   "phrases": [
+    "point"
+   ]
+  },
+  "point_on": {
+   "about": "Puts a point on a curve.",
+   "phrases": [
+    "point on line"
+   ]
+  },
+  "points3d": {
+   "about": "Copies to each point of a sketch.",
+   "phrases": [
+    "point pattern",
+    "pattern at points",
+    "copy to points"
+   ]
+  },
+  "points_sketch": {
+   "about": "Starts a sketch through three corners.",
+   "phrases": [
+    "sketch through points",
+    "sketch through three points",
+    "three point sketch"
+   ]
+  },
+  "polar2d": {
+   "about": "Copies curves around a point.",
+   "phrases": [
+    "round pattern",
+    "rotational symmetry",
+    "circular pattern",
+    "pattern"
+   ]
+  },
+  "polar3d": {
+   "about": "Copies around an axis, for example holes in a circle.",
+   "phrases": [
+    "round pattern",
+    "rotational symmetry",
+    "circular pattern",
+    "pattern"
+   ]
+  },
+  "polygon": {
+   "about": "Draws a shape with 3 to 24 equal sides.",
+   "phrases": [
+    "polygon"
+   ]
+  },
+  "print_plate": {
+   "about": "Shows all solids on the plate of your printer, with their places.",
+   "phrases": [
+    "print plate",
+    "print bed",
+    "build plate",
+    "plate",
+    "arrange for printing"
+   ]
+  },
+  "print_side": {
+   "about": "Sets the face that goes on the 3D printer.",
+   "phrases": [
+    "print side",
+    "bed side"
+   ]
+  },
+  "printed_hinge": {
+   "about": "Makes a hinge that the printer prints together with two solids.",
+   "phrases": [
+    "printed hinge",
+    "print hinge",
+    "hinge for printing",
+    "lid hinge"
+   ]
+  },
+  "project": {
+   "about": "Copies an edge, or all edges of a face, into the sketch.",
+   "phrases": [
+    "model edges",
+    "project",
+    "use edge",
+    "copy corner"
+   ]
+  },
+  "real_room": {
+   "about": "Shows the room around you.",
+   "phrases": [
+    "real room",
+    "passthrough",
+    "pass through",
+    "show the room",
+    "show my room"
+   ]
+  },
+  "rect": {
+   "about": "Draws a box from two corners.",
+   "phrases": [
+    "corner box",
+    "rectangle",
+    "square",
+    "box",
+    "make a box"
+   ]
+  },
+  "rect3": {
+   "about": "Draws a box that is not horizontal.",
+   "phrases": [
+    "box at an angle",
+    "three point box",
+    "angled box",
+    "rotated rectangle"
+   ]
+  },
+  "rect_center": {
+   "about": "Draws a box around its centre.",
+   "phrases": [
+    "centre box",
+    "centre rectangle",
+    "center box",
+    "center rectangle"
+   ]
+  },
+  "redo": {
+   "about": "Does the step again.",
+   "phrases": [
+    "redo"
+   ]
+  },
+  "reference": {
+   "about": "Shows a size, but does not control it.",
+   "phrases": [
+    "reference",
+    "reference dimension",
+    "show size"
+   ]
+  },
+  "remove_faces": {
+   "about": "Removes a hole, a round edge, a thread or a text.",
+   "phrases": [
+    "remove faces",
+    "delete faces",
+    "remove hole",
+    "remove fillet",
+    "fill hole"
+   ]
+  },
+  "revolve": {
+   "about": "Turns a sketch around an axis to make a round solid.",
+   "phrases": [
+    "revolve"
+   ]
+  },
+  "rib": {
+   "about": "Makes a support from one line to the solid.",
+   "phrases": [
+    "rib",
+    "make a rib"
+   ]
+  },
+  "same_edges": {
+   "about": "Selects all edges with the same length and direction.",
+   "phrases": [
+    "same edges",
+    "equal edges"
+   ]
+  },
+  "same_hole": {
+   "about": "Makes more holes with the sizes of the last hole.",
+   "phrases": [
+    "same hole",
+    "repeat hole",
+    "one more hole",
+    "next hole"
+   ]
+  },
+  "save": {
+   "about": "Saves the part.",
+   "phrases": [
+    "save",
+    "save file",
+    "save part"
+   ]
+  },
+  "save_as": {
+   "about": "Saves the part with a new name.",
+   "phrases": [
+    "save as"
+   ]
+  },
+  "scale": {
+   "about": "Makes a solid larger or smaller.",
+   "phrases": [
+    "scale",
+    "change scale",
+    "resize"
+   ]
+  },
+  "scale2d": {
+   "about": "Type one real size. All other sizes follow.",
+   "phrases": [
+    "scale",
+    "change scale",
+    "resize"
+   ]
+  },
+  "screw_post": {
+   "about": "Makes posts for a circuit board or a cover, with the holes for the screws.",
+   "phrases": [
+    "screw post",
+    "post",
+    "posts",
+    "make a post",
+    "standoff",
+    "stand off",
+    "boss",
+    "screw boss",
+    "post for a screw"
+   ]
+  },
+  "sculpture": {
+   "about": "Makes an organic shape from digital clay.",
+   "phrases": [
+    "sculpture",
+    "clay",
+    "sculpt",
+    "new sculpture",
+    "make a sculpture"
+   ]
+  },
+  "section": {
+   "about": "Cuts the view, so that you see the inside.",
+   "phrases": [
+    "section view",
+    "cut view"
+   ]
+  },
+  "select": {
+   "about": "Selects items.",
+   "phrases": [
+    "select",
+    "pointer tool"
+   ]
+  },
+  "select_all": {
+   "about": "Selects all curves of the sketch.",
+   "phrases": [
+    "select all"
+   ]
+  },
+  "shell": {
+   "about": "Makes the solid hollow. You select the open faces.",
+   "phrases": [
+    "shell",
+    "hollow"
+   ]
+  },
+  "show_solids": {
+   "about": "Shows all hidden solids again.",
+   "phrases": [
+    "show all solids",
+    "show everything"
+   ]
+  },
+  "sketch_cut": {
+   "about": "Hides the material in front of the sketch.",
+   "phrases": [
+    "cut at sketch",
+    "cut model",
+    "cut at plane"
+   ]
+  },
+  "slot": {
+   "about": "Draws a long hole with round ends.",
+   "phrases": [
+    "slot"
+   ]
+  },
+  "smooth_edges": {
+   "about": "Selects all edges that continue smoothly.",
+   "phrases": [
+    "smooth edges",
+    "tangent edges",
+    "edge chain"
+   ]
+  },
+  "solid_snap": {
+   "about": "Finds the edges of the solid in a sketch.",
+   "phrases": [
+    "solid snap"
+   ]
+  },
+  "solids": {
+   "about": "Shows the list of solids: names, colors, material.",
+   "phrases": [
+    "solids",
+    "material",
+    "list solids",
+    "color"
+   ]
+  },
+  "sphere": {
+   "about": "Makes a solid sphere.",
+   "phrases": [
+    "sphere",
+    "make a sphere"
+   ]
+  },
+  "spline": {
+   "about": "Draws a smooth curve through your points.",
+   "phrases": [
+    "spline",
+    "curve",
+    "draw a curve",
+    "draw a spline"
+   ]
+  },
+  "spline_points": {
+   "about": "Adds or removes the points of a spline.",
+   "phrases": [
+    "spline points",
+    "edit spline",
+    "add a point",
+    "remove a point"
+   ]
+  },
+  "split": {
+   "about": "Divides a solid at a plane, a face or a sketch.",
+   "phrases": [
+    "split solid",
+    "split",
+    "divide",
+    "cut in two",
+    "slice"
+   ]
+  },
+  "split2d": {
+   "about": "Divides a line or a curve. Then pull the new point.",
+   "phrases": [
+    "split",
+    "divide",
+    "add a corner"
+   ]
+  },
+  "subtract": {
+   "about": "Cuts the second solid out of the first one, with or without a gap.",
+   "phrases": [
+    "subtract",
+    "remove"
+   ]
+  },
+  "support_limit": {
+   "about": "Changes the angle for the support.",
+   "phrases": [
+    "support angle",
+    "overhang angle"
+   ]
+  },
+  "supports": {
+   "about": "Colors the faces that need support in a 3D print.",
+   "phrases": [
+    "support faces",
+    "support",
+    "overhang",
+    "show overhangs"
+   ]
+  },
+  "sweep": {
+   "about": "Moves a sketch along a second sketch, along edges or along a pipe.",
+   "phrases": [
+    "sweep",
+    "trace",
+    "follow path",
+    "sweep along path",
+    "sweep along edges"
+   ]
+  },
+  "sweep_cut": {
+   "about": "Cuts along a sketch or along edges, for example for a seal.",
+   "phrases": [
+    "sweep cut",
+    "cut along edges"
+   ]
+  },
+  "symmetric": {
+   "about": "Puts two points on opposite sides of a line.",
+   "phrases": [
+    "symmetric",
+    "symmetry"
+   ]
+  },
+  "tangent": {
+   "about": "Makes a smooth change between two curves.",
+   "phrases": [
+    "tangent"
+   ]
+  },
+  "taper": {
+   "about": "Gives the sides of a pad or a pocket an angle.",
+   "phrases": [
+    "inclined sides",
+    "taper",
+    "angle of the sides"
+   ]
+  },
+  "text": {
+   "about": "Writes letters to extrude or to engrave.",
+   "phrases": [
+    "text",
+    "letters",
+    "engrave"
+   ]
+  },
+  "thin_walls": {
+   "about": "Shows walls that are too thin for a 3D printer.",
+   "phrases": [
+    "find thin walls",
+    "check walls",
+    "too thin"
+   ]
+  },
+  "thread": {
+   "about": "Makes a screw thread on a cylinder or in a hole.",
+   "phrases": [
+    "thread",
+    "make a thread",
+    "screw thread"
+   ]
+  },
+  "torus": {
+   "about": "Makes a solid ring.",
+   "phrases": [
+    "ring",
+    "torus",
+    "make a ring"
+   ]
+  },
+  "trim": {
+   "about": "Removes a part of a curve between two crossings.",
+   "phrases": [
+    "trim"
+   ]
+  },
+  "true_size": {
+   "about": "Shows the part in its real size.",
+   "phrases": [
+    "true size",
+    "real size",
+    "life size"
+   ]
+  },
+  "turn2d": {
+   "about": "Turns curves around a point.",
+   "phrases": [
+    "turn",
+    "rotate"
+   ]
+  },
+  "undo": {
+   "about": "Goes back one step.",
+   "phrases": [
+    "undo"
+   ]
+  },
+  "unlock_view": {
+   "about": "",
+   "phrases": [
+    "unlock view"
+   ]
+  },
+  "variables": {
+   "about": "Shows the named sizes. A change updates the part.",
+   "phrases": [
+    "variables"
+   ]
+  },
+  "vertical": {
+   "about": "Makes a line or two points vertical.",
+   "phrases": [
+    "vertical"
+   ]
+  },
+  "view_back": {
+   "about": "",
+   "phrases": [
+    "back view"
+   ]
+  },
+  "view_bottom": {
+   "about": "",
+   "phrases": [
+    "bottom view"
+   ]
+  },
+  "view_corner": {
+   "about": "",
+   "phrases": [
+    "corner view"
+   ]
+  },
+  "view_front": {
+   "about": "",
+   "phrases": [
+    "front view"
+   ]
+  },
+  "view_left": {
+   "about": "",
+   "phrases": [
+    "left view"
+   ]
+  },
+  "view_right": {
+   "about": "",
+   "phrases": [
+    "right view"
+   ]
+  },
+  "view_top": {
+   "about": "",
+   "phrases": [
+    "top view"
+   ]
+  },
+  "wall": {
+   "about": "Makes a wall along the lines of a sketch.",
+   "phrases": [
+    "thin wall",
+    "wall",
+    "thin pad",
+    "thin extrude"
+   ]
+  },
+  "weight": {
+   "about": "Shows the weight and the centre of gravity.",
+   "phrases": [
+    "weight",
+    "weigh",
+    "mass",
+    "centre of gravity",
+    "center of gravity"
+   ]
+  },
+  "wrap": {
+   "about": "Puts a text or a sketch on a cylinder, a cone or in a hole.",
+   "phrases": [
+    "wrap",
+    "wrap text",
+    "wrap sketch",
+    "text on a cylinder",
+    "emboss"
+   ]
+  }
+ },
+ "plate": {
+  "plate_arrange": {
+   "about": "Puts all solids on the plate, without overlaps.",
+   "phrases": [
+    "arrange",
+    "place automatically",
+    "auto arrange"
+   ]
+  },
+  "plate_copies": {
+   "about": "Sets how many times the selected solid is printed.",
+   "phrases": [
+    "copies",
+    "number of copies",
+    "more copies"
+   ]
+  },
+  "plate_done": {
+   "about": "Goes back to the part. The part keeps the places.",
+   "phrases": [
+    "finish plate",
+    "finish",
+    "done"
+   ]
+  },
+  "plate_export": {
+   "about": "Makes an STL, 3MF or OBJ file with these places.",
+   "phrases": [
+    "export plate",
+    "export"
+   ]
+  },
+  "plate_gap": {
+   "about": "Sets the smallest distance between two solids.",
+   "phrases": [
+    "distance",
+    "gap"
+   ]
+  },
+  "plate_remove": {
+   "about": "Takes the selected copy off the plate. The part keeps the solid.",
+   "phrases": [
+    "take off",
+    "remove",
+    "delete"
+   ]
+  },
+  "plate_side": {
+   "about": "Puts the next flat side of the selected solid on the plate.",
+   "phrases": [
+    "next side down",
+    "turn over",
+    "other side"
+   ]
+  },
+  "plate_size": {
+   "about": "Sets the width, the depth and the height of your printer.",
+   "phrases": [
+    "printer size",
+    "bed size",
+    "plate size",
+    "size of the printer"
+   ]
+  },
+  "plate_turn": {
+   "about": "Turns the selected solid on the plate.",
+   "phrases": [
+    "turn 90°",
+    "turn ninety degrees",
+    "turn",
+    "rotate"
+   ]
+  }
+ },
+ "scan": {
+  "scan_area": {
+   "about": "",
+   "phrases": [
+    "open area",
+    "area",
+    "load area",
+    "show all points",
+    "full file"
+   ]
+  },
+  "scan_ball": {
+   "about": "",
+   "phrases": [
+    "fit sphere",
+    "fit a sphere",
+    "find sphere"
+   ]
+  },
+  "scan_box": {
+   "about": "Selects the points in a box.",
+   "phrases": [
+    "box select",
+    "box"
+   ]
+  },
+  "scan_clay": {
+   "about": "",
+   "phrases": [
+    "sculpt surface",
+    "sculpt",
+    "make clay",
+    "sculpt scan"
+   ]
+  },
+  "scan_clean": {
+   "about": "Finds the bad points of the scan.",
+   "phrases": [
+    "clean",
+    "clean scan"
+   ]
+  },
+  "scan_clear": {
+   "about": "",
+   "phrases": [
+    "clear selection",
+    "select nothing"
+   ]
+  },
+  "scan_close": {
+   "about": "Closes the scan tools.",
+   "phrases": [
+    "close scan",
+    "close",
+    "finish",
+    "done"
+   ]
+  },
+  "scan_compare": {
+   "about": "Shows the difference between the scan and the part with colors.",
+   "phrases": [
+    "compare with part",
+    "compare",
+    "compare with solid",
+    "show differences"
+   ]
+  },
+  "scan_cut": {
+   "about": "Hides a part of the scan, so that you see its inside.",
+   "phrases": [
+    "cut plane",
+    "cut",
+    "section"
+   ]
+  },
+  "scan_cylinder": {
+   "about": "",
+   "phrases": [
+    "fit cylinder"
+   ]
+  },
+  "scan_delete": {
+   "about": "Deletes the selected points.",
+   "phrases": [
+    "delete points",
+    "delete"
+   ]
+  },
+  "scan_detail": {
+   "about": "",
+   "phrases": [
+    "surface detail",
+    "detail",
+    "more detail"
+   ]
+  },
+  "scan_flat": {
+   "about": "",
+   "phrases": [
+    "flat bottom",
+    "flat base"
+   ]
+  },
+  "scan_front": {
+   "about": "",
+   "phrases": [
+    "set as front",
+    "front",
+    "turn to front",
+    "front side",
+    "make this the front"
+   ]
+  },
+  "scan_ground": {
+   "about": "",
+   "phrases": [
+    "ground points"
+   ]
+  },
+  "scan_groups": {
+   "about": "",
+   "phrases": [
+    "small groups"
+   ]
+  },
+  "scan_grow": {
+   "about": "",
+   "phrases": [
+    "touching points"
+   ]
+  },
+  "scan_invert": {
+   "about": "",
+   "phrases": [
+    "invert selection",
+    "invert"
+   ]
+  },
+  "scan_keep": {
+   "about": "Deletes the visible points that are not selected.",
+   "phrases": [
+    "keep only these",
+    "keep",
+    "keep selection",
+    "keep these",
+    "keep these points"
+   ]
+  },
+  "scan_level": {
+   "about": "Makes the selected face the bottom of the scan.",
+   "phrases": [
+    "set as bottom",
+    "bottom"
+   ]
+  },
+  "scan_mark": {
+   "about": "",
+   "phrases": [
+    "largest difference",
+    "show largest difference",
+    "next difference"
+   ]
+  },
+  "scan_mesh": {
+   "about": "",
+   "phrases": [
+    "edit as mesh",
+    "make mesh",
+    "edit mesh"
+   ]
+  },
+  "scan_outliers": {
+   "about": "",
+   "phrases": [
+    "single points"
+   ]
+  },
+  "scan_plane": {
+   "about": "",
+   "phrases": [
+    "fit plane"
+   ]
+  },
+  "scan_range": {
+   "about": "",
+   "phrases": [
+    "color range",
+    "colour range"
+   ]
+  },
+  "scan_save": {
+   "about": "",
+   "phrases": [
+    "save scan",
+    "save"
+   ]
+  },
+  "scan_scale": {
+   "about": "",
+   "phrases": [
+    "set true size",
+    "true size"
+   ]
+  },
+  "scan_sketch": {
+   "about": "",
+   "phrases": [
+    "sketch on plane",
+    "sketch",
+    "new sketch"
+   ]
+  },
+  "scan_smooth": {
+   "about": "",
+   "phrases": [
+    "smooth",
+    "smooth points",
+    "smooth the scan"
+   ]
+  },
+  "scan_solid": {
+   "about": "",
+   "phrases": [
+    "make solid",
+    "solid",
+    "make a solid"
+   ]
+  },
+  "scan_sphere": {
+   "about": "Selects points with a sphere.",
+   "phrases": [
+    "sphere tool",
+    "sphere",
+    "select with sphere"
+   ]
+  },
+  "scan_surface": {
+   "about": "",
+   "phrases": [
+    "make surface",
+    "surface",
+    "make a surface",
+    "surface from scan"
+   ]
+  },
+  "scan_table": {
+   "about": "",
+   "phrases": [
+    "find table",
+    "remove table",
+    "find the table"
+   ]
+  },
+  "scan_thin": {
+   "about": "",
+   "phrases": [
+    "fewer points"
+   ]
+  },
+  "scan_unit": {
+   "about": "",
+   "phrases": [
+    "change unit",
+    "unit"
+   ]
+  },
+  "scan_variable": {
+   "about": "",
+   "phrases": [
+    "make variable"
+   ]
+  },
+  "scan_zero": {
+   "about": "",
+   "phrases": [
+    "set as zero",
+    "zero",
+    "set zero point"
+   ]
+  }
+ }
+}

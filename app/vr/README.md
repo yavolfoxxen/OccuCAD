@@ -120,7 +120,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
 | `voice_commands.gd` | What the app does with the spoken words: it starts a tool, or it puts a number or a name in a field. Other files call `ui.voice_command()` |
 | `voice_training.gd` | The voice training: its words, its panel, and the rules for a learned text |
-| `voice_guess.gd` | "Did you mean...?": finds the tools with the nearest meaning for words that the app refused |
+| `voice_guess.gd` | "Did you mean...?": finds the tools with the nearest meaning for words that the app refused. It uses `voice.near` from the voice library, and it compares the words if the model does not know the tools. |
 | `voice_fields.gd` | Finds the number that a spoken number changes |
 | `hints.gd`, `advice.gd` | One sentence for each tool, what a dim tool needs, and what to do after an error |
 | `my_tools.gd` | The favorites and the last used tools of each mode |

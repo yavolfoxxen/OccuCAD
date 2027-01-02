@@ -96,6 +96,7 @@ jobs:
           app/voice/get_model.sh
           app/voice/build.sh host
           ../voice-deps/build-host/test_phrases
+          ../voice-deps/build-host/test_meaning app/voice/model scripts/meaning/test.txt
       - name: Build the point cloud library, and run its tests
         run: |
           cloud/build.sh host
