@@ -7,3 +7,8 @@ compatibility_minimum = "4.8"
 
 linux.x86_64 = "res://net/bin/liboccunet.linux.x86_64.so"
 android.arm64 = "res://net/bin/liboccunet.android.arm64.so"
+
+[dependencies]
+
+linux.x86_64 = {"res://net/bin/liboccutls.linux.x86_64.so": ""}
+android.arm64 = {"res://net/bin/liboccutls.so": ""}
