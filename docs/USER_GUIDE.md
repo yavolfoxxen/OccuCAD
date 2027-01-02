@@ -659,6 +659,8 @@ When you change a variable, all sizes that use it change. If you delete a variab
 
 The headset asks for permission to use the microphone the first time. If voice does not work, the app shows the reason. Short words can sound the same. Longer words are better, for example "sweep along path", "make a sphere" and "delete selection". The help panel shows more examples.
 
+In a sculpture, a mesh, a scan, the joints or the print plate, you can say only the tools of this mode. If you say a different tool, the app tells you how to close the mode.
+
 | When | Say |
 |---|---|
 | The number pad is open | A value: "twelve point five", "one and three eighths inches", "an inch and a half", "width divided by two". Then say "okay" or push OK. Say "cancel" to stop. |

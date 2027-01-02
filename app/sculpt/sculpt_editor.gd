@@ -96,6 +96,36 @@ const SPOKEN := {
 	"finish": "clay_done",
 	"done": "clay_done",
 }
+## Words for functions that are not on the wheel
+const SPOKEN_ONLY := {
+	"remove clay": "say_remove",
+	"remove": "say_remove",
+	"erase": "say_remove",
+	"larger brush": "say_larger",
+	"bigger brush": "say_larger",
+	"larger": "say_larger",
+	"bigger": "say_larger",
+	"smaller brush": "say_smaller",
+	"smaller": "say_smaller",
+	"size of the brush": "say_brush",
+	"brush size": "say_brush",
+	"new sculpture": "say_new",
+	"new clay": "say_new",
+	"start again": "say_new",
+	"start over": "say_new",
+	"delete sculpture": "say_delete",
+	"delete the sculpture": "say_delete",
+	"delete clay": "say_delete",
+	"delete all": "say_delete",
+	"delete everything": "say_delete",
+	"delete": "say_delete",
+	"clear clay": "say_delete",
+	"clear all": "say_delete",
+	"close sculpture": "clay_done",
+	"leave sculpture": "clay_done",
+}
+const BRUSH_MIN := 0.002        # Radius of the brush, in metres in the room
+const BRUSH_MAX := 0.15
 ## The brush tools: the name in the library, and the function after a push of A. "" is no second function.
 const BRUSH := {"clay_add": ["clay", "remove clay", "add clay"], "clay_smooth": ["smooth", "", ""], "clay_move": ["move", "", ""], "clay_inflate": ["inflate", "make thinner", "make thicker"],
 	"clay_flatten": ["flatten", "", ""], "clay_crease": ["crease", "make a ridge", "make a groove"], "clay_pinch": ["pinch", "spread", "pinch"], "clay_twist": ["twist", "turn right", "turn left"],
@@ -184,6 +214,7 @@ static func phrases() -> Dictionary:
 	for i: String in LIST:
 		out[(LIST[i]["label"] as String).to_lower()] = i
 	out.merge(SPOKEN, true)
+	out.merge(SPOKEN_ONLY, true)
 	return out
 
 # --- The sculptures of the part ---
@@ -747,6 +778,31 @@ func action(i: String) -> void:
 			node.call("exec", {"cmd": "write", "path": _solid_file(), "most": SOLID_MOST})
 		"clay_done":
 			_keep("done")
+		"say_remove":
+			tool = "clay_add"
+			reverse = true
+		"say_larger", "say_smaller":
+			radius = clampf(radius * (1.5 if i == "say_larger" else 1.0 / 1.5), BRUSH_MIN, BRUSH_MAX)
+			ui.toast("Radius of the brush: %s" % U.length(radius * _mm()))
+		"say_brush":
+			if not BRUSH.has(tool):
+				tool = "clay_add"
+			next()
+		"say_new":   # The part keeps this sculpture.
+			finish()
+			if not active:
+				ui.action("sculpture")
+		"say_delete":
+			_delete()
+
+## Deletes this sculpture. The part gets the last strokes first. Thus one Undo gives all of the clay back.
+func _delete() -> void:
+	finish()
+	if active:   # The part did not get the clay. The user sees the error.
+		return
+	if not _data(_last).is_empty():
+		ui.exec({"cmd": "sculpture.delete", "sculpture": _last})
+	ui.toast("The sculpture is deleted. Push X to undo.")
 
 # --- Stamps ---
 
@@ -1125,7 +1181,7 @@ func update(main: Variant, free: bool, dt: float) -> void:
 	var d: Vector3 = -main.aim.basis.z.normalized()
 	if free and _hold == null and not main.muted:
 		if absf(main.stick.y) > 0.3 and absf(main.stick.y) > absf(main.stick.x):
-			radius = clampf(radius * exp(main.stick.y * dt * 1.6), 0.002, 0.15)
+			radius = clampf(radius * exp(main.stick.y * dt * 1.6), BRUSH_MIN, BRUSH_MAX)
 		elif absf(main.stick.x) > 0.3 and not _stroke:
 			reach = clampf(reach + main.stick.x * dt * 0.3, 0.02, 0.8)
 	var at := o + d * reach
@@ -1275,7 +1331,7 @@ func number_field() -> Callable:
 ## Push of the thumbstick: type the size of the brush.
 func next() -> void:
 	if BRUSH.has(tool):
-		_ask("Radius of the brush", radius * _mm(), func(v: float) -> void: radius = clampf(v / _mm(), 0.002, 0.15))
+		_ask("Radius of the brush", radius * _mm(), func(v: float) -> void: radius = clampf(v / _mm(), BRUSH_MIN, BRUSH_MAX))
 	elif tool == "clay_hole":
 		_ask("Diameter of the opening", _hole, _set_hole)
 

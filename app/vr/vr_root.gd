@@ -762,7 +762,7 @@ func _mode_action(m: Object, id: String) -> void:
 	if id == "undo" or id == "redo":
 		if m.undo() if id == "undo" else m.redo():
 			toast("%s: complete." % Actions.label(id))
-	elif m.LIST.has(id):
+	elif m.LIST.has(id) or (m.get("SPOKEN_ONLY") != null and id in m.get("SPOKEN_ONLY").values()):
 		m.action(id)
 	else:
 		toast("This command does not operate here. Select \"%s\" first." % Actions.label(m.END), true)

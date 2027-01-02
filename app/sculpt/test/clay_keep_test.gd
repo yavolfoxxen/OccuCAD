@@ -126,6 +126,28 @@ func run() -> void:
 	e.node = e.views[int(all[-1]["id"])]["node"]
 	check(absf((e.node.call("get_state")["box"] as AABB).size.x - 80.0) < 1.0, "the ball is complete")
 	e.node = null
+	# The command "delete sculpture" gives the last strokes to the part first. One Undo gives all of the clay back.
+	e.edit(int(all[-1]["id"]))
+	add_clay(e, 42.0)
+	e.node.call("wait")
+	var wide: AABB = e.node.call("get_state")["box"]
+	e.action("say_delete")
+	check(not e.active and ui.cad.get_state()["sculptures"].size() == 4, "delete: the part does not have the sculpture")
+	ui.exec({"cmd": "undo"})
+	var back: Node = ClassDB.instantiate("VrClay")
+	root.add_child(back)
+	back.call("exec", {"cmd": "load", "data": ui.cad.exec({"cmd": "sculpture.get", "sculpture": int(all[-1]["id"])}).get("data", "")})
+	back.call("wait")
+	check(absf((back.call("get_state")["box"] as AABB).end.x - wide.end.x) < 0.01, "delete, then undo: the last stroke is also back")
+	back.queue_free()
+	# The sizes of the brush, and the brush that removes
+	var r: float = e.radius
+	e.action("say_larger")
+	check(is_equal_approx(e.radius, r * 1.5), "a larger brush")
+	e.action("say_smaller")
+	check(is_equal_approx(e.radius, r), "a smaller brush")
+	e.action("say_remove")
+	check(e.tool == "clay_add" and e.reverse, "the brush removes clay")
 	# Clay that this version cannot read. The user opens it immediately, before the app knows this. The part must keep the data.
 	var odd: Dictionary = ui.exec({"cmd": "sculpture.set", "data": "QUJDREVGR0g=", "name": "Odd", "how": "add"})
 	check(odd.get("ok", false), "the part keeps data that the app cannot read")
