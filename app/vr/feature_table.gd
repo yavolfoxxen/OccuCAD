@@ -37,7 +37,7 @@ const OPTIONS_OF := {"screw_post": ["reversed"], "grid_box": ["flat", "magnets"]
 	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal", "rack", "herringbone"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
 const BUTTONS := ["largest", "solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
-	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "pattern_way", "pattern_pick", "bolt_head", "bolt_start", "bolt_nut",
+	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "pattern_way", "pattern_pick", "bolt_head", "bolt_start", "bolt_nut", "nut_fit",
 	"second_gear", "clone_gear", "bevel_gear", "gears_turn", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
 	"base_point", "elements", "wall", "chamfer_type", "section_up", "section_off", "orientation", "wall_side", "plane_axis",
@@ -169,6 +169,8 @@ func feature_rows() -> Array:
 	if f.get("type") in ["bolt", "nut"]:
 		rows.append([{"text": "Shape of the head" if f["type"] == "bolt" else "Shape of the nut", "w": 0.5}, {"id": "bolt_head", "text": "Round" if f.get("head", "") == "round" else "Six sides", "w": 0.5}])
 		rows.append([{"text": "Chamfer, so that it starts easily", "w": 0.5}, {"id": "bolt_start", "text": "Yes" if f.get("chamfer", true) else "No", "w": 0.5}])
+	if f.get("type") == "bolt" and not PartEditor.BoltTool.nut_change(ui.state.get("features", []), ui._shown).is_empty():
+		rows.append([{"text": "The nut has a different thread", "w": 0.5, "col": U.C_BAD}, {"id": "nut_fit", "text": "Change the nut", "w": 0.5, "bg": Color("20734a")}])
 	if f.get("type") == "boolean":
 		rows.append([{"text": "Second solid", "w": 0.5}, {"id": "option:keep", "text": "Stays" if f.get("keep", false) else "Removed", "w": 0.5}])
 		if f.get("op") == "cut":
@@ -382,6 +384,10 @@ func press(k: String, a: String) -> void:
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "head": "hexagon" if ui._feature(ui._shown).get("head", "") == "round" else "round"})
 		"bolt_start":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "chamfer": not ui._feature(ui._shown).get("chamfer", true)})
+		"nut_fit":
+			var change: Dictionary = PartEditor.BoltTool.nut_change(ui.state["features"], ui._shown)
+			if not change.is_empty() and ui.exec(change).get("ok", false):
+				ui.toast("The nut fits the bolt.")
 		"bolt_nut":
 			var made: Dictionary = ui.exec(PartEditor.BoltTool.nut_for(ui._feature(ui._shown)))
 			if made.get("ok", false):

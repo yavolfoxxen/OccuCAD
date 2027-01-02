@@ -211,7 +211,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Bolt and nut:** set the position. Type the diameter, the length without the head, and the gap. 6 makes an M6 bolt with the usual pitch, head and nut. The app makes two solids. The gap is the distance between the two threads. Each thread gets half of it.
   - On the pad for the diameter, the purple key changes between six sides and a round head, for example for a knob.
   - The tables change the pitch, the head, the nut and the chamfer at the start. The gray sizes are the usual sizes. They change with the diameter until you type your own size.
-  - "Add a nut that fits" makes one more nut from the values of the bolt. If you type a new number in the bolt, change the nut too. A variable changes the two together.
+  - "Add a nut that fits" makes one more nut from the values of the bolt. If you type a new number in the bolt, push "Change the nut" in its table. A variable changes the two together.
   - A very large gap removes the thread. For M3, use 0.2 mm or less.
 - **Helix:** the sketch is the section of the wire. Put it at the side of the axis. The pitch must be larger than the wire, because the turns must not touch.
 - **Combine selected solids:** select one face of each solid first. Then push "Join" or "Subtract" on the hand panel. "Join" can use more than two solids.
@@ -376,9 +376,10 @@ Use this to print more than one solid at the same time, or to see if a solid fit
 2. Open the wheel. Select "Combine", "Print", then "Print plate". You can also say "print plate".
 3. The first time, a table asks for the size of your printer. Push a size, for example 220 x 220 x 250, or type the width, the depth and the height. Then push "Show the plate".
 4. The app puts all visible solids and sculptures on the plate. To move a solid, point to it, hold the trigger and pull. To turn it, move the thumbstick left or right. "Arrange" puts all solids on the plate again.
-5. To print a solid more than one time, select it and push "Copies".
-6. A red solid does not fit: it is too high, it is outside the plate, or it touches a different solid. Point to it to read the reason and its size.
-7. Push "Export plate", then 3MF, STL or OBJ. The file has these places. Push "Finish plate" to go back to the part.
+5. To put a different side down, select the solid and push "Next side down". Push it again for the next flat side. Then push "Arrange" if the solid is red.
+6. To print a solid more than one time, select it and push "Copies".
+7. A red solid does not fit: it is too high, it is outside the plate, or it touches a different solid. Point to it to read the reason and its size.
+8. Push "Export plate", then 3MF, STL or OBJ. The file has these places. Push "Finish plate" to go back to the part.
 
 The model does not move. The part file keeps the places. In the table "Export", the first row lets you export without the print plate. A file with only one solid does not use the places.
 

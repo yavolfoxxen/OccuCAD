@@ -10,8 +10,9 @@ class Part extends RefCounted:
 	var hidden: Array = []
 	func is_hidden(b: int) -> bool:
 		return b in hidden
-	func look(_b: int) -> Dictionary:
-		return {}
+	var ui: Node
+	func look(b: int) -> Dictionary:
+		return ui.state.get("solids", {}).get(str(b), {})
 	func solid_name(b: int) -> String:
 		return "Body%d" % b
 
@@ -94,6 +95,7 @@ func run() -> void:
 	calculations()
 	var ui := Ui.new()
 	ui.cad = ClassDB.instantiate("VrCad")
+	ui.part.ui = ui
 	ui.model = Node3D.new()
 	root.add_child(ui)
 	ui.add_child(ui.cad)
@@ -134,6 +136,18 @@ func run() -> void:
 	p.sel = [b, 1]
 	p.action("plate_remove")
 	check(p.places[b].size() == 1 and p._nodes.size() == 2, "one copy is gone")
+	p.sel = [a, 0]
+	var heights := []
+	for i in 6:   # Each side of the box, and then the first one again
+		p.action("plate_side")
+		while ui.cad.calculating() > 0.0:
+			await process_frame
+		await process_frame
+		ui.sync()
+		p._read()
+		heights.append(roundi(p.objects[a]["size"].z))
+	heights.sort()
+	check(heights == [10, 10, 40, 40, 60, 60] and p._is(p.sel), "the sides of a box: %s" % [heights])
 	p.pressed("size:0")
 	p.size = Vector3(180, 180, 45)
 	p._changed()
