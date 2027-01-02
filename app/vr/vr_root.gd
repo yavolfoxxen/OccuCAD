@@ -40,6 +40,7 @@ const Weight := preload("weight.gd")
 const FitCheck := preload("fit_check.gd")
 const PlateEditor := preload("plate_editor.gd")
 const JointEditor := preload("joint_editor.gd")
+const ApartEditor := preload("apart_editor.gd")
 const ThinWalls := preload("thin_walls.gd")
 const FrameTimes := preload("frame_times.gd")
 const Shaders := preload("shaders.gd")
@@ -104,6 +105,7 @@ var supports := Supports.new()
 var weight := Weight.new()
 var fits := FitCheck.new()
 var joint := JointEditor.new()   # Hinges and slides. It is an added mode.
+var apart := ApartEditor.new()   # Solids apart. It is an added mode.
 var plate := PlateEditor.new()   # The print plate. It is an added mode.
 var thin := ThinWalls.new()
 var magnifier := Magnifier.new()
@@ -279,6 +281,9 @@ func _build() -> void:
 	joint.ui = self
 	joint.setup()
 	add_mode(joint)
+	apart.ui = self
+	apart.setup()
+	add_mode(apart)
 	thin.ui = self
 	thin.setup()
 	magnifier.ui = self
@@ -647,6 +652,14 @@ func action(id: String) -> void:
 				var picked: Dictionary = part.sel[0] if part.sel.size() == 1 else {}
 				part.cancel()
 				joint.start(picked)
+		"apart":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			elif weight.solids().size() < 2:
+				toast("Two visible solids are necessary. Make a second solid, or select \"Show all solids\".", true)
+			else:
+				part.cancel()
+				apart.start()
 		"fit_check":
 			if active != 0:
 				toast("Complete the sketch first.", true)
@@ -965,6 +978,7 @@ func _on_state(st: Dictionary) -> void:
 	mesh.load_state()
 	plate.load_state()
 	joint.load_state()
+	apart.load_state()
 	if table.visible:
 		_show_table(_table_kind, false)
 	if voice != null and voice.has_method("set_variables"):
@@ -1430,7 +1444,7 @@ func frame(dt: float) -> void:
 		_mode_changed()
 	part.show_mode(-1 if clay.hides_part() or (added_mode() != null and added_mode() != clay) else active)
 	mesh.show()
-	clay.show_with(scan.active or plate.active or joint.active)
+	clay.show_with(scan.active or plate.active or joint.active or apart.active)
 	scan.show_with(sketch.view if active != 0 else null)
 	section.update()
 	supports.update()

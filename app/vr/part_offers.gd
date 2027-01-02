@@ -40,7 +40,7 @@ func can(t: String) -> bool:
 			return not part.bodies.is_empty() or not part.sketches.is_empty()
 		"pipe":
 			return true
-		"join", "subtract", "common", "place", "fit_check", "printed_hinge":
+		"join", "subtract", "common", "place", "fit_check", "printed_hinge", "apart":
 			return part.bodies.size() > 1
 		"thin_walls":
 			return ui.thin.on or not ui.thin.solids().is_empty() or not ui.thin.clays().is_empty()

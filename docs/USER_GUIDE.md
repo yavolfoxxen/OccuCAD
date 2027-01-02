@@ -141,7 +141,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces, Screw post |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
-| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Measure, Magnifier, Fit view, True size, Real room, In front of me. |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Measure, Apart, Magnifier, Fit view, True size, Real room, In front of me. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
@@ -422,6 +422,17 @@ In a sketch, a solid can hide the lines. Push "Cut at sketch" on the hand panel.
 To draw on the inner side of a solid, push "Cut lines". The app copies the lines where the sketch plane cuts the visible solids. The lines follow the solids, and "Undo" removes them in one step.
 
 The section does not change the part. The cut surface is orange, and you cannot select it. A sketch always shows the full solid.
+
+## See how the solids go together
+
+"Apart" moves all solids apart, for example a case, its lid and its screws. The part and the exports do not change.
+
+1. Open the wheel. Select "Data", "View", then "Apart". You can also say "explode".
+2. Move the thumbstick left or right to change the distance.
+3. To give a solid a different direction, point to it, hold the trigger and pull. Hold A to change only its distance.
+4. Push "Put back" to see the normal positions, or "Finish" to go back to the part.
+
+Only visible solids move. Hide the solids that you do not need first.
 
 ## Hide, name and color the solids
 

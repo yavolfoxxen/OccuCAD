@@ -79,6 +79,7 @@ func run() -> void:
 	await _new_plane(v)
 	await _delete_solid(v)
 	await _joint_of_selection(v)
+	_apart(v)
 	await _insert_on_face(v)
 	await _space_for_fit(v)
 	await _nut_of_bolt(v)
@@ -725,6 +726,24 @@ func _joint_of_selection(v: Node) -> void:
 	var all: Array = v.state["joints"]
 	check(v.joint.active and all.size() == 1 and int(all[0]["body"]) == b and int(all[0]["to"]) == a and v._table_kind == "joint", "a joint from the selection: %s" % [all])
 	v.joint.finish()
+
+
+## "Apart" uses the two solids of the joint test. The part does not change.
+func _apart(v: Node) -> void:
+	var before: String = JSON.stringify(v.state["features"])
+	v.action("apart")
+	check(v.apart.active and v.added_mode() == v.apart and v.mode_name() != "", "the solids apart")
+	while not v.apart.calculate(10.0):
+		pass
+	check(v.apart.ways.size() == 2 and v.apart.bounds().size.length() > v.part.bounds().size.length(), "the view has all solids")
+	v.action("apart_home")
+	check(v.apart.goal == 0.0 and not v.apart.can("apart_home") and v.apart.can("apart_open"), "put back")
+	v.action("apart_value")
+	v.keypad.enter("150", true)
+	v.keypad.key("ok")
+	check(is_equal_approx(v.apart.goal, 1.5), "the distance in percent: %s" % v.apart.goal)
+	v.action("apart_done")
+	check(not v.apart.active and v.apart._nodes.is_empty() and JSON.stringify(v.state["features"]) == before, "the part is the same")
 
 
 ## "Insert part" with a selected flat face: the origin of the saved part goes to the middle of the face, and its Z axis points away from it.

@@ -146,6 +146,7 @@ const LIST := {
 	"history": {"label": "History", "icon": [["d", 1.4,1.8], ["l", 3,1.8, 7,1.8], ["d", 1.4,4], ["l", 3,4, 7,4], ["d", 1.4,6.2], ["l", 3,6.2, 7,6.2]]},
 	"lock_view": {"label": "Lock view", "icon": [["l", 0.7,4, 2.4,2.2, 5.6,2.2, 7.3,4, 5.6,5.8, 2.4,5.8, 0.7,4], ["c", 4,4,1.2]]},
 	"fit_view": {"label": "Fit view", "icon": [["l", 1,3, 1,1, 3,1], ["l", 5,1, 7,1, 7,3], ["l", 7,5, 7,7, 5,7], ["l", 3,7, 1,7, 1,5], ["d", 4,4]]},
+	"apart": {"label": "Apart", "icon": [["l", 2,5.6, 6,5.6, 6,7, 2,7, 2,5.6], ["l", 2.6,3.4, 5.4,3.4, 5.4,4.6, 2.6,4.6, 2.6,3.4], ["l", 2,1, 6,1, 6,2.4, 2,2.4, 2,1]]},
 	"measure_part": {"label": "Measure", "icon": [["l", 1,5.6, 7,5.6], ["l", 1,4, 1,7.2], ["l", 7,4, 7,7.2], ["l", 2.2,4.4, 1,5.6, 2.2,6.8], ["l", 5.8,4.4, 7,5.6, 5.8,6.8], ["d", 1,2], ["d", 7,2]]},
 	"section": {"label": "Section view", "icon": [["l", 1,2.6, 4,1, 4,4.2, 1,5.8, 1,2.6], ["l", 5.4,0.6, 5.4,7.6], ["l", 4,4.2, 4,7], ["l", 6.4,2, 7.4,2], ["l", 6.4,4, 7.4,4], ["l", 6.4,6, 7.4,6]]},
 	"magnifier": {"label": "Magnifier", "icon": [["c", 3.4,3.4,2.4], ["l", 5.2,5.2, 7.4,7.4], ["l", 2.2,3.4, 4.6,3.4], ["l", 3.4,2.2, 3.4,4.6]]},
@@ -214,7 +215,7 @@ const WHEEL_PART := [
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "lid", "move_faces", "printed_hinge", "remove_faces", "screw_post"]], "draft"]],
 	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", "joint"]], "solids", "common", ["Print", "print_side", ["print_side", "final_part", "weight", "print_plate", "supports", "pins", "fit_check", "thin_walls"]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "points3d", "linear3d", "copy_solid"]],
-	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "measure_part", "magnifier", "fit_view", "in_front", "true_size", "real_room", ""]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", "model_plane"]], "edit_sketch", "delete", "help"]],
+	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "measure_part", "magnifier", "fit_view", "in_front", "true_size", "real_room", "apart"]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", "model_plane"]], "edit_sketch", "delete", "help"]],
 ]
 
 ## The tools of the added modes. Each mode has its own list, with "label", "icon" and "hint" for each tool.
@@ -276,6 +277,10 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"edit spline": "spline_points",
 	"add a point": "spline_points",
 	"remove a point": "spline_points",
+	"explode": "apart",
+	"exploded view": "apart",
+	"take apart": "apart",
+	"move solids apart": "apart",
 	"measure distance": "measure_part",
 	"tape measure": "measure_part",
 	"how far": "measure_part",

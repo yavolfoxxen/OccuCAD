@@ -9,6 +9,7 @@ tests/grid_box_tool_test
 tests/pipe_tool_test
 tests/gap_tool_test
 tests/joint_test
+tests/apart_test
 tests/sketch_tools_test
 tests/sketch_sizes_test
 tests/solid_sizes_test

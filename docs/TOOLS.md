@@ -206,6 +206,7 @@ To stop a tool, push B or say "cancel".
 | Variables | Makes, changes and deletes named values. | Push "New variable". Type the name and the value. | Data > Variables | "variables" |
 | History | Shows all features. You can change, move, hide and delete them. A marker shows an earlier state of the part. The model shows the feature of the row below the pointer. | Select a cell in the list. | Data > History | "history" |
 | Files | Saves, opens, renames, copies and deletes parts. Shows a picture and the date of each part. Imports STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF and SVG files, and JPG, PNG and WebP pictures. Exports STEP, IGES, BREP, 3MF, STL, OBJ, PLY, DXF and GLB: all solids, the selected solid, or one file for each solid. | Push a button of the panel. | Data > Files | "files", "open files" |
+| Apart | Moves all solids apart, so that you see how they go together. The part and the exports keep the normal positions. See "Tools for solids apart". | Start the tool. Move the thumbstick left or right for the distance, or pull a solid. Push "Finish" to go back. | Data > View > Apart | "apart", "explode", "exploded view", "take apart", "move solids apart" |
 | Measure | Shows the distance between two ends, also along X, Y and Z, or the angle of three points. The part does not change. | Start the tool. Pull the trigger at a corner, the middle of an edge, a centre, an edge or a face. Then set the second end. For an angle, set a third point. To set a point of the surface, move the thumbstick up or down first. Push A to start again. "Make variable" on the hand panel keeps the value. | Data > View > Measure | "measure", "measure distance", "tape measure", "how far", "measure the part" |
 | Section view | Hides the solids on one side of a plane, so that you can see the inside. The cut surface is orange. | Start the tool. Move and turn the second hand to move the plane. Pull the trigger to stop the plane. For a cut through a hole, select the hole first. To remove the plane, start the tool again. | Data > View > Section view | "section view", "cut view" |
 | Magnifier | Shows the area near the pointer three times larger, in a round field. It also operates in a sketch. | Start the tool. Point to the model. To stop it, start the tool again. The hand panel also has this button. | Data > View > Magnifier | "magnifier", "magnify", "make larger", "show larger" |
@@ -448,6 +449,20 @@ These tools are on the wheel while the print plate is open. To move a solid, poi
 | Take off | Takes the selected copy off the plate. The part keeps the solid. | Select a solid on the plate. To bring it back, use the list in "Printer size". | "take off", "remove" |
 | Export plate | Opens the table "Export". | Push STL, 3MF or OBJ. | "export plate", "export" |
 | Finish plate | Goes back to the part. | | "finish plate", "finish", "done" |
+
+## Tools for solids apart
+
+These tools are on the wheel after you start "Apart". The app finds the direction of each solid from the joints, the holes with pins or screws, and the flat contacts. The largest solid stays. A solid without a contact moves away from the middle. A thin line shows the way of each solid.
+
+Hold the trigger and pull to the right to move all solids. Point to one solid and pull it to change its direction. The solids that it holds go with it. Hold A to change only its distance.
+
+| Tool | What it does | How to use it | Say |
+|---|---|---|---|
+| Move apart | Moves all solids apart. | | "move apart", "apart", "explode" |
+| Put back | Puts all solids back to their normal positions. | | "put back", "together", "reset", "go back" |
+| Exact distance | Sets the distance in percent, 0 to 300. At 100 % all solids are free. | Push the thumbstick in, and type the number. | "exact distance", "percent" |
+| First directions | Removes your changes of the directions. | | "first directions" |
+| Finish | Goes back to the part. | | "finish", "done" |
 
 ## Tools for joints
 

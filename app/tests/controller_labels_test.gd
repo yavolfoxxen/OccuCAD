@@ -115,7 +115,7 @@ func texts() -> void:
 	v.mesh.start(v.MeshEditor.SHAPES.values()[0], 20.0)
 	lines(v, "mesh")
 	v.mesh.finish()
-	for m: Object in [v.joint, v.plate]:
+	for m: Object in [v.joint, v.plate, v.apart]:
 		m.active = true
 		check(lines(v, m.NAME)["trigger"] == "Trigger, hold: move a solid", "the trigger in the mode " + m.NAME)
 		m.active = false

@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Apart" in "View" moves all solids apart, so that you see how they go together. The app finds the directions from the joints, the pins and the contacts. You can pull a solid to change its direction. The part does not change (#635). No person tested this in a headset.
 - "Measure" in "View": set two ends to see the distance, also along X, Y and Z. An end can be a corner, the middle of an edge, a centre, a point of a surface, an edge or a face. Three points give an angle (#633). No person tested this in a headset.
 - If you select three or more edges or faces, the hand panel shows their full length or area (#633). No person tested this in a headset.
 - "Add a server" in the table "From network" gets files from a server with SFTP, an SSH shell, FTP, FTP with TLS, Samba or Windows (#188). No person tested this in a headset.

@@ -164,6 +164,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `surface_choice.gd` | "Raised" or "Cut" for "Wrap" and "Fill with pattern" |
 | `lid_tool.gd` | The rows of a lid with screws in the table, and the next type after a push |
 | `plate_editor.gd` | "Print plate", an added mode: the plate of the printer, the places of the solids, and what does not fit |
+| `apart_editor.gd` | "Apart", an added mode: the solids move apart, only in the view |
+| `apart_ways.gd` | The direction and the distance of each solid for "Apart", from the joints, the pins and the contacts |
 | `joint_editor.gd` | "Joint", an added mode: hinges and slides, the movement with the hand, and the red parts |
 | `thin_walls.gd` | "Find thin walls": the colors and the list of the smallest walls |
 | `supports.gd` | The colors of the faces that need support on a 3D printer |
