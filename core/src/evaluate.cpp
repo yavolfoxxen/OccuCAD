@@ -807,6 +807,9 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             same = false; cur.key = key; cur.error = stepErr; cur.now = now; cur.inputNow = f.p.value("now", json()); cur.sketchDeps = sketchDeps;
             if (!f.suppressed && stepErr.empty()) {
                 Step before = cur; Stop stop(newer, limits); StopScope scope(stop); const auto t1 = std::chrono::steady_clock::now();
+                // Protect earlier solids: OpenCASCADE can change edges and corners of a solid that it only reads,
+                // even when the feature fails. The steps share edges, so later work or Undo would keep the damage.
+                for (auto& [id, s] : cur.bodies) s = copies_.of(s);
                 try { apply(d, f, vars, cur, planes, solved); }
                 catch (const KernelError& e) { auto cuts = std::move(cur.cuts); cur = before; cur.error = e.text; if (f.type == "lid") cur.cuts = std::move(cuts); }
                 catch (const std::exception&) { cur = before; cur.error = "The feature data is not correct"; }
