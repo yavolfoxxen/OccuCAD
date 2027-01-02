@@ -8,6 +8,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Correction: a feature, also one that does not work, cannot damage the solids of the earlier steps. Before, a later change could then give an incorrect solid, and Undo did not correct it (#582).
 - Correction: if all sizes changed together, a fillet or a sketch could move to a different flat face with the old height.
 - Correction: after you hid and showed a groove, "Fill with pattern" could move to the other half of the round face.
+- "From network" in the table "Import" gets files from the browser of a PC or a phone in the same network (#188). The app now has the Android permission for network connections. It opens a connection only after your command. No person tested this in a headset.
 
 ## 0.26.0 (2027-01-02)
 
@@ -32,7 +33,6 @@ This version also has the changes of 0.25.0, which was not given to a user.
 - Correction: a fillet does not stop the app when its edges do not make a closed border (#563).
 - Correction: a ring that is mirrored or patterned on itself stays visible (#564).
 - Correction: a scale with a different factor for each axis gives a correct solid (#565).
-- "From network" in the table "Import" gets files from the browser of a PC or a phone in the same network (#188). The app now has the Android permission for network connections. It opens a connection only after your command. No person tested this in a headset.
 
 ## 0.24.0 (2027-01-02)
 
