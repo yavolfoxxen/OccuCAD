@@ -77,6 +77,7 @@ var active := 0   # No open sketch
 var part := PartEditor.new()
 var model := Node3D.new()
 var section := Section.new()
+var surface := Off.new()
 var view := View.new()
 var table := {"visible": false}
 var clay := Clay.new()
