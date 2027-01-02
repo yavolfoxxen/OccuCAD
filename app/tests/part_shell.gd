@@ -8,9 +8,9 @@ const PartEditor := preload("res://vr/part_editor.gd")
 class Section extends RefCounted:
 	var on := false
 	var moving := false
-	func enter(o: Vector3, _d: Vector3) -> Variant:
-		return o
-	func hides(_p: Vector3) -> bool:
+	func spans(_o: Vector3, _d: Vector3, _body := 0) -> Array:
+		return [[0.0, INF]]
+	func hides(_p: Vector3, _body := 0) -> bool:
 		return false
 	func stop() -> void:
 		pass
@@ -79,6 +79,7 @@ var active := 0   # No open sketch
 var part := PartEditor.new()
 var model := Node3D.new()
 var section := Section.new()
+var surface := Off.new()
 var view := View.new()
 var table := {"visible": false}
 var clay := Clay.new()
@@ -86,6 +87,7 @@ var magnifier := Magnifier.new()
 var supports := Off.new()
 var fits := Off.new()
 var thin := Off.new()
+var strength := Off.new()
 var weight := Weight.new()
 var mine := Mine.new()
 var feature_table := FeatureTable.new()

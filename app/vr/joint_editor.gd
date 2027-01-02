@@ -5,6 +5,7 @@
 extends RefCounted
 
 const U := preload("util.gd")
+const Mover := preload("joint_mover.gd")
 const NAME := "joint"
 const END := "joint_done"
 ## A joint is a step of the part, so Undo and Redo of the part operate. A movement is not a step.
@@ -15,12 +16,20 @@ const LIST := {
 	"joint_slide": {"label": "Slide", "icon": [["l", 0.8,6.6, 7.2,6.6], ["l", 1,5.6, 1,3.2, 3.6,3.2, 3.6,5.6, 1,5.6], ["l", 4.4,4.4, 7.2,4.4], ["l", 6,3.2, 7.2,4.4, 6,5.6]], "hint": "A solid moves along an axis, an edge or at a right angle to a face."},
 	"joint_gear": {"label": "Turn together", "icon": [["c", 2.6,4,1.8], ["c", 5.8,4,1.4], ["l", 2.6,1.2, 2.6,2], ["l", 2.6,6, 2.6,6.8], ["l", 5.8,1.6, 5.8,2.4], ["l", 5.8,5.6, 5.8,6.4]], "hint": "Two solids with joints move together. Gears get their correct ratio."},
 	"joint_value": {"label": "Exact position", "icon": [["l", 1,6.6, 7,6.6], ["l", 1,6.6, 5.8,1.8], ["a", 1,6.6,3.4, -45,0], ["d", 6.4,3.4]], "hint": "Types the angle or the distance of the selected joint."},
+	"joint_play": {"label": "Play", "icon": [["l", 2,1, 7,4, 2,7, 2,1]], "hint": "Moves the selected joint between its limits. Push again to stop."},
+	"joint_stop": {"label": "Stop at contact", "icon": [["l", 1,4, 4.4,4], ["l", 3.4,3, 4.4,4, 3.4,5], ["l", 5.4,1, 5.4,7], ["l", 7,1, 7,7]], "hint": "A solid stops where it touches a different one."},
 	"joint_list": {"label": "List of joints", "icon": [["l", 1,1.6, 7,1.6], ["l", 1,4, 7,4], ["l", 1,6.4, 7,6.4], ["d", 2,1.6], ["d", 5,4], ["d", 3.4,6.4]], "hint": "Shows all joints, with their limits."},
 	"joint_home": {"label": "Put back", "icon": [["a", 4,4.4,2.8, -40,240], ["l", 1,2.2, 1.9,3.4, 3.2,2.6]], "hint": "Puts all solids back to their normal positions."},
 	"joint_done": {"label": "Finish joints", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]], "hint": "Goes back to the part. All solids are at their normal positions."},
 }
+## "Play" and "Stop at contact" are on the hand panel: the wheel has no free place.
 const WHEEL := ["joint_hinge", "joint_cylinder", "joint_slide", "joint_gear", "joint_done", "joint_value", "joint_home", "joint_list"]
 const SPOKEN := {
+	"play joint": "joint_play",
+	"animate": "joint_play",
+	"stop playing": "joint_play",
+	"contact": "joint_stop",
+	"detect contact": "joint_stop",
 	"make hinge": "joint_hinge",
 	"new hinge": "joint_hinge",
 	"slider": "joint_slide",
@@ -67,8 +76,10 @@ var _item := {}                # The face or the edge below the pointer, for a n
 var _axes := {}                # Known axes: text -> {at, dir} or {}
 var _drag := {}                # {joint, at, dir, last, angle, distance, from, moved}
 var _serial := -1
+var mover := Mover.new()
 
 func setup() -> void:
+	mover.ed = self
 	_root = Node3D.new()
 	_root.name = "Joints"
 	_root.visible = false
@@ -97,6 +108,7 @@ static func angle_between(at: Vector3, dir: Vector3, a: Vector3, b: Vector3) -> 
 ## picked: the face or the edge that was selected in the part. It becomes the axis of a new joint.
 func start(picked := {}) -> void:
 	active = true
+	mover.clear()
 	values = {}
 	poses = {}
 	sel = 0
@@ -125,6 +137,7 @@ func _moving(body: int, it: Dictionary) -> void:
 
 func finish() -> void:
 	active = false
+	mover.clear()
 	_root.visible = false
 	making = {}
 	_drag = {}
@@ -174,6 +187,7 @@ func load_state() -> void:
 		finish()
 		return
 	joints = ui.state.get("joints", [])
+	mover.clear()
 	for k: String in values.keys():
 		if of(int(k)).is_empty():
 			values.erase(k)
@@ -205,10 +219,14 @@ func _move(more: Dictionary) -> void:
 	if not r.get("ok", false):
 		ui.toast(str(r.get("error", "")), true)
 		return
-	values = r["values"]
+	take(r["values"], r["poses"])
+
+## New values and positions from the core
+func take(values_: Dictionary, poses_: Dictionary) -> void:
+	values = values_
 	poses = {}
-	for k: String in r["poses"]:
-		poses[int(k)] = pose_of(r["poses"][k])
+	for k: String in poses_:
+		poses[int(k)] = pose_of(poses_[k])
 	_show()
 
 # --- Commands ---
@@ -233,6 +251,10 @@ func can(id: String) -> bool:
 	match id:
 		"joint_gear":
 			return joints.size() > 1
+		"joint_play":
+			return mover.playing != 0 or sel != 0 or joints.size() == 1
+		"joint_stop":
+			return not joints.is_empty()
 		"joint_value":
 			return sel != 0 or joints.size() == 1
 		"joint_list", "joint_home":
@@ -242,12 +264,13 @@ func can(id: String) -> bool:
 func need(id: String) -> String:
 	if id == "joint_gear":
 		return "Make a joint for each of the two solids first."
-	return "Pull a solid on its joint first." if id == "joint_value" and not joints.is_empty() else "Make a hinge or a slide first."
+	return "Pull a solid on its joint first." if id in ["joint_value", "joint_play"] and not joints.is_empty() else "Make a hinge or a slide first."
 
 func suggestions() -> Array[String]:
 	var out: Array[String] = ["joint_hinge", "joint_slide", "joint_cylinder"]
-	if making.is_empty():
-		for id: String in ["joint_value", "joint_list", "joint_home"]:
+	if making.is_empty() and not joints.is_empty():
+		out.clear()
+		for id: String in ["joint_play", "joint_stop", "joint_value", "joint_list", "joint_home", "joint_hinge"]:
 			if can(id):
 				out.append(id)
 	out.append("joint_done")
@@ -258,12 +281,32 @@ func action(id: String) -> void:
 		ui.toast(need(id), true)
 		return
 	making = {}
+	var played := mover.playing
+	if id != "joint_stop":
+		mover.playing = 0
+		mover.rest()
 	match id:
 		"joint_hinge", "joint_slide", "joint_cylinder":
 			home()   # The user selects at the normal positions.
 			making = {"kind": id.trim_prefix("joint_")}
 		"joint_gear":
 			making = {"gear": 0}
+		"joint_play":
+			if played != 0:
+				var t := mover.result(played)
+				ui.toast("The movement stops." if t == "" else t)
+				if ui.table.visible and ui._table_kind == "joint":
+					ui._show_table("joint", false)
+				return
+			sel = sel if sel != 0 else int(joints[0]["id"])
+			mover.play(sel)
+		"joint_stop":
+			mover.stop = not mover.stop
+			mover.rest()
+			_red.clear_surfaces()
+			if not mover.stop:
+				_move({})   # The red parts of the present position
+			ui.toast("A solid stops where it touches a different solid." if mover.stop else "The solids can go into each other. Red shows where.")
 		"joint_value":
 			ask_value(sel if sel != 0 else int(joints[0]["id"]))
 		"joint_list":
@@ -310,6 +353,10 @@ func _value(e: String) -> Variant:
 		return float(r["value"])
 	ui.toast("The value is not correct.", true)
 	return null
+
+## One value of a joint as a text
+func amount_text(j: Dictionary, v: float) -> String:
+	return U.length(v, 2) if j["kind"] == "slide" else _angle(v)
 
 static func _angle(a: float) -> String:
 	return "%s\u00b0" % U.num(a, 1)
@@ -370,6 +417,7 @@ func rows() -> Array:
 		if id != sel:
 			continue
 		out.append([{"text": "Type", "w": 0.3}, {"id": "joint:kind:%d" % id, "text": KINDS[j["kind"]], "w": 0.4, "align": 1}, {"id": "joint:flip:%d" % id, "text": "Opposite direction", "w": 0.3, "align": 1, "on": j.get("flip", false), "bg": U.C_KEY}])
+		out.append([{"text": "Play: seconds for one way", "w": 0.4}, {"id": "joint:time:%d" % id, "text": "%s s" % U.num(mover.time, 1), "w": 0.3, "align": 1}, {"text": mover.result(id), "w": 0.3, "col": U.C_ACCENT}])
 		for k: String in ["angle", "distance"]:
 			if j["kind"] == {"angle": "slide", "distance": "hinge"}[k]:
 				continue
@@ -406,6 +454,11 @@ func pressed(a: String) -> void:
 		"flip":
 			values.erase(str(id))
 			ui.exec(cmd.merged({"flip": not j.get("flip", false)}))
+		"time":
+			ui.ask("Seconds for one way, 0.5 to 60", U.num(mover.time, 1), func(e: String) -> void:
+				var v: Variant = _value(e)
+				if v != null:
+					mover.time = clampf(v, 0.5, 60.0), "s")
 		"ungear":
 			ui.exec(cmd.merged({"gear": 0, "ratio": 0}))
 		"anglefree", "distancefree":
@@ -433,10 +486,14 @@ func stop_pull() -> bool:
 	return active and not _drag.is_empty() and back()
 
 func back() -> bool:
+	if mover.playing != 0:
+		action("joint_play")
+		return true
 	if not _drag.is_empty():
 		var j: int = _drag["joint"]
 		var was: Array = _drag["was"]
 		_drag = {}
+		mover.rest()
 		_move({"joint": j, "angle": was[0], "distance": was[1]})
 		return true
 	if making.has("body") or int(making.get("gear", 0)) != 0:   # One step back
@@ -462,7 +519,11 @@ func prompt() -> String:
 		return "Select the second gear." if making["gear"] != 0 else "Select the first gear."
 	if joints.is_empty():
 		return "Hold B and select Hinge or Slide."
-	if not touching.is_empty():
+	if mover.playing != 0:
+		return ("%s: %s. %s Push B to stop." % [name_of(of(mover.playing)), value_text(of(mover.playing)), mover.result(mover.playing)]).replace("  ", " ")
+	if mover.stop and mover.blocked:
+		return "Contact at %s." % value_text(of(sel))
+	if not touching.is_empty() and not mover.stop:
 		return "Red: %s." % ", ".join(touching.slice(0, 3).map(func(p: Array) -> String: return "%s goes into %s" % [ui.part.solid_name(int(p[1])), ui.part.solid_name(int(p[0]))]))
 	return "Pull a solid to move it on its joint. Hold A for steps."
 
@@ -483,7 +544,9 @@ func update(main: Variant, free: bool, _dt: float) -> void:
 	if _now() != _key:
 		_build()
 		_move({})
-	_read_touch()
+	mover.update(_dt)
+	if not mover.stop:
+		_read_touch()
 	var inv := _root.global_transform.affine_inverse()
 	var from: Vector3 = inv * (main.aim.origin as Vector3)
 	var dir: Vector3 = (inv.basis * -main.aim.basis.z).normalized()
@@ -500,6 +563,7 @@ func update(main: Variant, free: bool, _dt: float) -> void:
 			_pull(from + dir * float(_drag["far"]), main.low)
 		else:
 			_drag = {}
+			mover.let_go()
 			if ui.table.visible and ui._table_kind == "joint":
 				ui._show_table("joint", false)
 		return
@@ -549,6 +613,8 @@ func grab(body: int, p: Vector3, far: float) -> void:
 		ui.toast("%s has no joint. Select Hinge or Slide first." % ui.part.solid_name(body) if j.is_empty() else "The axis of this joint is gone. Make the joint again.", true)
 		return
 	sel = int(j["id"])
+	mover.playing = 0
+	mover.rest()
 	var t: Transform3D = poses.get(int(j["to"]), Transform3D.IDENTITY)
 	var v := value_of(sel)
 	_drag = {"joint": sel, "at": t * U.v3(j["at"]), "dir": (t.basis * U.v3(j["dir"])).normalized(), "from": p, "last": p, "far": far, "angle": v[0], "distance": v[1], "was": v.duplicate(), "moved": false}
@@ -566,7 +632,10 @@ func _pull(tip: Vector3, steps: bool) -> void:
 	if steps:
 		a = snappedf(a, 5.0)
 		d = snappedf(d, 1.0)
-	_move({"joint": _drag["joint"], "angle": a, "distance": d})
+	if mover.stop:
+		mover.want(_drag["joint"], a, d)
+	else:
+		_move({"joint": _drag["joint"], "angle": a, "distance": d})
 
 ## The nearest solid on a ray, at its present position
 func _find(from: Vector3, dir: Vector3) -> Dictionary:

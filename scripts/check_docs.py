@@ -130,6 +130,7 @@ need(re.findall(r'\bcmd == "([\w.]+)"', read("cloud/gdext/cloud_node.cpp")), "do
 need(re.findall(r'\bcmd == "([\w.]+)"', read("sculpt/gdext/clay_node.cpp")), "docs/SCULPTING.md", "command")
 need(re.findall(r'\bcmd == "([\w.]+)"', read("photo/gdext/photo_node.cpp")), "docs/PHOTOS.md", "command")
 need(re.findall(r'\bcmd == "([\w.]+)"', read("net/gdext/net_node.cpp")), "docs/NETWORK.md", "command")
+need(re.findall(r'\bcmd == "([\w.]+)"', read("strength/gdext/strength_node.cpp")), "docs/STRENGTH.md", "command")
 need(re.findall(r'\bcmd == "([\w.]+)"', read("mesh/gdext/mesh_node.cpp")), "docs/MESH_EDITING.md", "command")
 
 # The advice for the errors of the core

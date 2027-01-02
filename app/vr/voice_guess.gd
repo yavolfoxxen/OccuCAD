@@ -146,7 +146,7 @@ func offer(heard: String, list: Dictionary, near: Dictionary = {}) -> bool:
 	return true
 
 static func _name(id: String) -> String:
-	for l: Dictionary in [Training.SculptEditor.LIST, Training.MeshEditor.LIST, Training.ScanEditor.LIST, Training.JointEditor.LIST, Training.PlateEditor.LIST, Actions.LIST]:
+	for l: Dictionary in [Training.SculptEditor.LIST, Training.MeshEditor.LIST, Training.ScanEditor.LIST, Training.JointEditor.LIST, Training.PlateEditor.LIST, Training.ApartEditor.LIST, Actions.LIST]:
 		if l.has(id):
 			return l[id]["label"]
 	var p: Variant = Training.SculptEditor.SPOKEN_ONLY.find_key(id)

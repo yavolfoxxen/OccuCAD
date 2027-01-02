@@ -88,7 +88,7 @@ jobs:
           timeout 600 ../build/core-host/core_parts 1 6 40
           # These seeds had a fault before.
           for s in 1047 1179 1182 3034 3162 5077 7239 100028 100079 100105 100400 200071 200097; do timeout 120 ../build/core-host/core_mix $s 1; done
-          timeout 600 ../build/core-host/core_change 1 60
+          seq 1 5 56 | xargs -P4 -I{} timeout 400 ../build/core-host/core_change {} 5
           timeout 120 ../build/core-host/core_change 2430 1; ROUND=1 timeout 120 ../build/core-host/core_change 2432 1 10   # Two faces of equal height, and a hidden groove
           timeout 120 ../build/core-host/core_change 605 1 12; for s in 612 621; do ROUND=1 timeout 120 ../build/core-host/core_change $s 1 12; done
           for s in 40 41 61; do ROUND=1 timeout 120 ../build/core-host/core_change $s 1 9; done
@@ -117,6 +117,10 @@ jobs:
           sudo apt-get install -y -qq openssh-server vsftpd samba
           net/tests/share.sh ../build/net-host/net_tests
           sudo net/tests/servers.sh ../build/net-host/net_tests
+      - name: Build the strength library, and run its tests
+        run: |
+          strength/build.sh host
+          ../build/strength-host/strength_tests
       - name: Load the project in Godot
         id: load
         # Godot 4.8 stops with a segmentation fault at the end of the first import, if the project has a native library.

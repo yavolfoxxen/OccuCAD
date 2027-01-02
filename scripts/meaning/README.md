@@ -40,7 +40,7 @@ Without these steps, the app compares only the words for a new tool.
 | Method | Correct tool first | Correct tool in the first three |
 |---|---|---|
 | Comparison of words (196 commands) | 48 | 65 |
-| This model (234 commands) | 167 | 218 |
+| This model (242 commands) | 176 | 226 |
 
 The same author wrote `train.txt` and `test.txt`. Thus the results with real users can be lower.
 

@@ -36,11 +36,14 @@ const HelpPanel := preload("help_panel.gd")
 const HandLabels := preload("hand_labels.gd")
 const ControllerModel := preload("controller_model.gd")
 const Supports := preload("supports.gd")
+const SurfaceCheck := preload("surface_check.gd")
 const Weight := preload("weight.gd")
 const FitCheck := preload("fit_check.gd")
 const PlateEditor := preload("plate_editor.gd")
 const JointEditor := preload("joint_editor.gd")
+const ApartEditor := preload("apart_editor.gd")
 const ThinWalls := preload("thin_walls.gd")
+const StrengthTool := preload("res://strength/strength_tool.gd")
 const FrameTimes := preload("frame_times.gd")
 const Shaders := preload("shaders.gd")
 const AppLog := preload("res://app_log.gd")
@@ -101,11 +104,14 @@ var sketch := SketchEditor.new()
 var part := PartEditor.new()
 var section := Section.new()
 var supports := Supports.new()
+var surface := SurfaceCheck.new()
 var weight := Weight.new()
 var fits := FitCheck.new()
 var joint := JointEditor.new()   # Hinges and slides. It is an added mode.
+var apart := ApartEditor.new()   # Solids apart. It is an added mode.
 var plate := PlateEditor.new()   # The print plate. It is an added mode.
 var thin := ThinWalls.new()
+var strength := StrengthTool.new()
 var magnifier := Magnifier.new()
 var wheel := Wheel.new()
 var keypad := Keypad.new()
@@ -183,9 +189,10 @@ var _tables := {
 	"fits": fits.fit_rows,
 	"thin": thin.thin_rows,
 	"snaps": sketch.snaps.rows,
+	"strength": strength.rows,
 }
 # The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
-var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, network.share, questions, links, solid_table, history_table, fits, thin, sketch.snaps]
+var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, network.share, questions, links, solid_table, history_table, fits, thin, sketch.snaps, strength]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -272,6 +279,7 @@ func _build() -> void:
 	part.setup()
 	section.ui = self
 	section.setup()
+	surface.ui = self
 	supports.ui = self
 	supports.setup()
 	weight.ui = self
@@ -284,8 +292,13 @@ func _build() -> void:
 	joint.ui = self
 	joint.setup()
 	add_mode(joint)
+	apart.ui = self
+	apart.setup()
+	add_mode(apart)
 	thin.ui = self
 	thin.setup()
+	strength.ui = self
+	strength.setup()
 	magnifier.ui = self
 	magnifier.setup()
 	_cam = $XROrigin3D/XRCamera3D
@@ -628,8 +641,12 @@ func action(id: String) -> void:
 				clay.view_final()
 		"variables":
 			_show_table("variables")
-		"history":
+		"history", "find_feature":
+			history_table.find = ""
+			history_table.only_bad = false
 			_show_table("history")
+			if id == "find_feature":
+				history_table.press("find", "")
 		"files", "open_part":
 			_show_table("files")
 		"solids":
@@ -660,6 +677,14 @@ func action(id: String) -> void:
 				var picked: Dictionary = part.sel[0] if part.sel.size() == 1 else {}
 				part.cancel()
 				joint.start(picked)
+		"apart":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			elif weight.solids().size() < 2:
+				toast("Two visible solids are necessary. Make a second solid, or select \"Show all solids\".", true)
+			else:
+				part.cancel()
+				apart.start()
 		"fit_check":
 			if active != 0:
 				toast("Complete the sketch first.", true)
@@ -680,6 +705,17 @@ func action(id: String) -> void:
 				part.cancel()
 				thin.start(l)
 				_show_table("thin")
+		"strength":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			elif strength.solids().is_empty():
+				toast("Make a solid first, or show a hidden one.", true)
+			elif strength.find_body() == 0:
+				toast("Select a face of the solid first.", true)
+			else:
+				surface.on = false   # Its colors replace the colors of the stress.
+				strength.start()
+				_show_table("strength")
 		"import":
 			_show_table("imports")
 		"save":
@@ -704,6 +740,49 @@ func action(id: String) -> void:
 				var picked: Array = part.sel.duplicate()
 				part.cancel()
 				section.toggle(picked)
+		"surface_check":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			else:
+				part.cancel()
+				surface.toggle()
+				toast("%s. Push \"Type of colors\" for curvature or angle." % surface.NAMES[surface.kind] if surface.on else "The surfaces have their normal color.")
+		"surface_type", "surface_way", "surface_angle":
+			if active != 0 or not surface.on:
+				toast("Start \"Examine surface\" in the part first.", true)
+			elif id == "surface_type":
+				toast("%s." % surface.next())
+			elif id == "surface_way":
+				var d: Variant = part.flat_normal()
+				if d == null:
+					toast("Select one flat face first. Its direction is then the direction for the angle.", true)
+				else:
+					surface.way = d
+					surface.kind = surface.ANGLE
+					part.sel.clear()
+			else:
+				ask("Smallest angle to the direction", U.num(surface.limit), func(e: String) -> void:
+					var r: Dictionary = cad.exec({"cmd": "eval", "expr": e})
+					if r.get("ok", false) and float(r["value"]) >= 0.0 and float(r["value"]) < 90.0:
+						surface.limit = float(r["value"])
+						surface.kind = surface.ANGLE
+					else:
+						toast("Type an angle from 0 to 90 degrees.", true), "\u00b0")
+		"section_type", "section_move", "section_flat", "section_whole":
+			if active != 0 or not section.on:
+				toast("Start \"Section view\" in the part first.", true)
+			elif id == "section_type":
+				toast("%s." % section.next())
+			elif id == "section_move":
+				part.cancel()
+				section.move()
+			elif id == "section_flat":
+				show_side(section.normal)
+			elif part.selected_solids().is_empty():
+				toast("Select a face of a solid first.", true)
+			else:
+				section.toggle_whole(part.selected_solids())
+				part.sel.clear()
 		"picture":
 			if active == 0:
 				toast("This command is for a sketch. Open a sketch first.", true)
@@ -978,6 +1057,7 @@ func _on_state(st: Dictionary) -> void:
 	mesh.load_state()
 	plate.load_state()
 	joint.load_state()
+	apart.load_state()
 	if table.visible:
 		_show_table(_table_kind, false)
 	if voice != null and voice.has_method("set_variables"):
@@ -1444,13 +1524,15 @@ func frame(dt: float) -> void:
 		_mode_changed()
 	part.show_mode(-1 if clay.hides_part() or (added_mode() != null and added_mode() != clay) else active)
 	mesh.show()
-	clay.show_with(scan.active or plate.active or joint.active)
+	clay.show_with(scan.active or plate.active or joint.active or apart.active)
 	scan.show_with(sketch.view if active != 0 else null)
 	section.update()
+	surface.update()
 	supports.update()
 	weight.update()
 	fits.update()
 	thin.update()
+	strength.update()
 	network.update()
 	magnifier.update(_focus() if over == null and not wheel.visible and (main.valid or simulated) else null)
 	if not main.trigger_held:
@@ -1610,6 +1692,8 @@ func _show_prompt(dt: float) -> void:
 		fact = weight.hint()
 	if supports.on and active == 0 and mode == null and part.tool == "select" and (part.sel.is_empty() or part.is_print_side()):
 		fact = supports.text() if fact == "" else "%s. %s" % [fact, supports.text()]
+	if surface.on and active == 0 and mode == null and part.tool == "select" and part.sel.is_empty() and not section.active():
+		fact = surface.text(part.pick._hit)
 	var row := _feature(part.marked) if part.marked != 0 else {}
 	if str(row.get("error", "")) != "" and _toast_t <= 0.0:
 		t = "%s: %s" % [row.get("name", ""), Advice.of(row["error"])]
