@@ -122,6 +122,12 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         json l = json::array(); for (V2 q : e.part.polyline()) l.push_back(jp(q));
         return {{"line", l}, {"pos", e.pos}, {"other", e.other}};
     }
+    if (op == "middle") {   // Where the shapes are, and where the middle of the face below them is. Without a face, it is the origin.
+        V2 from, to; if (!shapesMiddle(*f->sketch, ints(c, "ids"), from)) bad("Select curves");
+        auto r = result(); auto step = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& k) { return k.first == active_; }); double d = 1e300; bool face = false;
+        if (step != r->steps.end() && r->planes.count(active_)) for (auto& [id, body] : step->second) face |= faceMiddle(body, r->planes.at(active_), from, to, d);
+        return {{"from", {from.x, from.y}}, {"to", {to.x, to.y}}, {"face", face}};
+    }
     if (op == "guide") {
         auto g = f->sketch->guide(pt(c.at("from")), pt(c.at("to")), c.value("tolerance", 5.0), ints(c, "near"));
         if (!g.found) return {{"type", ""}};

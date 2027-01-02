@@ -21,6 +21,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"point": "Sets a point, for example for a hole.",
 	"text": "Writes letters to extrude or to engrave.",
 	"edit_text": "Changes the letters or the size of a text.",
+	"center_shapes": "Moves the selection to the middle of the face.",
 	"fit_scan": "Finds a line, a circle or an arc in the scan.",
 	# Sketch: constrain
 	"dimension": "Sets a length, a distance, a diameter or an angle.",

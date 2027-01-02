@@ -106,7 +106,12 @@ static const std::set<std::string> kNew9 = {
 };
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
-    for (auto& f : d.features) if ((f.type == "gear" && (num(f.p, "mate") || f.p.contains("helix") || f.p.contains("bevel") || flag(f.p, "herringbone") || flag(f.p, "rack"))) || (f.part && fileVersion(f.part->doc()) > 14)) return 15;
+    for (auto& v : d.vars) if (newFunction(v.expr)) return 15;
+    for (auto& f : d.features) {
+        bool found = false; eachExpr(f.type, f.p, [&](const json& x, const std::string&) { found |= x.is_string() && newFunction(x.get<std::string>()); });
+        if (f.sketch) for (auto& k : f.sketch->cons) found |= newFunction(k.expr);
+        if (found || (f.type == "gear" && (num(f.p, "mate") || f.p.contains("helix") || f.p.contains("bevel") || flag(f.p, "herringbone") || flag(f.p, "rack"))) || (f.part && fileVersion(f.part->doc()) > 14)) return 15;
+    }
     for (auto& f : d.features) if ((f.sketch && std::any_of(f.sketch->faces.begin(), f.sketch->faces.end(), [&](auto& k) { return faceCopyOk(*f.sketch, k); })) || (f.part && fileVersion(f.part->doc()) > 13)) return 14;
     for (auto& s : d.sculptures) if (s.format > 2) return 14;
     for (auto& f : d.features) if (f.type == "screw_post" || (f.part && fileVersion(f.part->doc()) > 12)) return 13;

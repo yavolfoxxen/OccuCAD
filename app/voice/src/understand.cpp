@@ -97,7 +97,7 @@ bool takesValue(const std::string& id) {
     static const std::set<std::string> no = {
         // Sketch
         "point", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal", "coincident", "point_on", "symmetric",
-        "midpoint", "lock", "trim", "extend", "mirror2d", "project", "construction", "text", "edit_text", "connect_ends", "select_all",
+        "midpoint", "lock", "trim", "extend", "mirror2d", "project", "construction", "text", "edit_text", "center_shapes", "connect_ends", "select_all",
         // Part
         "new_sketch", "edit_sketch", "points_sketch", "sweep", "sweep_cut", "loft", "join", "subtract", "common", "mirror3d",
         "move_solid", "copy_solid", "solids", "hide_solid", "only_solid", "show_solids", "print_side", "edit_feature", "edit_edges",

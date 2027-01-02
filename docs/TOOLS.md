@@ -66,6 +66,8 @@ To stop a tool, push B or say "cancel".
 
 **Edit text** is only on the hand panel. It changes the words of a text. The height of the letters stays the same. Select a text first. You can also say "edit text" or "change text".
 
+**Centre on face** moves the selected shapes to the middle of the flat face below them. Without a face, they move to the origin of the sketch. The button is on the hand panel for a text or a drawing from a file. For other shapes, select them and say "centre on face", "put in the middle" or "centre shape".
+
 **Connect ends** is only on the hand panel. It connects the open ends that are almost at the same position. Go to "Select", with no element selected. The hand panel shows this command when it finds such ends. You can also say "connect ends", "join ends" or "close the gaps".
 
 ### Change

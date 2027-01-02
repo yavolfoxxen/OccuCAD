@@ -7,6 +7,10 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Bevel gears: type the teeth of the second gear in the table, and then select "Add the second gear". No person tested this in a headset or printed it.
 - "Add a rack" in the table of a gear makes a straight bar with teeth that fit the gear. No person tested this in a headset or printed it.
 - A gear can have slanted teeth or herringbone teeth ("Slant of the teeth" in its table). A second gear gets the correct slant. No person tested this in a headset or printed it.
+- If a solid is hidden, an export asks if the file must contain only the visible solids or all solids (#523).
+- New functions for sizes and variables: `floor`, `ceil`, `round`, `min` and `max`. For example, `floor(width / 20)` as the number of copies (#522). Such a part needs this version or a newer one.
+- Correction: "Delete" on a selected sketch that a feature uses. A second push now deletes the two, the same as in the history (#519).
+- "Centre on face" on the hand panel, for a text or a drawing in a sketch: it moves to the middle of the face in one step (#518). No person tested this in a headset.
 - "Clone" in the table of a gear makes a second gear that turns with it. The gear is on a circle around the first gear. Pull its arrow or type the angle: the teeth fit at each angle. "Add a gear that fits" operates in the same way, for a different number of teeth. No person tested this in a headset.
 - After a change of an early size, a joint could turn around an incorrect edge, and the print side could be an incorrect face. The app showed no error.
 - If an earlier cut removes an edge that a fillet uses, the fillet shows an error. Before, it could use a different edge.

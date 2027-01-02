@@ -417,7 +417,7 @@ For more functions, open the wheel and select "Combine", then "Solids". Each row
 - "Material" sets the material for the weight. See [Weight and centre of gravity](#weight-and-centre-of-gravity).
 - "Hide" and "Show" change one solid. "Only" hides all other solids.
 
-A hidden solid does not stop the pointer. Its features continue to operate, and the exported files contain it. The part file keeps the name, the color, the material and the hidden solids. The files 3MF, GLB and STEP also contain the colors.
+A hidden solid does not stop the pointer. Its features continue to operate. Before an export, the app asks if the file must contain it. The part file keeps the name, the color, the material and the hidden solids. The files 3MF, GLB and STEP also contain the colors.
 
 ## Look from the front, the top or a corner
 
@@ -498,7 +498,7 @@ After a line, a circle, an ellipse, an arc or a box, a number pad opens at the s
 4. Type the height of the letters, and push OK. This is the height of a capital letter. To keep the present size, continue to work.
 5. Complete the sketch. "Pad" makes solid letters. "Pocket" engraves the text in a solid. For an engraving, start the sketch on a face of the solid.
 
-A text has a base line. You can move its ends, and use constraints on it as on a line. To change the words, select the text and push "Edit text" on the hand panel. "Dimension" changes the height.
+A text has a base line. You can move its ends, and use constraints on it as on a line. To change the words, select the text and push "Edit text" on the hand panel. "Dimension" changes the height. "Centre on face" puts the text in the middle of the face. If you change the words or the height later, push it again.
 
 ## Draw over a photo
 
@@ -618,6 +618,8 @@ Each size can be a number or an expression.
 | Units | `12`, `12 mm`, `1.2 cm`, `0.5 m`, `1 in`, `30 deg` |
 | Calculation | `+`, `-`, `*`, `/`, `^` and `( )` |
 | Functions | `sin(30)`, `cos(30)`, `tan(30)`, `sqrt(2)`, `abs(-5)`. Angles are in degrees. |
+| Whole numbers | `floor(4.7)` is 4, `ceil(4.2)` is 5, `round(4.6)` is 5. For example, `floor(width / 20)` as the number of copies. |
+| Limits | `max(width / 4, 5)` is never less than 5. `min(height, 30)` is never more than 30. |
 | Constant | `pi` |
 | Variables | `width / 2 + 3 mm` |
 
@@ -778,6 +780,8 @@ If the part has more than one solid, the table has a button for the solids. Push
 - "One file for each" makes one file for each solid. The name of each file contains the name of the solid.
 
 At the bottom, the table shows the full size of the part and the number of separate solids. More than one solid is usually an error for a 3D print. The app tells you, and you can continue.
+
+If some solids are hidden, the app asks if the file must contain only the visible solids or all solids.
 
 If a feature has an error, the app names it before it makes the file. Select "Show the feature", "Export without it" or "Cancel".
 

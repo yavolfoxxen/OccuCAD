@@ -69,6 +69,10 @@ func run() -> void:
 	_against(v)
 	await _centers(v)
 	await _real_size(v)
+	await _center_shapes(v)
+	await _delete_sketch(v)
+	_functions(v)
+	await _hidden_export(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -442,3 +446,92 @@ func _type_size(v: Node, id: int, axis: int, value: String) -> void:
 	v.keypad.text = value
 	v.keypad.key("ok")
 	await _ready_(v)
+
+
+## A text goes to the middle of its face in one step, and one Undo puts it back.
+func _center_shapes(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var box := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "60", "y": "20", "z": "5", "at": [50, 30, 0]})["feature"])
+	await _ready_(v)
+	var top := 0
+	for n in range(1, 7):
+		if v.cad.exec({"cmd": "face_info", "body": box, "face": n})["normal"][2] > 0.9:
+			top = n
+	v.exec({"cmd": "sketch.begin", "body": box, "face": top})
+	await _ready_(v)
+	var s: Dictionary = preload("res://vr/letters.gd").shape("Yavi")
+	var id := int(v.exec({"cmd": "sketch.add", "kind": "text", "text": "Yavi", "outline": s["outline"], "points": [[3, 4], [33, 4]]})["ids"][0])
+	v.sketch.selection.assign([{"geo": id, "pos": 0}])
+	check("center_shapes" in v.sketch.suggestions(), "the button for a text")
+	var before: Vector2 = v.sketch.view.lines[id][0]
+	v.action("center_shapes")
+	var m: Dictionary = v.cad.exec({"cmd": "sketch.middle", "ids": [id]})
+	check(m["face"] and Vector2(m["from"][0], m["from"][1]).distance_to(Vector2(m["to"][0], m["to"][1])) < 1e-3, "the text is in the middle: %s" % m)
+	check(is_equal_approx((v.sketch.view.lines[id][1] as Vector2).distance_to(v.sketch.view.lines[id][0]), 30.0), "the size stays")
+	check(v.state["undo_name"] == "Centre on face", "the name of the undo step: %s" % v.state.get("undo_name"))
+	v.action("undo")
+	check((v.sketch.view.lines[id][0] as Vector2).distance_to(before) < 1e-4, "one Undo puts it back")
+	v.exec({"cmd": "sketch.close"})
+
+
+## "Delete" on a selected sketch that a feature uses: the second push deletes the two.
+func _delete_sketch(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var id := int(v.exec({"cmd": "sketch.begin", "plane": "XY"})["sketch"])
+	v.exec({"cmd": "sketch.add", "kind": "rect", "points": [[0, 0], [20, 10]]})
+	v.exec({"cmd": "sketch.close"})
+	v.exec({"cmd": "feature.add", "type": "pad", "sketch": id, "length": "5"})
+	await _ready_(v)
+	v.part.sel.assign([{"kind": "sketch", "id": id}])
+	check(v.part._selected_sketch() == id, "the sketch is selected")
+	v.part.action("delete")
+	check(v.state["features"].size() == 2 and v._toast.contains("Push Delete again"), "the first push only tells it: %s" % v._toast)
+	v.part.sel.assign([{"kind": "sketch", "id": id}])
+	v.part.action("delete")
+	check(v.state["features"].is_empty(), "the second push deletes the sketch and its feature")
+
+
+## The number pad does not take a function for a new variable. A variable can have the name of a function.
+func _functions(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "var.set", "name": "width", "expr": "47"})
+	v.ask("Number of copies", "3", func(_e: String) -> void: pass, "")
+	for q: Array in [["floor(width / 20)", "", 2.0], ["max (width, 50)", "", 50.0], ["max * 2", "max", null], ["sin(30) + wall", "wall", null]]:
+		v.keypad.enter(q[0], true)
+		check(", ".join(v.keypad.unknown()) == q[1], "the unknown names in %s: %s" % [q[0], v.keypad.unknown()])
+		check(v.keypad._ok == (q[2] != null) and (q[2] == null or v.keypad._info.contains(str(int(q[2])))), "the value of %s: %s" % [q[0], v.keypad._info])
+	v.keypad.cancel()
+
+
+## An export asks about hidden solids. A box has 12 triangles, and an STL file has 84 bytes and 50 bytes for each triangle.
+func _hidden_export(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var ids := []
+	for x: int in [0, 50]:
+		ids.append(int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "10", "y": "10", "z": "10", "at": [x, 0, 0]})["feature"]))
+	await _ready_(v)   # The core hides only a solid that it has calculated.
+	check(v.exec({"cmd": "solid.set", "body": ids[1], "hidden": true}).get("ok", false), "hide the second solid")
+	await _ready_(v)
+	v.part.sel.clear()
+	v.part_files._file = "hidden_export"
+	var path: String = v.part_files._path("hidden_export.stl")
+	for q: Array in [[0, 84 + 50 * 12], [1, 84 + 50 * 24]]:
+		DirAccess.remove_absolute(path)
+		v.exchange._export("stl")
+		check(not FileAccess.file_exists(path) and v.questions._message["title"] == "1 solid is hidden", "the question comes before the file")
+		v._on_table("answer:%d" % q[0])
+		check(FileAccess.get_file_as_bytes(path).size() == q[1], "the size of the file: %d" % FileAccess.get_file_as_bytes(path).size())
+	DirAccess.remove_absolute(path)
+	v.exchange._which = 2
+	v.exchange._export("stl")
+	v._on_table("answer:0")
+	var made: Array = v.exchange._exported.keys().filter(func(f: String) -> bool: return f.begins_with("hidden_export_"))
+	check(made.size() == 1, "one file for the visible solid: %s" % [made])
+	for f: String in made:
+		DirAccess.remove_absolute(v.part_files._path(f))
+	v.exec({"cmd": "solid.set", "body": ids[1], "hidden": false})
+	v.exchange._which = 0
+	v.exchange._export("stl")
+	check(FileAccess.file_exists(path), "no question without a hidden solid")
+	DirAccess.remove_absolute(path)
+	v.part_files._file = ""

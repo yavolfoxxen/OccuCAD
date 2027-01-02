@@ -6,7 +6,7 @@ extends "panel.gd"
 signal wants_variable(name_: String)
 
 const VARIABLE := "variable"    # Unit of a pad for the value of a variable
-const KNOWN := ["sin", "cos", "tan", "sqrt", "abs", "pi", "mm", "cm", "m", "in", "deg"]
+const KNOWN := ["pi", "mm", "cm", "m", "in", "deg"]
 
 var text := ""
 var title := ""
@@ -161,7 +161,7 @@ func open_again(d: Dictionary) -> void:
 func unknown() -> PackedStringArray:
 	var out := PackedStringArray()
 	var used := variables.map(func(v: Dictionary) -> String: return v["name"])
-	for m in RegEx.create_from_string("(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*").search_all(text):
+	for m in RegEx.create_from_string(U.NAMES).search_all(text):
 		if not used.has(m.get_string()) and not KNOWN.has(m.get_string()):
 			out.append(m.get_string())
 	return out
@@ -217,6 +217,7 @@ func _layout() -> void:
 			_key(20, y, 158, 76, "mode", "123", U.C_KEY, 28)
 			_key(184, y, 76, 76, "k:+", "+")
 			_key(266, y, 76, 76, "k:-", "-")
+			_key(348, y, 76, 76, "k:,", ",")
 		_key(430, y, 158, 76, "cancel", "Cancel", Color("4a3340"), 28)
 		_key(594, y, 240, 76, "ok", "OK", Color("20734a"))
 		y += 82

@@ -180,4 +180,5 @@ struct Sketch {
     Guide guide(V2 from, V2 to, double toleranceDeg, const std::vector<int>& near) const;
     std::vector<SnapHit> snap(V2 p, double radius, int mask, double grid, const V2* anchor = nullptr, const std::vector<const Geometry*>* only = nullptr) const;   // only: use this list and not geos
 };
+bool shapesMiddle(const Sketch& s, const std::vector<int>& ids, V2& at);   // The middle of the box around these curves (middle.cpp). Gives false if there is none.
 }
