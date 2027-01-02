@@ -10,15 +10,15 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Dimension" of an arc: radius, diameter, angle or length (#598).
 - "Dimension" from a guide line or an axis: distance or diameter, for shapes that turn (#599).
 - Select a dimension and push the thumbstick left or right to change its type.
-
-## 0.29.0 (2027-01-02)
-
 - Sculptures have many new tools. No person tested them in a headset:
   - Brushes: "Build up", "Scrape", "Nudge" and "Texture" with five patterns. Push A with "Smooth clay" to sharpen details (#647 to #650).
   - "Line of clay", "Steady stroke", and "Repeat around an axis" with 2 to 16 places (#651, #652).
   - "Pose" moves all clay without the mask. "Bend clay", "Twist all", "Taper clay" and "Stretch clay" change all of the clay (#653, #654).
   - "Divide clay" and "Shell from the mask" make a new sculpture (#655, #656).
   - More shapes for the tip, and a smaller or softer mask (#657, #658).
+
+## 0.29.0 (2027-01-02)
+
 - "Model geometry" shows the lines, corners, middles and centres of the model in a sketch, in violet. Push A for a short time to show or hide them. Select them for a constraint, a size or a mirror. They follow the solid. No person tested this in a headset (#641).
 - "Snap types" on the hand panel has a switch for each type of snap, for example tangent, middle or grid. The switches stay set. "Solid snap" is now in this table (#641).
 - Correction: the spoken words "snap" and "solid snap" did nothing (#641).

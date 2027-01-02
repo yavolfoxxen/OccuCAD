@@ -69,6 +69,9 @@ apart: spread all the parts so i can see how they fit
 find_feature: search my steps for a hole
 section_type: cut out a corner so i see inside
 surface_check: check if the surface has bumps
+complete_sketch: define the rest of the drawing for me
+size_arc_length: how long is this curve
+size_gap: thickness between the hole and the edge
 [clay]
 say_larger: make the brush bigger; the brush is too small
 clay_smooth: make it smoother; take the bumps off

@@ -8,6 +8,29 @@
     "add"
    ]
   },
+  "clay_around": {
+   "about": "Makes each change at some places around the vertical axis.",
+   "phrases": [
+    "repeat around an axis",
+    "repeat around",
+    "radial symmetry"
+   ]
+  },
+  "clay_bend": {
+   "about": "Bends all of the clay by an angle.",
+   "phrases": [
+    "bend clay",
+    "bend"
+   ]
+  },
+  "clay_build": {
+   "about": "Adds layers that follow the surface, or carves them away.",
+   "phrases": [
+    "build up",
+    "build",
+    "add layers"
+   ]
+  },
   "clay_coarser": {
    "about": "Makes the clay faster, with fewer details.",
    "phrases": [
@@ -35,6 +58,14 @@
    "phrases": [
     "cut clay",
     "cut"
+   ]
+  },
+  "clay_divide": {
+   "about": "Makes two sculptures with a plane.",
+   "phrases": [
+    "divide clay",
+    "divide",
+    "split clay"
    ]
   },
   "clay_done": {
@@ -92,6 +123,14 @@
     "wall"
    ]
   },
+  "clay_line": {
+   "about": "Makes a straight tube between two points.",
+   "phrases": [
+    "line of clay",
+    "straight line",
+    "tube"
+   ]
+  },
   "clay_loose": {
    "about": "Removes small pieces that do not touch the clay.",
    "phrases": [
@@ -126,6 +165,21 @@
     "invert"
    ]
   },
+  "clay_mask_shrink": {
+   "about": "Makes the protected area smaller.",
+   "phrases": [
+    "smaller mask",
+    "shrink mask"
+   ]
+  },
+  "clay_mask_soft": {
+   "about": "Makes the border of the mask wider, for a soft joint.",
+   "phrases": [
+    "softer mask",
+    "soft mask",
+    "blur mask"
+   ]
+  },
   "clay_mirror": {
    "about": "Makes the same change on the other side.",
    "phrases": [
@@ -143,12 +197,27 @@
     "pull"
    ]
   },
+  "clay_nudge": {
+   "about": "Pushes the surface in the direction of your hand.",
+   "phrases": [
+    "nudge",
+    "push the surface",
+    "smear"
+   ]
+  },
   "clay_part": {
    "about": "Shows or hides the solids of the part.",
    "phrases": [
     "show the solids",
     "show solids",
     "hide solids"
+   ]
+  },
+  "clay_pattern": {
+   "about": "Selects the pattern for Texture.",
+   "phrases": [
+    "pattern of the texture",
+    "pattern"
    ]
   },
   "clay_pinch": {
@@ -162,6 +231,30 @@
    "phrases": [
     "move all clay",
     "move sculpture"
+   ]
+  },
+  "clay_pose": {
+   "about": "Moves and turns all clay without the mask.",
+   "phrases": [
+    "pose",
+    "pose clay",
+    "move free clay"
+   ]
+  },
+  "clay_scrape": {
+   "about": "Removes the hills of an area, or fills its hollows.",
+   "phrases": [
+    "scrape",
+    "scrape clay",
+    "polish"
+   ]
+  },
+  "clay_shell": {
+   "about": "Makes armor or a cover from the area with the mask.",
+   "phrases": [
+    "shell from the mask",
+    "make shell",
+    "make armor"
    ]
   },
   "clay_size": {
@@ -191,12 +284,41 @@
     "add solid"
    ]
   },
+  "clay_steady": {
+   "about": "The brush follows your hand slowly, for clean lines.",
+   "phrases": [
+    "steady stroke",
+    "steady",
+    "steady hand"
+   ]
+  },
+  "clay_stretch": {
+   "about": "Makes the clay longer or shorter in one direction.",
+   "phrases": [
+    "stretch clay",
+    "stretch"
+   ]
+  },
   "clay_subtract": {
    "about": "Removes the shape of a solid from the clay.",
    "phrases": [
     "cut solid from clay",
     "cut solid",
     "subtract"
+   ]
+  },
+  "clay_taper": {
+   "about": "Makes one end of the clay smaller or larger.",
+   "phrases": [
+    "taper clay",
+    "taper"
+   ]
+  },
+  "clay_texture": {
+   "about": "Adds a pattern to the surface, such as skin, scales or stone.",
+   "phrases": [
+    "texture",
+    "add texture"
    ]
   },
   "clay_tip": {
@@ -223,11 +345,24 @@
     "swirl"
    ]
   },
+  "clay_twist_all": {
+   "about": "Twists all of the clay by an angle.",
+   "phrases": [
+    "twist all"
+   ]
+  },
   "say_brush": {
    "about": "",
    "phrases": [
     "size of the brush",
     "brush size"
+   ]
+  },
+  "say_carve": {
+   "about": "",
+   "phrases": [
+    "carve clay",
+    "carve"
    ]
   },
   "say_delete": {
@@ -241,6 +376,13 @@
     "delete",
     "clear clay",
     "clear all"
+   ]
+  },
+  "say_fill": {
+   "about": "",
+   "phrases": [
+    "fill hollows",
+    "fill the hollows"
    ]
   },
   "say_larger": {
@@ -267,6 +409,13 @@
     "remove clay",
     "remove",
     "erase"
+   ]
+  },
+  "say_sharpen": {
+   "about": "",
+   "phrases": [
+    "sharpen details",
+    "sharpen"
    ]
   },
   "say_smaller": {
@@ -1012,6 +1161,16 @@
    "phrases": [
     "keep common",
     "intersect"
+   ]
+  },
+  "complete_sketch": {
+   "about": "Adds the constraints and sizes that are missing.",
+   "phrases": [
+    "complete sketch",
+    "complete the sketch",
+    "auto constrain",
+    "automatic dimensions",
+    "add missing sizes"
    ]
   },
   "cone": {
@@ -2092,6 +2251,44 @@
    "phrases": [
     "show all solids",
     "show everything"
+   ]
+  },
+  "size_arc_angle": {
+   "about": "Sets the angle of an arc.",
+   "phrases": [
+    "arc angle",
+    "angle of the arc"
+   ]
+  },
+  "size_arc_length": {
+   "about": "Sets the length along an arc.",
+   "phrases": [
+    "arc length",
+    "length of the arc"
+   ]
+  },
+  "size_axis_diameter": {
+   "about": "Gives a shape that turns its full diameter.",
+   "phrases": [
+    "diameter to axis",
+    "diameter to the axis",
+    "axis diameter"
+   ]
+  },
+  "size_far": {
+   "about": "Measures to the farthest edge of the circle.",
+   "phrases": [
+    "farthest edge",
+    "far edge"
+   ]
+  },
+  "size_gap": {
+   "about": "Measures to the nearest edge of the circle.",
+   "phrases": [
+    "nearest edge",
+    "near edge",
+    "closest edge",
+    "wall size"
    ]
   },
   "sketch_cut": {
