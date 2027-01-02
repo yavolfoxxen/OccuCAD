@@ -8,7 +8,7 @@ No person has tested the mesh tools in a headset. The distances and the speed fo
 
 | Folder | Contents |
 |---|---|
-| `mesh/src/` | The library in C++. It does not use Godot or OpenCASCADE. `basic.cpp` has the shapes, the checks, the triangles and the smooth surface, `select.cpp` the selection and the pointer, and `tools.cpp` the tools. |
+| `mesh/src/` | The library in C++. It does not use Godot or OpenCASCADE. `basic.cpp` has the shapes, the checks, the triangles and the smooth surface, `select.cpp` the selection and the movement, `tools.cpp` the tools, and `more.cpp` the slide, the knife, the circle and more types of selection. |
 | `mesh/gdext/` | The node `VrMesh`: commands and display. It is in the same file as `VrCad`. |
 | `mesh/tests/` | Tests of the library. `mesh_tests 500 1` does 500 random tests from number 1, and measures the speed. |
 | `core/src/cage.cpp` | The feature `mesh` of the CAD core: it makes a solid from the mesh |
@@ -24,7 +24,7 @@ A mesh has points, faces and sharp edges. A face is a list of three or more poin
 
 `exec(cmd: Dictionary) -> Dictionary` does the command immediately. The result has `ok`, and `error` if the command did not work. A command with an error changes nothing. Positions and lengths are in millimetres. `kind` is `point`, `edge` or `face`. An edge is a `Vector2i` with two point numbers.
 
-The signals `command_started(name)` and `command_failed(name, error)` are for the log. Commands that come in each frame or only read the mesh (`pick`, `selection`, `get`, `move.to`, `loop.lines`, `bevel.most`) have no `command_started`.
+The signals `command_started(name)` and `command_failed(name, error)` are for the log. Commands that come in each frame or only read the mesh (`pick`, `selection`, `get`, `move.to`, `loop.lines`, `bevel.most`, `circle.radius`, `select.sphere`) have no `command_started`.
 
 All commands that change the mesh use the selection, and then select their result. With `mirror` (0: X, 1: Y, 2: Z), they also change the other side of the plane through 0.
 
@@ -43,7 +43,12 @@ All commands that change the mesh use the selection, and then select their resul
 | `select.sphere` | `center`, `radius`, `mode` ("add", "remove") | Selects all elements that the ball touches |
 | `select.clear`, `select.all`, `select.invert` | | |
 | `select.grow`, `select.shrink`, `select.linked` | | The adjacent elements, or all connected elements |
-| `select.loop`, `select.ring` | | From the selected edges. `select.loop` also operates with two adjacent faces. |
+| `select.loop`, `select.ring` | | From the selected edges. `select.loop` also operates with two adjacent points or faces. |
+| `select.loop` | `item` or `edge`, `from`, `direction`, `mode` ("add", "remove") | The loop through this element. At a point or a face, the ray selects the edge that gives the direction. |
+| `select.path` | | Adds the shortest path between the last two elements that `select` added |
+| `select.flat` | `angle` (5 degrees) | The connected faces that have the direction of a selected face |
+| `select.corners` | `angle` (30 degrees) | All edges with a larger angle between their faces |
+| `select.border` | | The edges around the selected faces |
 | `select.open` | | Selects the open edges. `count` |
 | `selection` | | `middle`, `normal`, `box`, `length` (of one edge), `items` (of points), `sharp` (of edges) |
 
@@ -64,6 +69,12 @@ All commands that change the mesh use the selection, and then select their resul
 | `bevel.most` | | `value`: the largest distance that is possible |
 | `loop` | `edge`, `cuts`, `position` | New edges around the mesh. `position` is from 0 to 1, only for one cut. |
 | `loop.lines` | `edge`, `cuts`, `position` | `lines`: the preview of `loop` |
+| `slide` | `grab`, `to`, `part` | Moves points along their edges, or a line of edges to one of its two sides. `grab` is the position of the hand at the start, and `to` its movement. `part` (0 to 1) replaces the length of `to`. `value`: the part, negative on the second side. The maximum is 0.98. |
+| `knife` | `from`, and `item` or `edge` and `position` | A cut from the point `from` to a point or an edge of the same face. Without `from`, or with -1, it only adds the point. `point`: the number for the next `from`. `changed` |
+| `circle` | `radius` | Puts each closed line of points on a circle |
+| `circle.radius` | | `value`: the mean radius of the selection |
+| `poke` | | A point in the middle of each face |
+| `split.triangles` | | Divides the selected faces, or all, into triangles |
 | `cut` | `point`, `normal` | New edges where the plane goes through the mesh |
 | `connect`, `divide`, `delete`, `dissolve`, `merge`, `bridge`, `flip`, `flatten`, `duplicate` | | See the [list of tools](TOOLS.md#tools-for-a-mesh) |
 | `add.point` | `at`, or `edge` and `position` | A free point, or a point on an edge |
