@@ -185,7 +185,7 @@ static gp_Ax3 firstPlane(const Document& d, const Feature& f, const std::map<std
         a.Translate(gp_Vec(n) * (want - is));
         if (auto b = bodies.find(num(f.p, "face_body")); f.p.contains("face_sig") && b != bodies.end()) faceOf(b->second, f.p, "face_sig", now, on, moves);   // For a later change of the pad
     } else if (f.p.contains("face_sig")) {   // The sketch follows the plane of the face. It does not move along the plane.
-        auto b = bodies.find(num(f.p, "face_body")); int i = b == bodies.end() ? 0 : faceOf(b->second, f.p, "face_sig", now, on, moves); if (!i) bad("The face of the sketch is lost");
+        auto b = bodies.find(num(f.p, "face_body")); int i = b == bodies.end() ? 0 : faceOf(b->second, f.p, "face_sig", now, on, moves); if (!i && b != bodies.end() && flag(f.p, "round")) i = sameTube(b->second, f.p, "face_sig", now, on, moves, true); if (!i) bad("The face of the sketch is lost");
         a = fromFrame(f.p.at("frame"));
         if (moved) {   // The sketch goes with the solid. "t0" is the movement of the solid when the user made the sketch.
             const gp_Trsf t0 = from(on, "face_sig");
@@ -449,7 +449,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             if (p.contains("axis_sig")) {   // The axis follows an edge or a round face.
                 const int b = bodyOf("axis_body"); const bool face = flag(p, "axis_is_face");
                 const Vec3 old = movedSig(sig(refs(p, "axis_sig")), refMove(p, "axis_sig", b, s.moves)).dir;
-                const int i = faceOf(s.bodies.at(b), p, "axis_sig", s.now, b, s.moves, face); if (!i) bad(face ? "The face of the axis is lost" : "The edge of the axis is lost");
+                int i = faceOf(s.bodies.at(b), p, "axis_sig", s.now, b, s.moves, face); if (!i && face) i = sameTube(s.bodies.at(b), p, "axis_sig", s.now, b, s.moves, false); if (!i) bad(face ? "The face of the axis is lost" : "The edge of the axis is lost");
                 if (!axisOf(s.bodies.at(b), face ? Item{i, 0} : Item{0, i}, line)) bad("Select a straight edge, a round edge or a round face");
                 if (gp_Vec(old.x, old.y, old.z).Dot(gp_Vec(line.Direction())) < 0) line.Reverse();   // The copies stay on the same side.
             }
@@ -679,7 +679,7 @@ std::string explained(const Document& d, const std::string& error) {
 }
 // The old solids at the position that they have now
 std::vector<Track::Past> Evaluator::movedPast(const std::vector<Past>& all, const Moves& moved) {
-    std::vector<Track::Past> l; for (auto& x : all) { l.emplace_back(); for (auto& [b, shape] : x.bodies) { const gp_Trsf a = moveOf(x.moves, b), z = moveOf(moved, b); if (sameMove(a, z)) l.back()[b] = shape; else if (const gp_Trsf t = z * a.Inverted(); std::fabs(t.ScaleFactor() - 1) < 1e-9) l.back()[b] = shape.Moved(TopLoc_Location(t)); } }
+    std::vector<Track::Past> l; for (auto& x : all) { l.push_back({{}, x.links}); for (auto& [b, shape] : x.bodies) { const gp_Trsf a = moveOf(x.moves, b), z = moveOf(moved, b); if (sameMove(a, z)) l.back().bodies[b] = shape; else if (const gp_Trsf t = z * a.Inverted(); std::fabs(t.ScaleFactor() - 1) < 1e-9) l.back().bodies[b] = shape.Moved(TopLoc_Location(t)); } }
     return l;
 }
 Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, uint64_t mine, int view) {
@@ -829,7 +829,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             json k = cur.now; if (!cur.moves.empty() && (f.sketch || !k.empty())) for (auto& [b, t] : cur.moves) k["t"][std::to_string(b)] = trsfJson(t);
             if (!k.empty()) r.now[f.id] = k;
             bool refers = !cur.now.empty(); if (f.sketch) for (auto& g : f.sketch->geos) refers |= g.extBody != 0;
-            if (refers && !f.suppressed) { auto& q = past_[f.id]; if (q.empty() || !std::equal(q[0].bodies.begin(), q[0].bodies.end(), solids.begin(), solids.end(), [](auto& a, auto& b) { return a.first == b.first && a.second.IsEqual(b.second); })) { q.insert(q.begin(), {solids, moved}); if (q.size() > kPast) q.pop_back(); } }
+            if (refers && !f.suppressed) { auto& q = past_[f.id]; if (q.empty() || !std::equal(q[0].bodies.begin(), q[0].bodies.end(), solids.begin(), solids.end(), [](auto& a, auto& b) { return a.first == b.first && a.second.IsEqual(b.second); })) { q.insert(q.begin(), {solids, moved, track->links()}); if (q.size() > kPast) q.pop_back(); } }
         }
         if (f.type == "scale" && cur.now.contains("stretch")) { auto& q = r.stretched[f.id]; for (size_t i = 0; i < 6; ++i) q[i] = cur.now["stretch"][i]; }
         if ((f.type == "split" || (f.type == "lid" && f.p.contains("distance"))) && cur.error.empty() && cur.bodies.count(f.id)) { const int b = num(f.p, "body"); r.partOf[f.id] = b ? b : num(cur.now, "body"); }
@@ -852,7 +852,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             std::vector<EdgeSig> e{sig(from.at("sig"))}; if (!sameMove(now, old)) e[0] = movedSig(e[0], now * old.Inverted());
             auto& past = ends_[key]; const Track track(movedPast(past, moved));
             try { if (findItems(b->second, e, face)) { k.item = e[0].index; k.now = e[0]; } } catch (...) {} to[id] = k;
-            if (k.item && (past.empty() || !r.early) && (past.empty() || !past[0].bodies.count(on) || !past[0].bodies.at(on).IsEqual(b->second))) { past.insert(past.begin(), {{{on, b->second}}, moved}); if (past.size() > kPast) past.pop_back(); }
+            if (k.item && (past.empty() || !r.early) && (past.empty() || !past[0].bodies.count(on) || !past[0].bodies.at(on).IsEqual(b->second))) { past.insert(past.begin(), {{{on, b->second}}, moved, track.links()}); if (past.size() > kPast) past.pop_back(); }
         };
         for (auto& x : d.joints) find(r.joints, x["id"], x["id"], x["on"], x, x["face"]);
         for (auto& [k, x] : d.solids.items()) if (x.contains("print")) find(r.prints, std::stoi(k), -std::stoi(k), std::stoi(k), x["print"], true);

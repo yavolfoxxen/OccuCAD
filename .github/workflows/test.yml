@@ -89,6 +89,7 @@ jobs:
           # These seeds had a fault before.
           for s in 1047 1179 1182 3034 3162 5077 7239; do timeout 120 ../build/core-host/core_mix $s 1; done
           timeout 600 ../build/core-host/core_change 1 60
+          for s in 40 41 61; do ROUND=1 timeout 120 ../build/core-host/core_change $s 1 9; done
       - name: Build the voice library, and test its text rules
         run: |
           app/voice/get_model.sh

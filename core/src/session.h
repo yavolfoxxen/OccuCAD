@@ -118,7 +118,7 @@ private:
     struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; std::vector<Tool> more = {}; TopoDS_Shape line = {}; };   // line: the path of a pipe, for a sweep or a pattern.   // more: a pattern of more than one feature.
     struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; std::map<int, Cut> cuts = {}; };
     std::vector<Step> steps_;
-    struct Past { std::map<int, TopoDS_Shape> bodies; Moves moves; };
+    struct Past { std::map<int, TopoDS_Shape> bodies; Moves moves; std::vector<Track::Link> links; };
     static constexpr size_t kPast = 3;
     std::map<int, std::vector<Past>> past_;   // For each feature that uses a face or an edge: the solids before it in the last correct calculations. The newest is first.
     std::map<int, std::vector<Past>> ends_;   // The same for the solid of each joint (its id) and of each print side (-1 * the solid)
