@@ -12,6 +12,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - If you select three or more edges or faces, the hand panel shows their full length or area (#633). No person tested this in a headset.
 - "Construction plane", "Construction axis" and "Construction point" make objects to build on. Select elements, and the app finds the type: at a distance, at an angle, between two faces or axes, tangent, through points, and more. Use them for sketches, mirrors, patterns, turned shapes, pipes and the end of a pad. "Construction solid" makes a solid only a help. The files for a printer do not have these objects. No person tested this in a headset.
 - "Sketch on shape" is now in the group "Construction" of "Planes".
+- More mesh tools: a round "Bevel" (thumbstick up), "Spin", "Thicken", "Wire frame", "Fill with grid", "Rip", "Separate", "Bend", "Twist", "Taper", "Lean", "Make ball", "Select similar", "Select every second", "Hide elements", "Hide others" and "Show hidden". No person tested this in a headset.
 
 ## 0.28.0 (2027-01-02)
 

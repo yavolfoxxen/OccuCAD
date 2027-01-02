@@ -17,11 +17,15 @@ public:
 protected:
     static void _bind_methods();
 private:
+    std::vector<char> hiddenPoints() const;             // 1: all faces of the point are hidden
+    void showOnly();                                    // Takes hidden elements out of the selection
+    void carry(const occumesh::Mesh& was);              // Finds the hidden faces again after a tool changed the numbers
     Dictionary run(const String& cmd, const Dictionary& c);
     occumesh::Edge edge(const Dictionary& c) const;
     occumesh::Mesh mesh_, before_;                      // before_: the mesh at the start of a movement
     occumesh::Selection sel_, keptSel_;
     occumesh::Mesh kept_;                               // The mesh before the preview of a tool
+    std::vector<char> hidden_, keptHidden_;             // For each face: 1 if it is hidden. Empty: no hidden face
     std::vector<occumesh::Element> picks_;              // The last two elements that the user selected, for the path between them
     std::unique_ptr<occumesh::Mover> mover_;
     std::vector<occumesh::V> along_;                    // The directions for a movement along the normals

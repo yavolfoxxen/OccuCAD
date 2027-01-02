@@ -399,10 +399,10 @@ These tools are on the wheel while you edit a mesh. To start, select "Mesh" in t
 |---|---|---|---|
 | Extrude | Pulls the selected faces out of the mesh, with new sides. Move your hand for the distance, and pull the trigger to accept it. Edges at an open side get a new face. | Extrude | "extrude", "pull", "push pull" |
 | Inset | Makes a smaller face in each selected face. Faces that touch get one common edge. | Shape > Inset | "inset" |
-| Bevel | Makes a flat face in the place of each selected edge. With two faces that touch, it changes the edges between them. | Shape > Bevel | "bevel", "chamfer", "round edge" |
+| Bevel | Makes a flat face in the place of each selected edge. Move the thumbstick up for a round one with 2 to 12 steps. With two faces that touch, it changes the edges between them. | Shape > Bevel | "bevel", "chamfer", "round edge", "round bevel" |
 | Divide | Divides each selected edge at its middle, and each selected face into four or more faces. | Shape > Divide | "divide", "subdivide" |
-| Bridge | Makes a tunnel between two groups of faces, or a tube between the edges of two holes. | Shape > Bridge | "bridge" |
-| Fill | Makes a face between the selected points or edges. If you select the edge of a hole, it closes the hole. | Shape > Fill | "fill", "make face", "new face" |
+| Bridge | Makes a tunnel between two groups of faces, or a tube between the edges of two holes. | Shape > Build > Bridge | "bridge" |
+| Fill | Makes a face between the selected points or edges. If you select the edge of a hole, it closes the hole. | Shape > Fill > Fill | "fill", "make face", "new face" |
 | Merge | Joins the selected points in one point at their middle. Edges and faces give one point for each connected group. | Shape > Merge | "merge", "collapse" |
 | Dissolve | Removes the selected elements, but keeps the surface. The adjacent faces become one face. | Shape > Dissolve | "dissolve" |
 | Connect points | Makes an edge between two selected points of the same face. | Shape > Connect points | "connect points", "connect" |
@@ -411,7 +411,7 @@ These tools are on the wheel while you edit a mesh. To start, select "Mesh" in t
 | Cut with plane | Makes new edges where a plane goes through the mesh. The plane is at the pointer and turns with your hand. Hold A for a main direction. | Cut > Cut with plane | "cut with plane", "slice", "cut" |
 | Add points | Adds a point on the edge or at the position of the pointer. Then use Fill to make a face from the points. | Cut > Add points | "add points", "add point", "new point" |
 | Point in face | Adds a point in the middle of each selected face, with triangles around it. Then move the point for a pyramid. | Cut > Point in face | "point in face", "poke", "add middle point" |
-| Make triangles | Divides the selected faces into triangles. Without selected faces, it divides all faces. | Cut > Make triangles | "make triangles", "triangulate" |
+| Make triangles | Divides the selected faces into triangles. Without selected faces, it divides all faces. | Cut > Split > Make triangles | "make triangles", "triangulate" |
 | Slide | Moves points along their edges, or a line of edges between its two sides. The surface keeps its shape if it is flat there. Move your hand, and pull the trigger to accept it. Hold A for steps of 10 %. Push the thumbstick in to type the part of the edge in percent. | Move > Slide | "slide", "edge slide", "vertex slide", "slide edge", "slide points" |
 | Turn elements | Turns the selection about its middle. The selection follows your hand. Move the thumbstick left or right for one axis. | Move > Turn elements | "turn elements", "turn", "rotate" |
 | Scale elements | Changes the size of the selection. Move your hand up or down. Move the thumbstick left or right for one direction. In one direction, you can type 0 % to make the selection flat. | Move > Scale elements | "scale elements", "scale", "resize" |
@@ -420,7 +420,7 @@ These tools are on the wheel while you edit a mesh. To start, select "Mesh" in t
 | Soft movement | The points near the selection also move, but less. Move the thumbstick up or down for the radius. Select it again to stop. | Move > Soft movement | "soft movement", "proportional editing", "soft" |
 | Make circle | Puts the border of the selected faces, or a closed line of edges, on a circle. You type the radius. | Move > Align > Make circle | "make circle", "circle", "make round" |
 | Make flat | Moves the selected points to one plane. | Move > Align > Make flat | "make flat", "flat" |
-| Relax | Makes the distances between the selected points more equal. Select it many times for more effect. | Move > Relax | "relax" |
+| Relax | Makes the distances between the selected points more equal. Select it many times for more effect. | Move > Align > Relax | "relax" |
 | Finish mesh | Closes the mesh tools. The mesh stays in the part. | Finish mesh | "finish mesh", "finish", "done" |
 | Smooth surface | Shows and calculates a round surface from the mesh. Select it again for a finer level. After level 3 the mesh has flat faces again. | Surface > Smooth surface | "smooth surface", "smooth", "round surface" |
 | Sharp edge | Keeps the selected edges sharp in the smooth surface. Select it again to make them smooth. | Surface > Sharp edge | "sharp edge", "sharp", "crease" |
@@ -433,7 +433,23 @@ These tools are on the wheel while you edit a mesh. To start, select "Mesh" in t
 | Join near points | Joins points that are nearer than the distance that you type. | Surface > Repair > Join near points | "join near points", "weld" |
 | Join triangles | Joins triangles in pairs, so that the mesh has fewer edges. | Surface > Repair > Join triangles | "join triangles" |
 | Fewer faces | Decreases the number of triangles. The shape stays almost the same. | Surface > Repair > Fewer faces | "fewer faces", "simplify" |
-| Show other solids | Hides or shows the solids of the part while you edit. | Surface > Show other solids | "show other solids" |
+| Spin | Turns the selected faces or edges about an axis, and makes faces on their way. Point to an edge for the axis, or hold A for a free axis. The app asks for the angle, the height and the number of steps. With a height, the result is a spring or a screw. | Shape > Build > Spin | "spin", "lathe", "revolve", "screw" |
+| Thicken | Makes a plate from a surface, or a hollow body from a closed mesh. It changes the full piece. Pull to you for the outside, or push for the inside. | Shape > Build > Thicken | "thicken", "make thick", "make walls", "solidify" |
+| Wire frame | Makes bars at the edges, and an opening in each selected face. Without selected faces, all faces get an opening. | Shape > Build > Wire frame | "wire frame", "wireframe" |
+| Fill with grid | Fills a hole, or one selected face, with faces that have four corners. The border must have an even number of edges. | Shape > Fill > Fill with grid | "fill with grid", "grid", "grid fill" |
+| Rip | Opens the mesh along a line of edges, or around the selected faces. Then pull one side away. | Cut > Split > Rip | "rip", "split edges" |
+| Separate | Makes a new mesh in the history from the selected faces. | Cut > Split > Separate | "separate", "detach" |
+| Bend | Bends the selection. Move your hand up or down. Move the thumbstick left or right for the direction, and up or down for the other side. The selection must have sufficient points along its length. | Move > Form > Bend | "bend" |
+| Twist | Turns one end of the selection about its length. | Move > Form > Twist | "twist" |
+| Taper | Makes one end of the selection smaller or larger. | Move > Form > Taper | "taper" |
+| Lean | Moves one end of the selection to the side. | Move > Form > Lean | "lean", "shear" |
+| Make ball | Moves the selected points to a ball. Less than 100 % gives a shape between the two. | Move > Align > Make ball | "make ball", "to sphere", "make round ball" |
+| Select similar | Selects points with the same number of edges, edges with the same length, or faces with the same area. | Select > More > Select similar | "select similar", "similar" |
+| Select every second | Keeps every second element of the selection, counted from the last one that you selected. | Select > More > Select every second | "select every second", "every second", "checker" |
+| Hide elements | Hides the selected faces, or the faces at the selected points or edges. You cannot select hidden faces, but they stay in the mesh. | Surface > View > Hide elements | "hide elements", "hide" |
+| Hide others | Shows only the selected faces. | Surface > View > Hide others | "hide others", "only these", "isolate" |
+| Show hidden | Shows all hidden faces again. | Surface > View > Show hidden | "show hidden", "show all", "unhide" |
+| Show other solids | Hides or shows the solids of the part while you edit. | Surface > View > Show other solids | "show other solids" |
 | Delete elements | Removes the selected points, edges or faces. This makes a hole in the mesh. | Delete elements | "delete elements", "delete", "remove" |
 | Points | The pointer selects points. | Select > Type > Points | "points", "vertices", "point" |
 | Edges | The pointer selects edges. | Select > Type > Edges | "edges", "edge" |

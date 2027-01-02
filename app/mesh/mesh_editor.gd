@@ -58,6 +58,22 @@ const LIST := {
 	"mesh_weld": {"label": "Join near points", "icon": [["d", 3.2,4], ["d", 4.8,4], ["l", 0.8,4, 2.2,4], ["l", 5.8,4, 7.2,4], ["c", 4,4,2.2]], "hint": "Joins the points that are very near each other."},
 	"mesh_quads": {"label": "Join triangles", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1.8,6.2, 2.8,5.2], ["l", 3.6,4.4, 4.4,3.6], ["l", 5.2,2.8, 6.2,1.8]], "hint": "Joins triangles in pairs, so that the mesh has fewer edges."},
 	"mesh_reduce": {"label": "Fewer faces", "icon": [["l", 0.8,1, 3.4,1, 3.4,3.6, 0.8,3.6, 0.8,1], ["l", 2.1,1, 2.1,3.6], ["l", 0.8,2.3, 3.4,2.3], ["l", 4.4,4.4, 7.2,4.4, 7.2,7.2, 4.4,7.2, 4.4,4.4]], "hint": "Makes the same shape with fewer faces."},
+	"mesh_spin": {"label": "Spin", "icon": [["l", 4,0.6, 4,7.4], ["l", 5.4,2.4, 7.2,2.4, 7.2,5.6, 5.4,5.6, 5.4,2.4], ["a", 4,4,3, 120,240]], "hint": "Turns faces or edges about an axis and fills their way."},
+	"mesh_thick": {"label": "Thicken", "icon": [["l", 0.8,3, 7.2,3], ["l", 0.8,5, 7.2,5], ["l", 4,0.6, 4,2.2], ["l", 4,7.4, 4,5.8]], "hint": "Makes a plate from a surface, or walls from a closed mesh."},
+	"mesh_wire": {"label": "Wire frame", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 1,1, 7,7], ["l", 1,7, 7,1], ["l", 2,1.6, 6,1.6], ["l", 2,6.4, 6,6.4]], "hint": "Makes bars at the edges, and openings in the faces."},
+	"mesh_grid": {"label": "Fill with grid", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 3,1, 3,7], ["l", 5,1, 5,7], ["l", 1,3, 7,3], ["l", 1,5, 7,5]], "hint": "Fills a hole or a face with faces that have four corners."},
+	"mesh_rip": {"label": "Rip", "icon": [["l", 1,1, 3.4,3, 2.6,5, 3.4,7], ["l", 7,1, 4.6,3, 5.4,5, 4.6,7], ["l", 1,1, 7,1]], "hint": "Opens the mesh along the selected edges."},
+	"mesh_separate": {"label": "Separate", "icon": [["l", 0.8,2, 3.2,2, 3.2,6, 0.8,6, 0.8,2], ["l", 4.8,2, 7.2,2, 7.2,6, 4.8,6, 4.8,2]], "hint": "Makes a new mesh from the selected faces."},
+	"mesh_bend": {"label": "Bend", "icon": [["a", 7,7,5.6, 180,270], ["a", 7,7,3.4, 180,270]], "hint": "Bends the selection along one direction."},
+	"mesh_twist": {"label": "Twist", "icon": [["l", 2,1, 6,3, 2,5, 6,7], ["l", 6,1, 2,3, 6,5, 2,7]], "hint": "Turns one end of the selection about its length."},
+	"mesh_taper": {"label": "Taper", "icon": [["l", 1,7, 2.8,1, 5.2,1, 7,7, 1,7]], "hint": "Makes one end of the selection smaller or larger."},
+	"mesh_lean": {"label": "Lean", "icon": [["l", 1,7, 3.4,1, 7,1, 4.6,7, 1,7]], "hint": "Moves one end of the selection to the side."},
+	"mesh_to_ball": {"label": "Make ball", "icon": [["c", 4,4,3], ["a", 4,4,1.4, 0,360], ["l", 1,4, 7,4]], "hint": "Moves the selected points to a ball."},
+	"mesh_similar": {"label": "Select similar", "icon": [["l", 0.8,0.8, 3.2,0.8, 3.2,3.2, 0.8,3.2, 0.8,0.8], ["l", 4.8,4.8, 7.2,4.8, 7.2,7.2, 4.8,7.2, 4.8,4.8], ["d", 2,2], ["d", 6,6]], "hint": "Selects all elements with a similar size."},
+	"mesh_second": {"label": "Select every second", "icon": [["d", 1.2,4], ["c", 3,4,0.5], ["d", 4.8,4], ["c", 6.6,4,0.5]], "hint": "Keeps every second element of the selection."},
+	"mesh_hide": {"label": "Hide elements", "icon": [["a", 4,7,5, 220,320], ["a", 4,1,5, 40,140], ["l", 1.4,7, 6.6,1]], "hint": "Hides the selected faces until you show them again."},
+	"mesh_hide_others": {"label": "Hide others", "icon": [["a", 4,7,5, 220,320], ["a", 4,1,5, 40,140], ["d", 4,4], ["l", 0.8,0.8, 2,2], ["l", 7.2,0.8, 6,2]], "hint": "Shows only the selected faces."},
+	"mesh_show": {"label": "Show hidden", "icon": [["a", 4,7,5, 220,320], ["a", 4,1,5, 40,140], ["c", 4,4,1.1]], "hint": "Shows all hidden faces again."},
 	"mesh_part": {"label": "Show other solids", "icon": [["l", 1,2.6, 4,1, 7,2.6, 7,5.8, 4,7.4, 1,5.8, 1,2.6], ["l", 1,2.6, 4,4.2, 7,2.6], ["l", 4,4.2, 4,7.4]], "hint": "Hides or shows the solids of the part while you edit."},
 	"mesh_done": {"label": "Finish mesh", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]], "hint": "Ends the mesh mode. The part keeps the mesh."},
 }
@@ -67,13 +83,13 @@ const END := "mesh_done"
 const ALSO := ["save", "save_as", "undo", "redo", "history"]
 const WHEEL := [
 	"mesh_extrude",
-	["Shape", "mesh_inset", ["mesh_inset", "mesh_bevel", "mesh_divide", "mesh_bridge", "mesh_fill", "mesh_merge", "mesh_dissolve", "mesh_connect"]],
-	["Cut", "mesh_loop_cut", ["mesh_loop_cut", "mesh_knife", "mesh_plane", "mesh_poke", "mesh_add_point", "mesh_triangles"]],
-	["Move", "mesh_turn", ["mesh_turn", "mesh_scale", "mesh_move", "mesh_copy", "mesh_soft", ["Align", "mesh_flatten", ["mesh_flatten", "", "mesh_circle", ""]], "mesh_relax", "mesh_slide"]],
+	["Shape", "mesh_inset", ["mesh_inset", "mesh_bevel", "mesh_divide", ["Build", "mesh_bridge", ["mesh_bridge", "mesh_spin", "mesh_thick", "mesh_wire"]], ["Fill", "mesh_fill", ["mesh_fill", "mesh_grid"]], "mesh_merge", "mesh_dissolve", "mesh_connect"]],
+	["Cut", "mesh_loop_cut", ["mesh_loop_cut", "mesh_knife", "mesh_plane", "mesh_poke", "mesh_add_point", ["Split", "mesh_rip", ["mesh_rip", "mesh_separate", "mesh_triangles"]]]],
+	["Move", "mesh_turn", ["mesh_turn", "mesh_scale", "mesh_move", "mesh_copy", "mesh_soft", ["Align", "mesh_flatten", ["mesh_flatten", "mesh_to_ball", "mesh_circle", "mesh_relax"]], ["Form", "mesh_bend", ["mesh_bend", "mesh_twist", "mesh_taper", "mesh_lean"]], "mesh_slide"]],
 	"mesh_done",
-	["Surface", "mesh_smooth", ["mesh_smooth", "mesh_sharp", "mesh_mirror", "mesh_symmetry", ["Repair", "mesh_close", ["mesh_close", "mesh_open", "mesh_outside", "mesh_flip", "mesh_weld", "mesh_quads", "mesh_reduce"]], "mesh_part"]],
+	["Surface", "mesh_smooth", ["mesh_smooth", "mesh_sharp", "mesh_mirror", "mesh_symmetry", ["Repair", "mesh_close", ["mesh_close", "mesh_open", "mesh_outside", "mesh_flip", "mesh_weld", "mesh_quads", "mesh_reduce"]], ["View", "mesh_part", ["mesh_part", "mesh_hide", "mesh_hide_others", "mesh_show"]]]],
 	"mesh_delete",
-	["Select", "mesh_face", [["Type", "mesh_face", ["mesh_point", "mesh_edge", "mesh_face"]], "mesh_all", "mesh_loop", "mesh_ring", "mesh_linked", "mesh_grow", "mesh_shrink", ["More", "mesh_path", ["mesh_invert", "mesh_path", "mesh_flat_area", "mesh_border", "mesh_corners", "mesh_ball"]]]],
+	["Select", "mesh_face", [["Type", "mesh_face", ["mesh_point", "mesh_edge", "mesh_face"]], "mesh_all", "mesh_loop", "mesh_ring", "mesh_linked", "mesh_grow", "mesh_shrink", ["More", "mesh_path", ["mesh_invert", "mesh_path", "mesh_flat_area", "mesh_border", "mesh_corners", "mesh_ball", "mesh_similar", "mesh_second"]]]],
 ]
 ## More words that a user can say in the mesh mode.
 const SPOKEN := {
@@ -88,6 +104,29 @@ const SPOKEN := {
 	"push pull": "mesh_extrude",
 	"chamfer": "mesh_bevel",
 	"round edge": "mesh_bevel",
+	"round bevel": "mesh_bevel",
+	"lathe": "mesh_spin",
+	"revolve": "mesh_spin",
+	"screw": "mesh_spin",
+	"make thick": "mesh_thick",
+	"make walls": "mesh_thick",
+	"solidify": "mesh_thick",
+	"wireframe": "mesh_wire",
+	"grid": "mesh_grid",
+	"grid fill": "mesh_grid",
+	"split edges": "mesh_rip",
+	"detach": "mesh_separate",
+	"shear": "mesh_lean",
+	"to sphere": "mesh_to_ball",
+	"make round ball": "mesh_to_ball",
+	"similar": "mesh_similar",
+	"every second": "mesh_second",
+	"checker": "mesh_second",
+	"hide": "mesh_hide",
+	"only these": "mesh_hide_others",
+	"isolate": "mesh_hide_others",
+	"show all": "mesh_show",
+	"unhide": "mesh_show",
 	"subdivide": "mesh_divide",
 	"edge loop": "mesh_loop_cut",
 	"slice": "mesh_plane",
@@ -145,10 +184,14 @@ const SPOKEN := {
 	"done": "mesh_done",
 }
 ## These tools show their result while the hand moves. The trigger accepts it.
-const PULL := ["mesh_extrude", "mesh_inset", "mesh_bevel", "mesh_turn", "mesh_scale", "mesh_slide"]
+const PULL := ["mesh_extrude", "mesh_inset", "mesh_bevel", "mesh_turn", "mesh_scale", "mesh_slide", "mesh_thick", "mesh_wire", "mesh_bend", "mesh_twist", "mesh_taper", "mesh_lean", "mesh_to_ball"]
+## These tools of PULL change the form of the selection. The command of VrMesh is "deform".
+const FORMS := {"mesh_bend": "bend", "mesh_twist": "twist", "mesh_taper": "taper", "mesh_lean": "lean", "mesh_to_ball": "ball"}
+## The commands of VrMesh that have a distance
+const DISTANCES := {"mesh_extrude": "extrude", "mesh_inset": "inset", "mesh_bevel": "bevel", "mesh_thick": "thicken", "mesh_wire": "wire.frame"}
 ## These tools make their change immediately: the command of VrMesh.
-const NOW := {"mesh_divide": "divide", "mesh_bridge": "bridge", "mesh_merge": "merge", "mesh_dissolve": "dissolve", "mesh_connect": "connect", "mesh_delete": "delete", "mesh_flatten": "flatten", "mesh_relax": "relax", "mesh_flip": "flip", "mesh_poke": "poke", "mesh_triangles": "split.triangles"}
-const CHOOSE := {"mesh_loop": "loop", "mesh_ring": "ring", "mesh_grow": "grow", "mesh_shrink": "shrink", "mesh_linked": "linked", "mesh_invert": "invert", "mesh_path": "path", "mesh_flat_area": "flat", "mesh_border": "border", "mesh_corners": "corners"}
+const NOW := {"mesh_divide": "divide", "mesh_bridge": "bridge", "mesh_merge": "merge", "mesh_dissolve": "dissolve", "mesh_connect": "connect", "mesh_delete": "delete", "mesh_flatten": "flatten", "mesh_relax": "relax", "mesh_flip": "flip", "mesh_poke": "poke", "mesh_triangles": "split.triangles", "mesh_rip": "rip", "mesh_grid": "fill.grid"}
+const CHOOSE := {"mesh_loop": "loop", "mesh_ring": "ring", "mesh_grow": "grow", "mesh_shrink": "shrink", "mesh_linked": "linked", "mesh_invert": "invert", "mesh_path": "path", "mesh_flat_area": "flat", "mesh_border": "border", "mesh_corners": "corners", "mesh_similar": "similar", "mesh_second": "second"}
 const KINDS := ["point", "edge", "face"]
 const AXES := [Vector3.ZERO, Vector3.RIGHT, Vector3.UP, Vector3.BACK]
 const AXIS_COLORS := [Color("ffb22e"), Color("f25a5a"), Color("66d966"), Color("5a8cff"), Color("ffb22e")]
@@ -179,6 +222,8 @@ var hover := {}                # The element below the pointer
 var axis := 0                  # Refer to AXIS_NAMES.
 var each := false              # Extrude and inset: each face separately
 var cuts := 1
+var rounds := 1                # Bevel: the number of steps. 2 or more: round
+var other := false             # Bend and lean: to the other side direction
 var again := "mesh_extrude"    # The tool that A starts
 var can_undo: bool:
 	get: return ui.state.get("can_undo", false)
@@ -320,6 +365,7 @@ func edit(id: int) -> bool:
 	mirror = -1   # These are for the last mesh.
 	soft = 0.0
 	show_part = true
+	node.call("exec", {"cmd": "show"})
 	node.call("exec", {"cmd": "select.clear"})
 	load_state()
 	if not active:
@@ -420,12 +466,26 @@ func can(id: String) -> bool:
 	var n := _count()
 	var kind: String = state.get("kind", "face")
 	match id:
-		"mesh_extrude", "mesh_delete", "mesh_grow", "mesh_shrink", "mesh_linked", "mesh_copy", "mesh_move", "mesh_flatten", "mesh_relax", "mesh_divide", "mesh_turn", "mesh_scale", "mesh_dissolve", "mesh_merge", "mesh_circle":
+		"mesh_extrude", "mesh_delete", "mesh_grow", "mesh_shrink", "mesh_linked", "mesh_copy", "mesh_move", "mesh_flatten", "mesh_relax", "mesh_divide", "mesh_turn", "mesh_scale", "mesh_dissolve", "mesh_merge", "mesh_circle", "mesh_similar", "mesh_hide", "mesh_hide_others":
 			return n > 0 and not (id == "mesh_divide" and kind == "point") and not (id == "mesh_extrude" and kind == "point")
 		"mesh_inset", "mesh_flip", "mesh_poke", "mesh_flat_area", "mesh_border":
 			return n > 0 and kind == "face"
 		"mesh_slide":
 			return n > 0 and kind != "face"
+		"mesh_separate":
+			return n > 0 and n < int(state.get("faces", 0)) and kind == "face"
+		"mesh_spin":
+			return n > 0 and kind != "point"
+		"mesh_rip":
+			return n > (0 if kind == "face" else 1)
+		"mesh_grid":
+			return n == 1 if kind == "face" else n > 3
+		"mesh_bend", "mesh_twist", "mesh_taper", "mesh_lean", "mesh_to_ball":
+			return n > (1 if kind == "point" else 0)
+		"mesh_second":
+			return n > 2
+		"mesh_show":
+			return int(state.get("hidden", 0)) > 0
 		"mesh_path":
 			return n > 1
 		"mesh_bevel":
@@ -473,7 +533,7 @@ func action(id: String) -> void:
 			"mesh_open":
 				_choose({"cmd": "select.open"})
 				ui.toast("%d open edges. Select Close holes, or Fill for one hole." % _count())
-			"mesh_loop_cut", "mesh_plane", "mesh_add_point", "mesh_knife", "mesh_ball":
+			"mesh_loop_cut", "mesh_plane", "mesh_add_point", "mesh_knife", "mesh_ball", "mesh_spin":
 				if was != id:
 					tool = id
 				if id == "mesh_ball" and _ball <= 0.0:
@@ -486,6 +546,14 @@ func action(id: String) -> void:
 				var r := _do({"cmd": "close"}, "Close holes")
 				if r.get("ok", false):
 					ui.toast("%d holes closed." % int(r["count"]) if int(r["count"]) != 1 else "1 hole closed.")
+			"mesh_hide", "mesh_hide_others":
+				_choose({"cmd": "hide", "others": id == "mesh_hide_others"})
+				if int(state.get("hidden", 0)) > 0:
+					ui.toast("%d faces are hidden. They stay in the mesh. Select Show hidden to see them again." % int(state["hidden"]))
+			"mesh_show":
+				_choose({"cmd": "show"})
+			"mesh_separate":
+				_separate()
 			"mesh_outside":
 				_do({"cmd": "outward"}, "Outside")
 			"mesh_quads":
@@ -564,6 +632,18 @@ func need(id: String) -> String:
 		return "Select two points or more first." if id == "mesh_connect" else "Select points or edges around the new face first."
 	if id == "mesh_bridge":
 		return "Select two faces, or the edges of two holes, first."
+	if id == "mesh_show":
+		return "No face is hidden."
+	if id == "mesh_separate":
+		return "Select some faces, but not all, first."
+	if id == "mesh_grid":
+		return "Select one face, or the edges around a hole, first."
+	if id == "mesh_rip":
+		return "Select a line of edges, or faces, first."
+	if id == "mesh_second":
+		return "Select three elements or more first."
+	if id == "mesh_spin":
+		return "Select faces or edges first."
 	if id == "mesh_slide":
 		return "Select points or edges first."
 	if id == "mesh_path":
@@ -597,6 +677,36 @@ func _do(cmd: Dictionary, name_: String) -> Dictionary:
 		ui.toast(str(r["error"]) + ".", true)
 		ui.tick(0.9, 0.12)
 	return r
+
+## The selected faces become a mesh feature of their own. This is one step for Undo.
+func _separate() -> void:
+	var r: Dictionary = node.call("exec", {"cmd": "separate"})
+	if not r.get("ok", false):
+		ui.toast(str(r["error"]) + ".", true)
+		return
+	_sending = true
+	ui.exec({"cmd": "group.begin", "name": LIST["mesh_separate"]["label"]}, true)
+	var a: Dictionary = ui.exec({"cmd": "feature.edit", "feature": feature, "mesh": node.call("exec", {"cmd": "get"})})
+	if a.get("ok", false):
+		a = ui.exec({"cmd": "feature.add", "type": "mesh", "op": "new", "mesh": r["mesh"]})
+	ui.exec({"cmd": "group.end" if a.get("ok", false) else "group.cancel"}, true)
+	_sending = false
+	_id = int(ui._feature(feature).get("mesh_id", -1)) if a.get("ok", false) else -1
+	if a.get("ok", false):
+		ui.toast("The faces are a new mesh in the history. The two meshes have open edges. Select Close holes for a solid.")
+	else:
+		load_state()
+	_changed()
+
+## Spin: asks for the angle, the height and the number of steps.
+func _ask_spin(point: Vector3, direction: Vector3) -> void:
+	_ask("Angle of the spin", "360", func(angle: float) -> void:
+		_ask("Height of the spin. 0: flat", "0", func(rise: float) -> void:
+			_ask("Number of steps", str(clampi(ceili(absf(angle) / 15.0), 1, 200)), func(steps: float) -> void:
+				if _do({"cmd": "spin", "point": point, "axis": direction, "angle": angle, "rise": rise, "steps": roundi(steps)}, LIST["mesh_spin"]["label"]).get("ok", false):
+					stop(), "")
+			, "mm", true)
+		, "\u00b0", true)
 
 ## Asks for a value. The user can type an expression with variables.
 func _ask(title: String, value: String, done: Callable, unit := "mm", any := false) -> void:
@@ -637,7 +747,11 @@ func _begin(id: String) -> void:
 	reach = clampf(ui.main.aim.origin.distance_to(root.global_transform * m), 0.05, 1.5)
 	tool = id
 	axis = 0
+	if id in ["mesh_bend", "mesh_twist", "mesh_taper", "mesh_lean"]:   # The longest direction of the selection
+		axis = (s["box"] as AABB).size.max_axis_index() + 1
 	each = false
+	other = false
+	rounds = 1
 	node.call("exec", {"cmd": "keep"})
 	_pull = {"tip": null, "turn": null, "middle": m, "normal": s.get("normal", Vector3.BACK), "value": 0.0, "good": 0.0, "text": ""}
 	if id in ["mesh_turn", "mesh_scale"] and not _start_move(m):
@@ -664,11 +778,18 @@ func _update_pull(main: Variant, basis: Basis) -> void:
 		"mesh_extrude":
 			var v: float = d.dot(_pull["normal"])
 			_try(_step(v) if main.low else v)
-		"mesh_inset", "mesh_bevel":
+		"mesh_inset", "mesh_bevel", "mesh_wire":
 			var v := d.length()
 			if tool == "mesh_bevel":
 				v = minf(v, float(node.call("exec", {"cmd": "bevel.most"}).get("value", v)) * 0.98) if _pull["value"] == 0.0 else v
 			_try(_step(v) if main.low else v)
+		"mesh_thick":   # To the user: outside
+			var n: Vector3 = (_local(ui.eye()) - _pull["middle"]).normalized()
+			var v := -d.dot(n)
+			_try(_step(v) if main.low else v)
+		"mesh_bend", "mesh_twist", "mesh_taper", "mesh_lean", "mesh_to_ball":   # In metres of the room: up, or to the side away from the start
+			var v := _form_value((root.global_basis * d).y)
+			_form(snappedf(v, 10.0 if tool in ["mesh_taper", "mesh_to_ball"] else 15.0) if main.low else v)
 		"mesh_slide":
 			_slide(d, -1.0, main.low)
 		"mesh_scale":
@@ -710,6 +831,28 @@ func _slide(d: Vector3, part: float, steps := false) -> void:
 	_pull["text"] = "%d %%" % roundi(absf(_pull["value"]) * 100.0)
 	_old = true
 
+## The value of a tool of FORMS for a movement of the hand, in degrees or percent
+func _form_value(up: float) -> float:
+	match tool:
+		"mesh_taper":
+			return 100.0 * exp(up / 0.12)
+		"mesh_to_ball":
+			return clampf(absf(up) / 0.15 * 100.0, 0.0, 100.0)
+		"mesh_lean":
+			return clampf(up * 300.0, -80.0, 80.0)
+	return clampf(up * 600.0, -360.0, 360.0)
+
+## v: degrees or percent. If it is not possible, the last correct form stays.
+func _form(v: float) -> void:
+	var part := tool in ["mesh_taper", "mesh_to_ball"]
+	node.call("exec", {"cmd": "back"})
+	var r: Dictionary = node.call("exec", {"cmd": "deform", "form": FORMS[tool], "axis": axis - 1, "other": other, "value": v / 100.0 if part else v})
+	_bad = "" if r.get("ok", false) else str(r["error"])
+	_pull["hand"] = v
+	_pull["value"] = v - 100.0 if tool == "mesh_taper" else v
+	_pull["text"] = "%d %%" % roundi(v) if part else "%s\u00b0" % U.num(v, 1)
+	_old = true
+
 func _transform_by(k: float) -> void:
 	_pull["value"] = k - 1.0
 	_pull["text"] = "%d %%" % roundi(k * 100.0)
@@ -740,7 +883,7 @@ func _try(v: float) -> void:
 	_old = true
 
 func _run_pull(v: float) -> Dictionary:
-	return node.call("exec", {"cmd": tool.trim_prefix("mesh_"), "distance": v, "each": each, "mirror": mirror})
+	return node.call("exec", {"cmd": DISTANCES[tool], "distance": v, "each": each, "steps": rounds, "mirror": mirror})
 
 func accept() -> void:
 	if _pull.is_empty():
@@ -749,7 +892,7 @@ func accept() -> void:
 	if _bad != "":
 		ui.toast(_bad + ".", true)
 		return
-	if absf(_pull["value"]) < (0.01 if tool in ["mesh_extrude", "mesh_inset", "mesh_bevel"] else 1e-4):
+	if absf(_pull["value"]) < (0.01 if DISTANCES.has(tool) else 1e-4):
 		ui.toast("Move the hand first, or push the thumbstick in to type a value.", true)
 		return
 	if tool in ["mesh_turn", "mesh_scale"]:
@@ -772,6 +915,8 @@ func size(v: float) -> void:
 			_transform_by(v / 100.0)
 		"mesh_slide":
 			_slide(_pull.get("way", Vector3.ZERO), clampf(v / 100.0, 0.0, 1.0))
+		"mesh_bend", "mesh_twist", "mesh_taper", "mesh_lean", "mesh_to_ball":
+			_form(v)
 		_:
 			_pull["value"] = INF
 			_try(v)
@@ -789,7 +934,7 @@ func update(main: Variant, free: bool, _dt: float) -> void:
 	var inv := root.global_transform.affine_inverse()
 	var from: Vector3 = inv * o
 	var dir: Vector3 = (inv.basis * d).normalized()
-	if tool in ["mesh_plane", "mesh_add_point"] and free and not main.muted and absf(main.stick.y) > 0.3 and absf(main.stick.y) > absf(main.stick.x):
+	if tool in ["mesh_plane", "mesh_add_point", "mesh_spin"] and free and not main.muted and absf(main.stick.y) > 0.3 and absf(main.stick.y) > absf(main.stick.x):
 		reach = clampf(reach + main.stick.y * _dt * 0.3, 0.03, 1.5)
 	_tip = inv * (o + d * reach)
 	hover = {}
@@ -802,8 +947,16 @@ func update(main: Variant, free: bool, _dt: float) -> void:
 			if tool in ["mesh_extrude", "mesh_inset"]:
 				each = not each
 				_pull["value"] = INF
-			elif not tool in ["mesh_bevel", "mesh_slide"]:
+			elif FORMS.has(tool) and tool != "mesh_to_ball":
+				axis = posmod(axis - 1 + main.step.x, 3) + 1
+			elif tool in ["mesh_turn", "mesh_scale"]:
 				axis = posmod(axis + main.step.x, 4)
+		elif main.step.y != 0:
+			if tool == "mesh_bevel":
+				rounds = clampi(rounds + main.step.y, 1, 12)
+				_pull["value"] = INF
+			elif tool in ["mesh_bend", "mesh_lean"]:
+				other = not other
 		if main.trigger_down:
 			accept()
 	else:
@@ -823,6 +976,8 @@ func update(main: Variant, free: bool, _dt: float) -> void:
 				_knife(main, from, dir)
 			"mesh_ball":
 				_select_ball(main, from, dir, _dt)
+			"mesh_spin":
+				_spin(main, from, dir)
 	_draw()
 
 func _plane_normal(straight: bool) -> Vector3:
@@ -1003,6 +1158,23 @@ func _knife(main: Variant, from: Vector3, dir: Vector3) -> void:
 	_from_at = at
 	ui.tick(0.3)
 
+## The axis of the spin: the edge below the pointer, or a line through the tip
+func _spin(main: Variant, from: Vector3, dir: Vector3) -> void:
+	if main.step.x != 0:
+		axis = posmod(maxi(axis, 1) - 1 + main.step.x, 3) + 1
+	hover = {} if main.low else _pick(from, dir, "edge")
+	if not hover.is_empty():
+		reach = clampf(float(hover["distance"]) / _mm(), 0.03, 2.0)
+	if main.trigger_down:
+		var l := _spin_axis(main.low)
+		_ask_spin(l[0], l[1])
+
+## A point of the axis, and its direction
+func _spin_axis(steps: bool) -> Array:
+	if hover.has("points"):
+		return [hover["points"][0], (hover["points"][1] - hover["points"][0]).normalized()]
+	return [Vector3(_step(_tip.x), _step(_tip.y), _step(_tip.z)) if steps else _tip, AXES[maxi(axis, 1)]]
+
 func _select_ball(main: Variant, from: Vector3, dir: Vector3, dt: float) -> void:
 	if not main.muted and absf(main.stick.y) > 0.3 and absf(main.stick.y) > absf(main.stick.x):
 		_ball = clampf(_ball * exp(main.stick.y * dt * 1.5), 0.1, 1000.0)
@@ -1026,9 +1198,9 @@ func _chosen_points() -> Array:
 ## Push of the thumbstick: type the value.
 func next() -> void:
 	if not _pull.is_empty():
-		var title: String = {"mesh_turn": "Angle", "mesh_scale": "Size in percent", "mesh_slide": "Part of the edge in percent"}.get(tool, "Distance")
-		var v: float = {"mesh_turn": 90.0, "mesh_scale": 150.0, "mesh_slide": 50.0}.get(tool, maxf(1.0, _step(absf(_pull["good"]))))
-		_ask(title, U.num(v, 2), size, {"mesh_turn": "\u00b0", "mesh_scale": "%", "mesh_slide": "%"}.get(tool, "mm"), true)
+		var title: String = {"mesh_turn": "Angle", "mesh_scale": "Size in percent", "mesh_slide": "Part of the edge in percent", "mesh_bend": "Angle", "mesh_twist": "Angle", "mesh_lean": "Angle", "mesh_taper": "Size of the end in percent", "mesh_to_ball": "Part of the ball in percent"}.get(tool, "Distance")
+		var v: float = {"mesh_turn": 90.0, "mesh_scale": 150.0, "mesh_slide": 50.0, "mesh_bend": 90.0, "mesh_twist": 90.0, "mesh_lean": 15.0, "mesh_taper": 50.0, "mesh_to_ball": 100.0}.get(tool, maxf(1.0, _step(absf(_pull["good"]))))
+		_ask(title, U.num(v, 2), size, {"mesh_turn": "\u00b0", "mesh_scale": "%", "mesh_slide": "%", "mesh_bend": "\u00b0", "mesh_twist": "\u00b0", "mesh_lean": "\u00b0", "mesh_taper": "%", "mesh_to_ball": "%"}.get(tool, "mm"), true)
 	elif tool == "mesh_loop_cut":
 		_ask("Number of cuts", str(cuts), func(v: float) -> void: cuts = clampi(roundi(v), 1, 20), "")
 	elif tool == "mesh_select" and _count() > 0:
@@ -1107,10 +1279,13 @@ func _draw() -> void:
 	if tool == "mesh_knife" and _from >= 0:
 		r.seg3(_from_at, hover["at"] if not hover.is_empty() else _tip, w, U.C_ACCENT)
 		r.dot3(_from_at, 0.009, U.C_ACCENT)
+	if tool == "mesh_spin":
+		var l := _spin_axis(ui.main.low)
+		r.seg3(l[0] - l[1] * size_, l[0] + l[1] * size_, w, U.C_ACCENT)
 	if tool == "mesh_ball":
 		for n: Vector3 in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
 			_ring(r, _tip, n, _ball)
-	var a := int(_drag.get("axis", axis)) if not _drag.is_empty() else axis if tool in ["mesh_turn", "mesh_scale"] else 0
+	var a := int(_drag.get("axis", axis)) if not _drag.is_empty() else axis if tool in ["mesh_turn", "mesh_scale", "mesh_bend", "mesh_twist", "mesh_taper", "mesh_lean"] else 0
 	if a in [1, 2, 3]:
 		var m: Vector3 = _pull.get("middle", _drag.get("from", Vector3.ZERO))
 		r.seg3(m - AXES[a] * size_, m + AXES[a] * size_, 0.003, AXIS_COLORS[a])
@@ -1158,7 +1333,19 @@ func prompt() -> String:
 		"mesh_inset":
 			return _bad + "." if _bad != "" else "Move the hand away to make the inner faces smaller. Trigger: accept."
 		"mesh_bevel":
-			return _bad + "." if _bad != "" else "Move the hand away to make the bevel wider. Trigger: accept."
+			return _bad + "." if _bad != "" else "Move the hand away to make the bevel wider. Trigger: accept. Thumbstick up or down: %s." % ("flat" if rounds == 1 else "round, %d steps" % rounds)
+		"mesh_thick":
+			return _bad + "." if _bad != "" else "Pull to you for the outside, or push for the inside. Trigger: accept."
+		"mesh_wire":
+			return _bad + "." if _bad != "" else "Move the hand away to make the bars wider. Trigger: accept."
+		"mesh_bend", "mesh_lean":
+			return _bad + "." if _bad != "" else "Move the hand up or down. Trigger: accept. Thumbstick left or right: %s. Up or down: the other side." % AXIS_NAMES[axis]
+		"mesh_twist", "mesh_taper":
+			return _bad + "." if _bad != "" else "Move the hand up or down. Trigger: accept. Thumbstick left or right: %s." % AXIS_NAMES[axis]
+		"mesh_to_ball":
+			return _bad + "." if _bad != "" else "Move the hand up. Trigger: accept."
+		"mesh_spin":
+			return "Point to an edge, or hold A for a free axis. Trigger: use this axis. Thumbstick left or right: %s." % AXIS_NAMES[maxi(axis, 1)]
 		"mesh_slide":
 			return _bad + "." if _bad != "" else "Move the hand along the adjacent edges. Trigger: accept. Hold A for steps of 10 %."
 		"mesh_knife":
@@ -1189,6 +1376,8 @@ func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if int(state.get("open", 0)) > 0:
 		out.append("mesh_close")
+	if int(state.get("hidden", 0)) > 0:
+		out.append("mesh_show")
 	if _count() == 0:
 		out.append_array(["mesh_loop_cut", "mesh_knife", "mesh_all", "mesh_smooth", "mesh_mirror", "mesh_add_point", "mesh_done"])
 	else:
@@ -1208,8 +1397,14 @@ func hint() -> String:
 func labels(a: String) -> Array:
 	if not _pull.is_empty():
 		var l := ["Trigger: accept", "Thumbstick, push in: type the value", "%s, hold: steps" % a]
-		if not tool in ["mesh_bevel", "mesh_slide"]:
-			l.append("Thumbstick left or right: %s" % ("direction" if tool in ["mesh_turn", "mesh_scale"] else "together or separate"))
+		if tool in ["mesh_extrude", "mesh_inset"]:
+			l.append("Thumbstick left or right: together or separate")
+		elif axis > 0 or tool in ["mesh_turn", "mesh_scale"]:
+			l.append("Thumbstick left or right: direction")
+		if tool == "mesh_bevel":
+			l.append("Thumbstick up or down: flat or round")
+		elif tool in ["mesh_bend", "mesh_lean"]:
+			l.append("Thumbstick up or down: the other side")
 		return l
 	match tool:
 		"mesh_loop_cut":
@@ -1220,6 +1415,8 @@ func labels(a: String) -> Array:
 			return ["Trigger: add a point", "Thumbstick up or down: distance"]
 		"mesh_knife":
 			return ["Trigger: start, or cut to here", "%s, hold: middle of the edge" % a, "B: start at a different point"]
+		"mesh_spin":
+			return ["Trigger: use this axis", "%s, hold: free axis, in steps" % a, "Thumbstick left or right: direction"]
 		"mesh_ball":
 			return ["Trigger: select with the ball", "%s and trigger: remove" % a, "Thumbstick up or down: size", "Thumbstick left or right: points, edges, faces"]
 	var out := ["Trigger: select, or pull to move", "Trigger two times: select the loop", "Trigger on an empty area: select more", "Thumbstick left or right: points, edges, faces"]
