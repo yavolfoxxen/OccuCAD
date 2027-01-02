@@ -2,6 +2,11 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- Correction: if all sizes changed together, a fillet or a sketch could move to a different flat face with the old height.
+- Correction: after you hid and showed a groove, "Fill with pattern" could move to the other half of the round face.
+
 ## 0.26.0 (2027-01-02)
 
 This version also has the changes of 0.25.0, which was not given to a user.

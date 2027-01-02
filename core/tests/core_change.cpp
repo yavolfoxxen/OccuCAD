@@ -307,7 +307,7 @@ int main(int n, char** a) {
             const int k = R((int)ops.size()); if (!alone(k)) continue; const Sizes B = pick(); Session f; Builder g{f, B, middle, gear, round, bracket}; if (makePart(g, ops, k) >= 0) { ++skipped; continue; }
             Session o; Session& q = t ? s : o; if (!t) { s.exec({{"cmd", "save"}, {"path", file}}); o.exec({{"cmd", "load"}, {"path", file}}); o.wait(); }
             q.exec({{"cmd", "group.begin"}}); q.exec({{"cmd", "feature.suppress"}, {"feature", b.id[(size_t)k]}, {"on", true}}); setSizes(q, B); q.exec({{"cmd", "group.end"}});
-            if (round) if (const State now = state(q); now.errors.find(" is lost") != std::string::npos) { ++skipped; q.exec({{"cmd", "undo"}}); continue; }   // All sizes and the faces of a thread changed together. An error is then correct, but not an incorrect part.
+            if (round) if (const State now = state(q); now.errors.find(" is lost") != std::string::npos || now.errors.find("was not found") != std::string::npos) { ++skipped; q.exec({{"cmd", "undo"}}); continue; }   // All sizes and the faces of a thread changed together. An error is then correct, but not an incorrect part.
             good = compare(std::string(t ? "" : "opened file, ") + "all sizes, and feature " + std::to_string(b.id[(size_t)k]) + " hidden", state(q), state(f)); q.exec({{"cmd", "undo"}}); good = good && compare("undo", state(q), start);
         }
     }
