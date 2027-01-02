@@ -107,6 +107,7 @@ static const std::set<std::string> kNew9 = {
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
     for (auto& v : d.vars) if (newFunction(v.expr)) return 15;
+    for (auto& x : d.joints) if (const int g = num(x, "gear")) for (auto& y : d.joints) if ((y["id"] == x["id"] || y["id"] == g) && y["kind"] == "slide") return 15;
     for (auto& f : d.features) {
         bool found = false; eachExpr(f.type, f.p, [&](const json& x, const std::string&) { found |= x.is_string() && newFunction(x.get<std::string>()); });
         if (f.sketch) for (auto& k : f.sketch->cons) found |= newFunction(k.expr);
