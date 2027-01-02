@@ -8,6 +8,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - The first solid and the first save do not stop the picture, because the app prepares them at the start (#571). No person tested this in a headset.
 - The texts at X and Y tell which step Undo or Redo changes. If there is no step for Y, the app tells that X is Undo (#571). No person tested this in a headset.
 - Voice in a sculpture: "delete sculpture", "new sculpture", "remove clay", "larger brush" and other new words. If you say a tool of the part, the app tells you to close the sculpture first. Before, it told only that the words are not clear. No person tested this in a headset.
+- Very large sculptures: if a stroke fills the memory for the clay, the app makes the clay less fine immediately, and not after the stroke. The stroke then continues, and a text shows the progress. This is also two times faster (#510). No person tested this in a headset.
+- A long stroke needs less memory.
+- A new sculpture starts above the other visible sculptures, and not inside them.
 
 ## 0.25.0 (2027-01-02)
 

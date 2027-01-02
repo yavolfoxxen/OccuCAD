@@ -191,6 +191,11 @@ void Clay::put(Key k, BlockPtr b) {
     if (b) blocks[k] = std::move(b); else if (it != blocks.end()) blocks.erase(it);
 }
 
+void Clay::allChanged() {
+    all_dirty_ = true; packs_.clear(); surface_ = 0;
+    for (const auto& [k, b] : blocks) surface_ += b != full();
+}
+
 void Clay::clear() { blocks.clear(); mask.clear(); hollow = {}; undo_.clear(); redo_.clear(); drawing_ = stepping_ = false; allChanged(); }
 
 void Clay::ball(V3 centre, float radius) {
@@ -258,7 +263,7 @@ Pose Clay::mirrored(const Pose& p) const {
 void Clay::begin(const Stroke& s) {
     if (drawing_) end();
     stroke_ = s; first_ = true; has_plane_ = false; saved_ = 0; drawing_ = true;
-    base_.clear(); tool_.clear();
+    base_.clear(); tool_.clear(); tool_surface_ = 0;
     startStep();
 }
 void Clay::end() {
@@ -270,7 +275,7 @@ void Clay::end() {
         for (auto& b : now_.old) k.push_back(b.first);
         repair(stroke_.tool == Tool::Clay || stroke_.tool == Tool::Move ? besideMask(k) : k);
     }
-    base_.clear(); tool_.clear();
+    base_.clear(); tool_.clear(); tool_surface_ = 0;
     endStep();
 }
 
@@ -282,7 +287,9 @@ void Clay::move(const Pose& pose) {
         // A long movement has some parts, because one box for all of it needs much memory. After a jump of the position, the stroke starts again.
         const Pose a = last_; const float way = (p.at - a.at).length(); const int n = way < 8000 ? std::max(1, int(std::ceil(way / std::max(48.f, p.radius)))) : 0;
         for (int i = 1; i < n; ++i) { Pose q = p; const float t = float(i) / float(n); q.at = a.at + (p.at - a.at) * t; q.radius = a.radius + (p.radius - a.radius) * t; stamp(last_, q); last_ = q; }
-        stamp(n ? last_ : p, p); last_ = p; first_ = false; return;
+        stamp(n ? last_ : p, p); last_ = p; first_ = false;
+        if (tool_surface_ > kMostTool) { base_.clear(); tool_.clear(); tool_surface_ = 0; }   // The shape of a long stroke needs as much memory as the clay. The next part of it is a new shape in the same step.
+        return;
     }
     if (stroke_.tool == Tool::Mask) { paint(last_, p); last_ = p; first_ = false; return; }
     if (stroke_.tool == Tool::Move) { if (!first_) drag(p); first_ = false; return; }
@@ -328,7 +335,7 @@ void Clay::stamp(const Pose& a, const Pose& b) {
                 }
             }
         });
-        encode(pool, tool_, box, d, 0, [&](Key key, BlockPtr v) { if (v) tool_[key] = std::move(v); else tool_.erase(key); });
+        encode(pool, tool_, box, d, 0, [&](Key key, BlockPtr v) { const auto was = tool_.find(key); tool_surface_ -= was != tool_.end() && was->second != full(); tool_surface_ += v && v != full(); if (v) tool_[key] = std::move(v); else tool_.erase(key); });
         return box;
     };
     std::vector<Box> boxes{shape(a, b)};

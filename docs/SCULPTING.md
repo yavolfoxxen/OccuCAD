@@ -35,7 +35,7 @@ Positions and lengths are in millimetres, in the space of the node.
 | `ball` | `center`, `radius` | Adds a ball. This is not an undo step. |
 | `stroke.begin` | `tool` ("clay", "smooth", "inflate", "move", "flatten", "crease", "pinch", "twist", "mask"), `tip` ("ball", "cube", "cylinder"), `reverse`, `mirror`, `mirror_x` | Starts a stroke. `mirror` also does each change on the other side of the plane X = `mirror_x`. |
 | `stroke.move` | `pose` (`Transform3D`), `radius`, `strength` (pressure from 0 to 1, multiplied by the time in seconds) | The next position of the brush. This command has no signal. |
-| `stroke.end` | | Ends the stroke. If the memory for the clay is full, the step becomes two times larger, and `coarser` is true. There is then no undo. |
+| `stroke.end` | | Ends the stroke. |
 | `solid` | `faces` (from `Mesh.get_faces()`), `how` ("add", "cut", "common"), `gap`, `protect`, `masked`, `mirror`, `mirror_x` | Adds a closed mesh, removes it, or keeps only the common volume. `gap` makes the mesh larger, up to 2.5 steps. With `protect`, the area of the mesh gets the mask. With `masked`, protected clay does not change: a stamp uses this. `mirror` also uses the mesh on the other side of the plane X = `mirror_x`. All of it is one undo step. |
 | `cut` | `point`, `normal` | Removes the clay on the side of the normal |
 | `smooth` | `times` | Makes all of the clay smooth |
@@ -129,7 +129,7 @@ We measured these times on a PC with one thread. A Quest 2 is possibly four time
 
 - The app does not make the clay finer if it then has more than 10 million triangles, because the calculation would take too long.
 - The surface can use a maximum of 100 000 blocks (16 x 16 x 16 steps each). This is approximately 40 million triangles and 800 MB. The headset does not have much more memory for an app.
-- If a change of all the clay (for example "Finer", "Solid to clay" or "Smooth all") makes more blocks, the app gives an error and the clay stays as it was. If a stroke makes more blocks, the app halves the resolution after the stroke.
+- If a change of all the clay (for example "Finer", "Solid to clay" or "Smooth all") makes more blocks, the app gives an error and the clay stays as it was. If a stroke or a different change makes more blocks, the app halves the resolution immediately. There is no undo for this. A stroke then continues. `command` in `get_state()` is "coarser" at this time, and the signal `finished` comes with this name.
 - Clay with 26 million triangles needs approximately 0.8 GB for the full app on a PC. The first file data needs 3 s, and the next one 0.3 s, because only the changed parts are new.
 - The memory has only the blocks near the surface. The air near a stroke needs no blocks.
 - The library divides a long movement of the brush into parts. Thus the memory for one movement stays small.

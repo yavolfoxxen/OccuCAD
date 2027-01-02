@@ -131,6 +131,7 @@ const BRUSH := {"clay_add": ["clay", "remove clay", "add clay"], "clay_smooth": 
 	"clay_flatten": ["flatten", "", ""], "clay_crease": ["crease", "make a ridge", "make a groove"], "clay_pinch": ["pinch", "spread", "pinch"], "clay_twist": ["twist", "turn right", "turn left"],
 	"clay_mask": ["mask", "remove the mask", "protect the clay"]}
 const BUSY := {"load": "Open the sculpture", "solid": "Calculate the solid", "resolution": "Change the resolution", "place": "Move the clay", "smooth": "Smooth the clay", "loose": "Find loose pieces", "cut": "Cut the clay", "write": "Calculate the triangles", "ball": "Make the clay", "inside": "Calculate the empty space"}
+const FULL := "The memory for the clay is full. The app makes the clay less fine: %d %%."
 ## The function of a sculpture in the final part
 const HOW := {"add": "Join", "cut": "Cut", "common": "Intersect", "": "Separate"}
 const TIPS := ["ball", "cube", "cylinder", "stamp"]
@@ -438,6 +439,9 @@ func start() -> void:
 	var r := 40.0
 	var at := Vector3.ZERO
 	var b := _solids_box()
+	var clay := box()
+	if clay.size != Vector3.ZERO:   # The ball must not be inside a different sculpture.
+		b = clay if b.size == Vector3.ZERO else b.merge(clay)
 	if b.size != Vector3.ZERO:
 		r = maxf(5.0, b.get_longest_axis_size() * 0.25)
 		at = Vector3(b.get_center().x, b.get_center().y, b.end.z + r)
@@ -1124,7 +1128,7 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 		ui.toast(str(r.get("error", "")), true)
 		ui.tick(0.9, 0.12)
 		return
-	if cmd in ["stroke.end", "resolution", "undo", "redo"]:
+	if cmd in ["stroke.end", "coarser", "resolution", "undo", "redo"]:
 		display.write(_nodes())
 	match cmd:
 		"ball":
@@ -1137,9 +1141,8 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 				ui.import_clay(_solid_file())
 		"loose":
 			ui.toast("%d loose pieces removed." % r["count"] if r["count"] > 0 else "There are no loose pieces.")
-		"stroke.end":
-			if r.get("coarser", false):
-				ui.toast("The memory for the clay is full. Its smallest detail is now approximately %s. Undo cannot go back before this." % U.length(float(state["step"]) * 2.0), true)
+		"coarser":
+			ui.toast("The memory for the clay is full. Its smallest detail is now approximately %s. Undo cannot go back before this." % U.length(float(state["step"]) * 2.0), true)
 		"resolution", "place":
 			ui.toast("Size: %s. Smallest detail: approximately %s." % [_size(), U.length(float(state["step"]) * 2.0)])
 
@@ -1368,6 +1371,8 @@ func back() -> bool:
 func prompt() -> String:
 	if viewing:
 		return _text + " Trigger: go back."
+	if state.get("command", "") == "coarser":
+		return FULL % int(float(state["progress"]) * 100.0)
 	if BUSY.has(state.get("command", "")):
 		return "%s: %d %%. Push B to stop." % [BUSY[state["command"]], int(float(state["progress"]) * 100.0)]
 	if _commit == "done":
