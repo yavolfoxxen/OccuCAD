@@ -138,7 +138,7 @@ public:
     Inside inside();                                                        // The surface with the empty space and its openings
     bool ray(V3 from, V3 direction, V3& point, V3& normal) const;           // The first point of the surface on this line
     bool large() const { return surface_ > kLarge; }
-    uint32_t format() const { return !tints.empty() ? 4 : large() ? 3 : hollow.wall > 0 || !mask.empty() ? 2 : 1; }   // Of the file data. An app before version 9 of the part file reads only 1, and before version 14 only 1 and 2. 4: with paint, from version 17. Large clay then also has parts.
+    uint32_t format() const { return !tints.empty() ? 4 : large() ? 3 : hollow.wall > 0 || !mask.empty() ? 2 : 1; }   // Of the file data. An app before version 9 of the part file reads only 1, and before version 14 only 1 and 2. 4: with paint, from version 19. Large clay then also has parts.
     std::vector<uint8_t> save() const;                                      // For clay that is not large
     // For large clay: "out" gets the compressed parts. The next call compresses only the parts that changed.
     void saveParts(const std::function<std::vector<uint8_t>(const std::vector<uint8_t>&)>& compress, const std::function<void(const std::vector<uint8_t>&)>& out);

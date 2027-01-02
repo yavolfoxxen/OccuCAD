@@ -13,7 +13,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - You can paint sculptures (#663). No person tested this in a headset:
   - The tools are "Paint", "Select a color", "Pick a color", "Soften colors" and "Paint all". New clay gets the selected color.
   - The colors stay on the surface when you change the clay, and Undo includes them.
-  - 3MF, PLY, OBJ and GLB files have the colors. Older versions cannot open a part with paint (file version 17).
+  - 3MF, PLY, OBJ and GLB files have the colors. Older versions cannot open a part with paint (file version 19).
 - "Model geometry" shows the lines, corners, middles and centres of the model in a sketch, in violet. Push A for a short time to show or hide them. Select them for a constraint, a size or a mirror. They follow the solid. No person tested this in a headset (#641).
 - "Snap types" on the hand panel has a switch for each type of snap, for example tangent, middle or grid. The switches stay set. "Solid snap" is now in this table (#641).
 - Correction: the spoken words "snap" and "solid snap" did nothing (#641).

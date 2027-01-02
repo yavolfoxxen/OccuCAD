@@ -103,14 +103,14 @@ func run() -> void:
 	stroke("blend", Vector3(30, 0, 0), 10.0)
 	# The display: the meshes have the color in COLOR and its opacity in UV.
 	e.node.call("exec", {"cmd": "inside", "most": 0})
-	# The part keeps the colors, and the file has version 17.
+	# The part keeps the colors, and the file has version 19.
 	e.finish()
 	check(not e.active, "the mode is closed")
 	var id := int(ui.cad.get_state()["sculptures"][0]["id"])
 	var path := OS.get_cache_dir().path_join("paint_%d.vrcad" % OS.get_process_id())
 	check(ui.cad.exec({"cmd": "save", "path": path})["ok"], "save")
 	var j: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
-	check(int(j["version"]) == 17 and int(j["sculptures"][0]["format"]) == 4, "version of the file: %s" % j["version"])
+	check(int(j["version"]) == 19 and int(j["sculptures"][0]["format"]) == 4, "version of the file: %s" % j["version"])
 	ui.cad.exec({"cmd": "load", "path": path})
 	DirAccess.remove_absolute(path)
 	ui.sync()
