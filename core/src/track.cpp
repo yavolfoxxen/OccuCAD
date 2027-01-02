@@ -197,7 +197,6 @@ struct Track::Map { Net a, b; std::vector<int> to, from; Map(const TopoDS_Shape&
 Track::Track(std::vector<Past> past) : past_(std::move(past)), outer_(now_) { now_ = this; }
 Track::~Track() { now_ = outer_; }
 thread_local Track* Track::now_ = nullptr;
-// True if the two solids have the same faces with the same numbers, for example after a feature is hidden and shown again
 // If the two solids are the same: the number of the item on the second one. The numbers can be different, for example after a shell. If not: 0
 static int twin(const TopoDS_Shape& a, const TopoDS_Shape& b, int item, bool face) {
     TopTools_IndexedMapOfShape f, g, k, l; TopExp::MapShapes(a, TopAbs_FACE, f); TopExp::MapShapes(b, TopAbs_FACE, g); TopExp::MapShapes(a, TopAbs_EDGE, k); TopExp::MapShapes(b, TopAbs_EDGE, l); if (f.Extent() != g.Extent() || k.Extent() != l.Extent()) return 0;
