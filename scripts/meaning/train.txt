@@ -223,6 +223,9 @@ size_arc_length: how long is the curve along its path; dimension the curved leng
 size_axis_diameter: size across the spin axis; give the full width of the turned part; double the distance to the centre line
 size_far: measure to the outside of the circle; distance to the far side of the hole; use the outer side of the round
 size_gap: measure the wall between two holes; space between the circle and the line; distance to the close side of the hole
+keep_measure: remember this distance; leave this dimension on the model; pin the measurement; store the distance in the part; let the measured line stay there; do not remove this measurement
+measurements: show me the distances that i stored; list everything i measured; open the table of distances; rename a stored distance; which distances did i pin
+named_views: remember how the model looks now; store this camera angle; go back to the view that i stored; give this angle a name; show my stored camera positions; bookmark this view
 [clay]
 clay_add: put more clay here; build it up; add some material; make more clay; grow it here; stick clay on; lay clay on top; draw with clay
 clay_coarser: make it faster; fewer details; it is too slow; lower the resolution; less detailed; bigger clay blocks; make the clay lighter for the computer; coarse clay

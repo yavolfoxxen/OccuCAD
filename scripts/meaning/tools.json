@@ -1803,6 +1803,14 @@
     "move joints"
    ]
   },
+  "keep_measure": {
+   "about": "Keeps the measurement in the part. It changes with the part.",
+   "phrases": [
+    "keep",
+    "keep measurement",
+    "keep the measurement"
+   ]
+  },
   "leave_out": {
    "about": "Removes single copies of a pattern, or brings them back.",
    "phrases": [
@@ -1894,6 +1902,14 @@
     "measure the part"
    ]
   },
+  "measurements": {
+   "about": "Shows the measurements that stay in the part.",
+   "phrases": [
+    "measurements",
+    "list of measurements",
+    "kept measurements"
+   ]
+  },
   "midpoint": {
    "about": "Puts a point at the middle of a line.",
    "phrases": [
@@ -1948,6 +1964,15 @@
     "rotate",
     "turn solid",
     "rotate solid"
+   ]
+  },
+  "named_views": {
+   "about": "Keeps views with a name: direction, hidden solids and cut.",
+   "phrases": [
+    "views",
+    "saved views",
+    "my views",
+    "keep this view"
    ]
   },
   "new_sketch": {
@@ -2331,6 +2356,20 @@
     "boss",
     "screw boss",
     "post for a screw"
+   ]
+  },
+  "screws": {
+   "about": "Screws two or more solids together. Each solid gets the correct holes.",
+   "phrases": [
+    "screw connection",
+    "screws",
+    "screw joint",
+    "screw together",
+    "screw them together",
+    "screw the solids together",
+    "connect with screws",
+    "fasten",
+    "fasten with screws"
    ]
   },
   "sculpture": {

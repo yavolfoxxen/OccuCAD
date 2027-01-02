@@ -76,6 +76,16 @@ func value_of(l: Array) -> Array:
 		return ["angle", float(m["angle"])] if m.has("angle") else []
 	return ["distance", float(m["distance"])]
 
+## An element or a point of "Measure" as an end for the core. follow: the core finds the corner or the edge of the point, so that the point moves with the solid.
+static func side(s: Dictionary, follow := false) -> Dictionary:
+	if s["kind"] != "at":
+		return {"body": s["body"], s["kind"]: s["n"]}
+	var p: Vector3 = s["p"]
+	var out := {"point": [p.x, p.y, p.z]}
+	if follow and int(s["body"]) != 0:
+		out["body"] = s["body"]
+	return out
+
 ## The core measures only one time for each pair.
 func _between() -> Dictionary:
 	if part.tool != "select" or part.sel.size() != 2 or part.sel.any(func(s: Dictionary) -> bool: return s["kind"] in ["sketch", "datum"]):
@@ -83,10 +93,9 @@ func _between() -> Dictionary:
 	return between(part.sel[0], part.sel[1])
 
 func between(a: Dictionary, s: Dictionary) -> Dictionary:
-	var key := str([a["kind"], a["body"], a["n"]])
+	var key := str(side(a))
 	if s.get("pair", "") != key:
-		var q: Array = [a, s].map(func(e: Dictionary) -> Dictionary: return {"body": e["body"], e["kind"]: e["n"]})
-		var r: Dictionary = ui.cad.exec({"cmd": "measure_between", "a": q[0], "b": q[1]})
+		var r: Dictionary = ui.cad.exec({"cmd": "measure_between", "a": side(a), "b": side(s), "longest": part.tool == "measure_part"})
 		s["pair"] = key
 		s["between"] = r if r.get("ok", false) else {}
 	return s["between"]

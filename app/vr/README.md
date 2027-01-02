@@ -144,6 +144,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `controller_model.gd`, `controllers/` | The models of the Quest 2 controllers. The buttons move, and the touched button has a different color. |
 | `wheel.gd`, `keypad.gd`, `table.gd`, `hand_panel.gd`, `help_panel.gd` | The panels |
 | `section.gd`, `magnifier.gd` | Section view (also "Cut at sketch") and magnifier |
+| `kept_measures.gd` | The measurements that stay in the part: lines, texts and table |
+| `named_views.gd` | The views with a name |
 | `surface_check.gd`, `surface.gdshaderinc` | "Examine surface": stripes, curvature and angle. The clay uses the same shader code |
 | `section_shape.gd` | The types of the section view: one plane, a corner, a box |
 | `weight.gd` | The materials, the weight, and the mark at the centre of gravity |

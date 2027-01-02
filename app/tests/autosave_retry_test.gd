@@ -30,6 +30,8 @@ class View extends Node3D:
 	var name_ := "Test"
 	func part_name() -> String:
 		return name_
+	func shown() -> String:   # main.gd asks for it after a long stop of the picture.
+		return ""
 	func toast(t: String, _bad: bool = false) -> void:
 		said.append(t)
 

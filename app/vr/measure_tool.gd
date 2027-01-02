@@ -36,6 +36,9 @@ func find(o: Vector3, d: Vector3) -> Variant:
 	var q: Dictionary = part.pick._snap_point(o, d, hit)
 	if not q.is_empty():
 		return {"kind": "at", "body": q["body"], "p": q["p"], "text": q["text"]}
+	var clay: Variant = part.ui.clay.point_on(o, d)
+	if clay != null and (hit.is_empty() or o.distance_to(clay) < hit["t"]):
+		return {"kind": "at", "body": 0, "p": clay, "text": "Point of the sculpture"}
 	if _free:
 		return null if hit.is_empty() else {"kind": "at", "body": hit["body"], "p": hit["p"], "text": "Point of the surface"}
 	var e: Variant = part.pick._find_edge(o, d, 0)
@@ -61,13 +64,15 @@ func how(_step: String, _text: String) -> String:
 	if r.is_empty():
 		return "Pull the trigger at a corner, an edge or a face. Thumbstick up or down: %s." % ("points of the surface" if not _free else "full faces and edges")
 	var more := ""
+	if part.can("keep_measure"):
+		more = "\"Keep\" on the hand panel: the measurement stays in the part. "
 	match part.picks.size():
 		1:
 			more = "Select the second end."
 		2:
-			more = "For an angle, select a third point. A: start again." if part.picks.all(func(s: Dictionary) -> bool: return s["kind"] == "at") else "A: start again."
+			more += "For an angle, select a third point. A: start again." if part.picks.all(func(s: Dictionary) -> bool: return s["kind"] == "at") else "A: start again."
 		_:
-			more = "A: start again."
+			more += "A: start again."
 	return "%s. %s" % [r["text"], more]
 
 func preview(r: U.Ribbons3, w: float) -> Dictionary:
@@ -110,13 +115,8 @@ func _measure(l: Array) -> Dictionary:
 			return {"text": "Two points are at the same position"}
 		var angle := rad_to_deg(a.angle_to(b))
 		return {"text": "Angle %s\u00b0" % U.num(angle, 2), "value": ["angle", angle], "at": l[1]["p"], "lines": [[l[1]["p"], l[0]["p"], U.C_SNAP], [l[1]["p"], l[2]["p"], U.C_SNAP]]}
-	var points: int = l.filter(func(s: Dictionary) -> bool: return s["kind"] == "at").size()
-	if points == 2:
+	if l.all(func(s: Dictionary) -> bool: return s["kind"] == "at"):
 		return _line(l[0]["p"], l[1]["p"], "Distance")
-	if points == 1:
-		var i := 0 if l[0]["kind"] == "at" else 1
-		var q := _nearest(l[i]["p"], l[1 - i])
-		return {"text": "The app cannot measure these two ends. Use a flat face, an edge or two points"} if q.is_empty() else _line(l[i]["p"], q["p"], q["text"])
 	var m: Dictionary = part.sizes.between(l[0], l[1])
 	if m.is_empty():
 		return {"text": "The app cannot measure these two ends"}
@@ -124,6 +124,8 @@ func _measure(l: Array) -> Dictionary:
 	var out := _line(U.v3(ends[0]), U.v3(ends[1]), "From the centre" if m.has("centers") else "Shortest distance")
 	if m.has("centers"):
 		out["text"] += ". Shortest distance %s" % U.length(m["distance"], 2)
+	if m.has("longest"):
+		out["text"] += ". Longest distance %s" % U.length(m["longest"], 2)
 	if m.has("angle"):
 		out["text"] += ". Parallel" if absf(m["angle"]) < 0.005 else ". Angle %s\u00b0" % U.num(m["angle"], 2)
 		if float(m["distance"]) < 1e-6 and not m.has("centers"):
@@ -149,21 +151,3 @@ func _line(a: Vector3, b: Vector3, name_: String) -> Dictionary:
 	else:
 		out["lines"].resize(1)
 	return out
-
-## The nearest point of a flat face or an edge: {p, text}, or {} if the face is not flat.
-func _nearest(p: Vector3, s: Dictionary) -> Dictionary:
-	if s["kind"] == "edge":   # An edge is a line of short straight parts.
-		var best := INF
-		var out := {}
-		var l: PackedVector3Array = part.ui.cad.edge_points(s["body"], s["n"])
-		for i in l.size() - 1:
-			var q := Geometry3D.get_closest_point_to_segment(p, l[i], l[i + 1])
-			if q.distance_to(p) < best:
-				best = q.distance_to(p)
-				out = {"p": q, "text": "Distance from the edge" if l.size() == 2 else "Distance from the edge, approximately"}
-		return out
-	var r: Dictionary = part.ui.cad.exec({"cmd": "face_info", "body": s["body"], "face": s["n"]})
-	if not r.get("planar", false):
-		return {}
-	var n := U.v3(r["normal"]).normalized()
-	return {"p": p - n * (p - U.v3(r["origin"])).dot(n), "text": "Distance from the plane of the face"}

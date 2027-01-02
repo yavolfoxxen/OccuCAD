@@ -128,6 +128,7 @@ if(VRCAD_TESTS)
   target_link_libraries(core_bench vrcad_core)
   add_executable(core_tests core/tests/core_tests.cpp)
   target_link_libraries(core_tests vrcad_core)
+  set_source_files_properties(core/tests/core_tests.cpp PROPERTIES COMPILE_OPTIONS -O0)  # 1 minute, not 5. The core keeps its optimization.
   if(ANDROID)  # A static program can run in qemu-aarch64-static on a PC.
     add_library(log STATIC core/tests/android_log_stub.c)
     target_link_options(core_tests PRIVATE -static -L${CMAKE_BINARY_DIR})

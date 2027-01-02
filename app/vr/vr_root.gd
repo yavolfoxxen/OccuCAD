@@ -65,6 +65,8 @@ const Exchange := preload("exchange.gd")
 const Questions := preload("questions.gd")
 const ModuleLinks := preload("module_links.gd")
 const SolidTable := preload("solid_table.gd")
+const KeptMeasures := preload("kept_measures.gd")
+const NamedViews := preload("named_views.gd")
 const HistoryTable := preload("history_table.gd")
 const VoiceCommands := preload("voice_commands.gd")
 const VoiceFields := preload("voice_fields.gd")
@@ -131,6 +133,8 @@ var network := Network.new()     # Files from a different computer
 var questions := Questions.new()
 var links := ModuleLinks.new()
 var solid_table := SolidTable.new()
+var kept := KeptMeasures.new()      # The measurements in the part
+var named_views := NamedViews.new()
 var history_table := HistoryTable.new()
 var spoken := VoiceCommands.new()
 var help := HelpPanel.new()
@@ -169,6 +173,8 @@ var _tables := {
 	"variables": questions.variable_rows,
 	"history": history_table.history_rows,
 	"solids": solid_table.solid_rows,
+	"measurements": kept.rows,
+	"views": named_views.rows,
 	"colors": solid_table.color_rows,
 	"materials": solid_table.material_rows,
 	"screws": feature_table.screw_rows,
@@ -192,7 +198,7 @@ var _tables := {
 	"strength": strength.rows,
 }
 # The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
-var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, network.share, questions, links, solid_table, history_table, fits, thin, sketch.snaps, strength]
+var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, network.share, questions, links, solid_table, kept, named_views, history_table, fits, thin, sketch.snaps, strength]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -275,6 +281,7 @@ func _build() -> void:
 	questions.ui = self
 	links.ui = self
 	solid_table.ui = self
+	named_views.ui = self
 	history_table.ui = self
 	spoken.ui = self
 	part.setup()
@@ -285,6 +292,8 @@ func _build() -> void:
 	supports.setup()
 	weight.ui = self
 	weight.setup()
+	kept.ui = self
+	kept.setup()
 	fits.ui = self
 	fits.setup()
 	plate.ui = self
@@ -655,6 +664,18 @@ func action(id: String) -> void:
 				toast("Make a solid first.", true)
 			else:
 				_show_table("solids")
+		"measurements":
+			_show_table("measurements")
+		"keep_measure":
+			if not part.can("keep_measure"):
+				toast("Start \"Measure\" and set two ends first.", true)
+			elif kept.keep(part.picks).get("ok", false):
+				part.picks.clear()
+		"named_views":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			else:
+				_show_table("views")
 		"weight":
 			if part.bodies.is_empty():
 				toast("Make a solid first.", true)
@@ -1065,6 +1086,8 @@ func _on_state(st: Dictionary) -> void:
 		var names := PackedStringArray()
 		for v: Dictionary in st.get("variables", []):
 			names.append(v["name"])
+		for m: Dictionary in st.get("measurements", []):
+			names.append(m["name"])
 		voice.set_variables(names)
 		if (was != 0) != (active != 0):
 			voice.set_commands(spoken._phrases())
@@ -1531,6 +1554,7 @@ func frame(dt: float) -> void:
 	surface.update()
 	supports.update()
 	weight.update()
+	kept.update()
 	fits.update()
 	thin.update()
 	strength.update()

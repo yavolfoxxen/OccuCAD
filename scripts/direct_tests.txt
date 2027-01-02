@@ -52,6 +52,7 @@ tests/slow_save_test
 tests/upload_test
 tests/servers_test
 tests/measure_tool_test
+tests/kept_test
 tests/model_lines_test
 tests/datum_tool_test
 tests/strength_test
