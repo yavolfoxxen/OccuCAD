@@ -70,6 +70,7 @@ func run() -> void:
 	await _centers(v)
 	await _real_size(v)
 	await _center_shapes(v)
+	await _delete_sketch(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -469,3 +470,20 @@ func _center_shapes(v: Node) -> void:
 	v.action("undo")
 	check((v.sketch.view.lines[id][0] as Vector2).distance_to(before) < 1e-4, "one Undo puts it back")
 	v.exec({"cmd": "sketch.close"})
+
+
+## "Delete" on a selected sketch that a feature uses: the second push deletes the two.
+func _delete_sketch(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var id := int(v.exec({"cmd": "sketch.begin", "plane": "XY"})["sketch"])
+	v.exec({"cmd": "sketch.add", "kind": "rect", "points": [[0, 0], [20, 10]]})
+	v.exec({"cmd": "sketch.close"})
+	v.exec({"cmd": "feature.add", "type": "pad", "sketch": id, "length": "5"})
+	await _ready_(v)
+	v.part.sel.assign([{"kind": "sketch", "id": id}])
+	check(v.part._selected_sketch() == id, "the sketch is selected")
+	v.part.action("delete")
+	check(v.state["features"].size() == 2 and v._toast.contains("Push Delete again"), "the first push only tells it: %s" % v._toast)
+	v.part.sel.assign([{"kind": "sketch", "id": id}])
+	v.part.action("delete")
+	check(v.state["features"].is_empty(), "the second push deletes the sketch and its feature")

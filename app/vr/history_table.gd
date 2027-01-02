@@ -97,8 +97,11 @@ func press(k: String, a: String) -> void:
 			if r.get("ok", false):
 				_kill = 0
 				ui.toast("Delete: complete. Push X to undo.")
+			elif str(r.get("error", "")).begins_with("These features use it"):
+				ui.toast(str(r["error"]).trim_suffix(".") + ". Push Delete again to delete all of them.", true)
 			else:
-				ui.toast(str(r.get("error", "")).trim_suffix(".") + ". Push Delete again to delete all of them.", true)
+				_kill = 0
+				ui.toast(str(r.get("error", "")), true)
 		"mark_up", "mark_down", "mark_here", "mark_end":
 			_move_marker(k)
 		"up", "down":

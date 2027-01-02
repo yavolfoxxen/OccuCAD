@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## 0.21.0 (2027-01-02)
 
+- Correction: "Delete" on a selected sketch that a feature uses. A second push now deletes the two, the same as in the history (#519).
 - "Centre on face" on the hand panel, for a text or a drawing in a sketch: it moves to the middle of the face in one step (#518). No person tested this in a headset.
 - The table of a scale or an import shows the size of the solid. Type one real size, and the app calculates the factor (#516). No person tested this in a headset.
 - One selected face also shows the full size of its solid along X, Y and Z (#514). No person tested this in a headset.
