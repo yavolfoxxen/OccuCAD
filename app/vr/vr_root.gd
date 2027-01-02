@@ -26,6 +26,7 @@ const Picture := preload("picture.gd")
 const SketchPicture := preload("sketch_picture.gd")
 const PhotoTools := preload("res://photo/photo_tools.gd")
 const Transfer := preload("transfer.gd")
+const Network := preload("res://net/network.gd")
 const ViewCube := preload("view_cube.gd")
 const Room := preload("room.gd")
 const Lesson := preload("lesson.gd")
@@ -119,6 +120,7 @@ var _redo_held := Repeat.new()
 var errors := ErrorWatch.new()
 var part_files := PartFiles.new()
 var exchange := Exchange.new()
+var network := Network.new()     # Files from a different computer
 var questions := Questions.new()
 var links := ModuleLinks.new()
 var solid_table := SolidTable.new()
@@ -172,12 +174,13 @@ var _tables := {
 	"message": questions.message_rows,
 	"imports": exchange.import_rows.bind("imports"),
 	"parts": exchange.import_rows.bind("parts"),
+	"network": network.rows,
 	"feature": feature_table.feature_rows,
 	"fits": fits.fit_rows,
 	"thin": thin.thin_rows,
 }
 # The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
-var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, questions, links, solid_table, history_table, fits, thin]
+var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, questions, links, solid_table, history_table, fits, thin]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -248,6 +251,7 @@ func _build() -> void:
 	older.ui = self
 	quarter_turn.ui = self
 	exchange.ui = self
+	network.ui = self
 	questions.ui = self
 	links.ui = self
 	solid_table.ui = self
@@ -1250,6 +1254,8 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 # --- Each frame ---
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE and network != null:
+		network.server.stop()   # A thread must end before its object.
 	if what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN]:
 		transfer.resumed()
 		_frame_at = 0
@@ -1413,6 +1419,7 @@ func frame(dt: float) -> void:
 	weight.update()
 	fits.update()
 	thin.update()
+	network.update()
 	magnifier.update(_focus() if over == null and not wheel.visible and (main.valid or simulated) else null)
 	if not main.trigger_held:
 		_capture = false

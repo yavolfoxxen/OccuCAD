@@ -11,6 +11,7 @@
 | `sculpt/`, `app/sculpt/`, `docs/SCULPTING.md` | Sculptures of digital clay | `claude/project-thread-1fr3zc` |
 | `photo/`, `app/photo/`, `docs/PHOTOS.md` | Measures in photos | `claude/project-thread-5fbciz` |
 | `mesh/`, `app/mesh/`, `docs/MESH_EDITING.md` | Direct mesh editing | `claude/project-thread-2zl186` |
+| `net/`, `app/net/` | Files from the network | `claude/project-thread-ltnke1` |
 | `.github/`, `app/tests/part_test.gd`, `app/tests/random_hand_test.gd`, `app/tests/number_pad_test.gd` | Tests | `claude/project-thread-ixrrmc` |
 | `diagnostics/` | Diagnostics app for a Linux PC | `claude/project-thread-63w27p` |
 | `docs/research/`, `app/licenses/` | Research | `research` |
