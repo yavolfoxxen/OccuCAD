@@ -57,3 +57,4 @@ tests/dimension_types_test
 tests/complete_sketch_test
 tests/size_table_test
 tests/free_pull_test
+tests/touch_tool_test

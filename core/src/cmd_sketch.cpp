@@ -3,6 +3,7 @@
 #include "session_util.h"
 #include "datum.h"
 #include "edge_dims.h"
+#include "sketch_touch.h"
 namespace vrcad {
 // ---------------------------------------------------------------- Evaluator
 // Constraints that hold all of a curve
@@ -407,6 +408,13 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || it->expr.empty()) bad("Select a dimension");
         it->expr = text(c, "expr"); it->weak = false; if (it->expr.empty()) bad("Give a value for the dimension");
+    } else if (op == "touch" || op == "touching") {   // "touching" only gives the solutions.
+        const std::string kind = text(c, "kind", "circle"); const auto curves = ints(c, "curves"); std::vector<V2> near; for (auto& q : c.at("points")) near.push_back(pt(q));
+        if (kind != "line" && kind != "circle" && kind != "arc") bad("Unknown kind: " + kind);
+        const auto all = touching(s, kind, curves, near, text(c, "radius").empty() ? 0 : value(c, "radius", v)); if (all.empty()) bad(kind == "line" ? "No line touches these curves" : curves.size() == 2 ? "No circle with this radius touches these curves" : "No circle touches these curves");
+        if (op == "touching") { json l = json::array(); for (auto& t : all) { json line = json::array(), at = json::array(); for (V2 q : shapeOf(t, kind).polyline()) line.push_back(jp(q)); for (V2 q : t.at) at.push_back(jp(q)); l.push_back({{"line", line}, {"at", at}, {"radius", t.r}}); } out["solutions"] = l; return out; }
+        const int i = num(c, "pick"); if (i < 0 || i >= (int)all.size()) bad("This solution does not exist");
+        out["ids"] = {addTouch(s, all[(size_t)i], kind, curves, text(c, "radius"))};
     } else if (op == "free") {   // The sizes that hold these elements become references during a pull.
         std::vector<Ref> refs; for (auto& r : c.at("refs")) refs.push_back({num(r, "geo"), num(r, "pos")});
         const auto ids = s.holds(refs, v, flag(c, "formulas"), flag(c, "only_weak")); out["constraints"] = ids; if (ids.empty()) return out;

@@ -262,6 +262,7 @@ func _build() -> void:
 	sketch.complete.ui = self
 	sketch.sizes.ui = self
 	sketch.free_pull.ui = self
+	sketch.touch.ui = self
 	part.ui = self
 	feature_table.ui = self
 	sketch_dims.ui = self

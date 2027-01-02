@@ -4405,6 +4405,26 @@ static void edgeDimsTest() {
     const std::string file = "edge_dims.vrcad"; ok(s, {{"cmd", "save"}, {"path", file}}); { std::ifstream in(file); json j; in >> j; CHECK(j["version"] == 18); } const std::string before = sk(s, k)["geos"].dump(); Session q; ok(q, {{"cmd", "load"}, {"path", file}}); CHECK(sk(q, k)["geos"].dump() == before);
     ok(s, {{"cmd", "sketch.scale"}, {"ids", {plate, hole}}, {"center", {100, 0}}, {"factor", "2"}}); NEAR(value(wall), 20, 1e-6); NEAR(at(hole, 3)[0], 136, 1e-6);
 }
+// Circles, arcs and lines that touch two or three curves. Each one follows a change.
+static void sketchTouchTest() {
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; auto add = [&](const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"][0].get<int>(); };
+    const int a = add("circle", {{0, 0}, {10, 0}}), b = add("circle", {{50, 0}, {55, 0}}), l = add("line", {{-20, -30}, {80, -30}}), m = add("line", {{-40, -20}, {-40, 60}});
+    auto geom = [&](int id) { Sketch q; std::map<int, SketchShown> x; s.state(&x); return *x.at(k).sketch->geo(id); };
+    // The belt: four lines. The first one is above, as the points tell.
+    json c = {{"cmd", "sketch.touching"}, {"kind", "line"}, {"curves", {a, b}}, {"points", {{1, 9}, {51, 5}}}}; json r = ok(s, c); CHECK(r["solutions"].size() == 4); CHECK(r["solutions"][0]["at"][0][1].get<double>() > 9 && r["solutions"][0]["at"][1][1].get<double>() > 4);
+    c["cmd"] = "sketch.touch"; c["pick"] = 0; const int belt = ok(s, c)["ids"][0]; auto distance = [&](const Geometry& line, const Geometry& round) { const double x = line.v[2] - line.v[0], y = line.v[3] - line.v[1]; return std::fabs((round.v[0] - line.v[0]) * y - (round.v[1] - line.v[1]) * x) / std::hypot(x, y); };
+    auto touches = [&] { const Geometry g = geom(belt), p = geom(a), q = geom(b); NEAR(distance(g, p), p.v[2], 1e-6); NEAR(distance(g, q), q.v[2], 1e-6); NEAR(std::hypot(g.v[0] - p.v[0], g.v[1] - p.v[1]), p.v[2], 1e-6); }; touches();
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", {{"geo", a}, {"pos", 0}}}, {"expr", "16"}}); touches(); CHECK(sk(s, k)["redundant"].empty());
+    // A circle that touches three curves, and one with a radius
+    c = {{"cmd", "sketch.touching"}, {"kind", "circle"}, {"curves", {a, l, b}}, {"points", {{5, -15}, {25, -30}, {46, -3}}}}; r = ok(s, c); CHECK(r["solutions"].size() >= 2);
+    for (size_t i = 0; i < r["solutions"].size(); ++i) { c["cmd"] = "sketch.touch"; c["pick"] = i; const int n = ok(s, c)["ids"][0]; const Geometry g = geom(n), p = geom(a), q = geom(b); NEAR(distance(geom(l), g), g.v[2], 1e-6); for (auto& h : {p, q}) { const double D = std::hypot(g.v[0] - h.v[0], g.v[1] - h.v[1]); NEAR(std::min(std::fabs(D - g.v[2] - h.v[2]), std::fabs(D - std::fabs(g.v[2] - h.v[2]))), 0, 1e-6); } ok(s, {{"cmd", "undo"}}); }
+    c = {{"cmd", "sketch.touching"}, {"kind", "circle"}, {"curves", {m, l}}, {"points", {{-40, -25}, {-35, -30}}}, {"radius", "6"}}; r = ok(s, c); CHECK(r["solutions"].size() == 4); c["cmd"] = "sketch.touch"; c["pick"] = 0; { const Geometry g = geom(ok(s, c)["ids"][0]); NEAR(g.v[0], -34, 1e-6); NEAR(g.v[1], -24, 1e-6); NEAR(g.v[2], 6, 1e-6); }
+    // An arc between two circles. A new radius keeps the contact.
+    c = {{"cmd", "sketch.touching"}, {"kind", "arc"}, {"curves", {a, b}}, {"points", {{8, 12}, {47, 4}}}, {"radius", "40"}}; r = ok(s, c); CHECK(r["solutions"].size() >= 4); c["cmd"] = "sketch.touch"; c["pick"] = 0; const int arc = ok(s, c)["ids"][0];
+    auto joins = [&](double R) { const Geometry g = geom(arc); NEAR(g.v[2], R, 1e-6); int good = 0; for (int id : {a, b}) { const Geometry h = geom(id); for (int e : {Start, End}) { const V2 p = g.at(e); good += std::fabs(std::hypot(p.x - h.v[0], p.y - h.v[1]) - h.v[2]) < 1e-6; } const double D = std::hypot(g.v[0] - h.v[0], g.v[1] - h.v[1]); NEAR(std::min(std::fabs(D - g.v[2] - h.v[2]), std::fabs(D - std::fabs(g.v[2] - h.v[2]))), 0, 1e-6); } CHECK(good == 2); }; joins(40);
+    const json q = sk(s, k); for (auto& x : q["constraints"]) if (x["type"] == "radius" && x["expr"] == "40") ok(s, {{"cmd", "sketch.set_value"}, {"constraint", x["id"]}, {"expr", "55"}}); joins(55);
+    err(s, {{"cmd", "sketch.touching"}, {"kind", "line"}, {"curves", {a, l}}, {"points", {{0, 0}, {0, 0}}}}); err(s, {{"cmd", "sketch.touching"}, {"kind", "circle"}, {"curves", {a, b}}, {"points", {{0, 0}, {0, 0}}}, {"radius", "1"}}); err(s, {{"cmd", "sketch.touching"}, {"curves", {a, a}}, {"points", {{0, 0}, {0, 0}}}, {"radius", "20"}});
+}
 // "Free pull": the sizes that hold the pulled element get new values. The others stay.
 static void freePullTest() {
     Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; const json box = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, 5}, {60, 35}}}})["ids"]; const int hole = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{20, 20}, {23, 20}}}})["ids"][0];
@@ -5357,7 +5377,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"edge dimensions", edgeDimsTest}, {"complete sketch", completeTest}, {"scale of screw posts", scalePostsTest}, {"all sizes", setValuesTest}, {"free pull", freePullTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"edge dimensions", edgeDimsTest}, {"complete sketch", completeTest}, {"scale of screw posts", scalePostsTest}, {"all sizes", setValuesTest}, {"free pull", freePullTest}, {"touching curves", sketchTouchTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},
