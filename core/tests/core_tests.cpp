@@ -4405,6 +4405,27 @@ static void edgeDimsTest() {
     const std::string file = "edge_dims.vrcad"; ok(s, {{"cmd", "save"}, {"path", file}}); { std::ifstream in(file); json j; in >> j; CHECK(j["version"] == 18); } const std::string before = sk(s, k)["geos"].dump(); Session q; ok(q, {{"cmd", "load"}, {"path", file}}); CHECK(sk(q, k)["geos"].dump() == before);
     ok(s, {{"cmd", "sketch.scale"}, {"ids", {plate, hole}}, {"center", {100, 0}}, {"factor", "2"}}); NEAR(value(wall), 20, 1e-6); NEAR(at(hole, 3)[0], 136, 1e-6);
 }
+// One constraint for all selected elements
+static void constrainAllTest() {
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; auto add = [&](const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"][0].get<int>(); };
+    auto geom = [&](int id) { std::map<int, SketchShown> x; s.state(&x); return *x.at(k).sketch->geo(id); }; auto e = [](int g, int pos = 0) { return json{{"geo", g}, {"pos", pos}}; };
+    auto all = [&](const char* t, json r) { const json o = ok(s, {{"cmd", "sketch.constrain_all"}, {"type", t}, {"refs", r}}); CHECK(sk(s, k)["redundant"].empty() && o["left"] == 0); return o["constraints"].size(); };
+    const int a = add("line", {{0, 0}, {20, 3}}), b = add("line", {{1, 11}, {22, 9}}), c = add("line", {{0, 25}, {19, 26}}), d = add("line", {{2, 52}, {18, 50}});
+    CHECK(all("parallel", {e(a), e(b), e(c), e(d)}) == 3); CHECK(all("even", {e(d), e(a), e(c), e(b)}) == 2); CHECK(s.exec({{"cmd", "sketch.constrain_all"}, {"type", "parallel"}, {"refs", {e(a), e(d)}}})["ok"] == false);
+    auto apart = [&](int p, int q) { const Geometry g = geom(p), h = geom(q); const double x = g.v[2] - g.v[0], y = g.v[3] - g.v[1]; return std::fabs((h.v[0] - g.v[0]) * y - (h.v[1] - g.v[1]) * x) / std::hypot(x, y); };
+    NEAR(apart(a, b), apart(b, c), 1e-6); NEAR(apart(b, c), apart(c, d), 1e-6);
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", e(a, 1)}, {"b", e(b)}, {"expr", "8"}}); NEAR(apart(c, d), 8, 1e-6); CHECK(all("equal", {e(a), e(b), e(c), e(d)}) == 3); CHECK(all("horizontal", {e(a), e(b), e(c)}) == 1);
+    // Circles around one point, and holes at equal distances
+    const int o = add("circle", {{60, 0}, {65, 0}}), p = add("circle", {{62, 1}, {70, 0}}), q = add("arc_center", {{59, 3}, {80, 0}, {60, 20}}); CHECK(all("same_centre", {e(o), e(p), e(q)}) == 2); NEAR(geom(q).v[0], geom(o).v[0], 1e-9); NEAR(geom(p).v[1], geom(o).v[1], 1e-9);
+    std::vector<int> h; for (int i = 0; i < 5; ++i) h.push_back(add("circle", {{100 + 10 * i + i % 2, 0.5 * i}, {102 + 10 * i, 0}})); CHECK(all("even", {e(h[3]), e(h[0]), e(h[4]), e(h[1]), e(h[2])}) == 3);
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", e(h[0], 3)}, {"b", e(h[1], 3)}, {"expr", "13"}}); for (int i = 1; i < 5; ++i) { const Geometry x = geom(h[i - 1]), y = geom(h[i]); NEAR(std::hypot(x.v[0] - y.v[0], x.v[1] - y.v[1]), 13, 1e-6); }
+    // Lines and points on one line, and the mirror of a line, a circle and an arc
+    const int u = add("line", {{0, 100}, {20, 100}}), v = add("line", {{30, 103}, {50, 99}}), w = add("point", {{70, 104}}); CHECK(all("same_line", {e(u), e(w), e(v)}) == 3); NEAR(geom(v).v[1], geom(w).v[1], 2); 
+    const int l = add("line", {{10, 200}, {20, 220}}), m = add("line", {{-21, 222}, {-9, 201}}); CHECK(all("symmetric", {e(l), e(m), e(-2)}) == 2); NEAR(geom(l).v[0], -geom(m).v[2], 1e-6); NEAR(geom(l).v[3], geom(m).v[1], 1e-6);
+    const int x = add("circle", {{30, 300}, {35, 300}}), y = add("circle", {{-33, 302}, {-40, 300}}); CHECK(all("symmetric", {e(x), e(y), e(-2)}) == 2); NEAR(geom(x).v[2], geom(y).v[2], 1e-6); NEAR(geom(x).v[0], -geom(y).v[0], 1e-6);
+    const std::string file = "even.vrcad"; ok(s, {{"cmd", "save"}, {"path", file}}); { std::ifstream in(file); json j; in >> j; CHECK(j["version"] == 19); } Session z; ok(z, {{"cmd", "load"}, {"path", file}}); CHECK(sk(z, k)["dof"] == sk(s, k)["dof"]);
+    err(s, {{"cmd", "sketch.constrain_all"}, {"type", "even"}, {"refs", {e(a), e(o), e(b)}}}); err(s, {{"cmd", "sketch.constrain_all"}, {"type", "equal"}, {"refs", {e(a), e(o)}}});
+}
 // Circles, arcs and lines that touch two or three curves. Each one follows a change.
 static void sketchTouchTest() {
     Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; auto add = [&](const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"][0].get<int>(); };
@@ -5377,7 +5398,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"edge dimensions", edgeDimsTest}, {"complete sketch", completeTest}, {"scale of screw posts", scalePostsTest}, {"all sizes", setValuesTest}, {"free pull", freePullTest}, {"touching curves", sketchTouchTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"edge dimensions", edgeDimsTest}, {"complete sketch", completeTest}, {"scale of screw posts", scalePostsTest}, {"all sizes", setValuesTest}, {"free pull", freePullTest}, {"touching curves", sketchTouchTest}, {"constrain all", constrainAllTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},

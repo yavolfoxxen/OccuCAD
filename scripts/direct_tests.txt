@@ -58,3 +58,4 @@ tests/complete_sketch_test
 tests/size_table_test
 tests/free_pull_test
 tests/touch_tool_test
+tests/constrain_all_test

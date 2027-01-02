@@ -52,14 +52,17 @@ To stop a tool, push B or say "cancel".
 | Dimension | Sets a length, distance, diameter, radius or angle, also from the edge of a circle. | Select one or two elements. For one element, then pull the trigger on an empty area. Type the value. | Dimension or Constrain > Dimension | "dimension", "measure", "size", "constrain" |
 | Horizontal | Makes a line horizontal, or puts two points at the same height. | Select a line or two points. | Constrain > Horizontal | "horizontal" |
 | Vertical | Makes a line vertical, or puts one point above the other. | Select a line or two points. | Constrain > Vertical | "vertical" |
-| Parallel | Gives two lines the same direction. | Select two lines. | Constrain > Parallel | "parallel" |
+| Parallel | Gives lines the same direction. | Select two or more lines. | Constrain > Parallel | "parallel" |
 | Perpendicular | Puts two lines at 90 degrees. | Select two lines. | Constrain > Perpendicular | "perpendicular" |
 | Tangent | Makes a line or a curve touch a curve smoothly. | Select a line and a circle or an ellipse, two circles, two end points, or two curves with a common end. A spline can only be tangent at its end. | Constrain > Tangent | "tangent" |
-| Equal | Makes two lines, two circles or two ellipses the same size. | Select two elements of the same type. | Constrain > Equal | "equal", "same length" |
-| Same point | Connects two points. | Select two points. | Constrain > More > Same point | "same point", "join points" |
+| Equal | Makes lines, circles or ellipses the same size. | Select two or more elements of the same type. | Constrain > Equal | "equal", "same length" |
+| Same point | Connects two points. | Select two points. | Constrain > More > Same > Same point | "same point", "join points" |
+| Same line | Puts lines and points on one line. | Select two or more lines. Points can also be in the selection. | Constrain > More > Same > Same line | "same line", "collinear", "on one line" |
+| Same centre | Puts circles and arcs around one point. | Select two or more circles or arcs. | Constrain > More > Same > Same centre | "same centre", "same center", "concentric" |
+| Equal distances | Makes the distances between the elements equal. A change of one distance changes all. | Select three or more points, circles or parallel lines. | Constrain > More > Same > Equal distances | "equal distances", "equal spacing", "same distances" |
 | Point on line | Keeps a point on a line, a circle, a spline or an ellipse. | Select a point and a curve. | Constrain > More > Point on line | "point on line" |
 | Middle | Keeps a point at the middle of a line. | Select a point and a line. | Constrain > More > Middle | "middle" |
-| Symmetric | Keeps two points at equal distances from a line or a point. | Select two points. Then select the mirror line or the centre point. | Constrain > More > Symmetric | "symmetric", "symmetry" |
+| Symmetric | Keeps two points, lines, circles or arcs at equal distances from a line or a point. | Select two elements of the same type. Then select the mirror line or the centre point. | Constrain > More > Symmetric | "symmetric", "symmetry" |
 | Lock position | Stops the movement of a point. | Select a point. | Constrain > More > Lock position | "lock position" |
 | Horizontal distance | Sets the horizontal distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Horizontal distance | "horizontal distance" |
 | Vertical distance | Sets the vertical distance between two points. | Select two points. Type the value. "Dimension" also gives this. | Constrain > More > Vertical distance | "vertical distance" |

@@ -18,6 +18,7 @@ const CompleteSketch := preload("complete_sketch.gd")
 const SizeTable := preload("size_table.gd")
 const FreePull := preload("free_pull.gd")
 const TouchTool := preload("touch_tool.gd")
+const ConstrainAll := preload("constrain_all.gd")
 const AppLog := preload("res://app_log.gd")
 
 const AXIS_NAME := ["The direction is free.", "The direction is locked: horizontal.", "The direction is locked: vertical."]
@@ -75,17 +76,18 @@ const FITS := {
 	"dimension": ["L", "C", "E", "PP", "PL", "LL", "PC", "CL", "CC"],
 	"horizontal": ["L", "PP"], "vertical": ["L", "PP"], "parallel": ["LL"], "perpendicular": ["LL"],
 	"tangent": ["LC", "CC", "PP", "LE", "PE", "LS", "CS", "SS"], "equal": ["LL", "CC", "EE"], "coincident": ["PP"], "point_on": ["PL", "PC", "PS", "PE"],
-	"midpoint": ["PL"], "symmetric": ["PPL", "PPP"], "lock": ["P"],
+	"midpoint": ["PL"], "symmetric": ["PPL", "PPP", "LLL", "CCL", "LLP", "CCP"], "same_line": ["LL"], "same_centre": ["CC"], "even": ["PPP", "LLL", "CCC"], "lock": ["P"],
 	"corner": ["LL", "LC", "CC", "P"], "cut_corner": ["LL", "LC", "CC", "P"], "distance_x": ["PP"], "distance_y": ["PP"],
 }
 const HOW := {
 	"dimension": "Select a line, a circle, or two elements. For one element, then pull the trigger on an empty area.",
 	"horizontal": "Select a line or two points.", "vertical": "Select a line or two points.",
-	"parallel": "Select two lines.", "perpendicular": "Select two lines.",
+	"parallel": "Select two or more lines.", "perpendicular": "Select two lines.",
 	"tangent": "Select a line and a circle or an ellipse, two circles, two end points, or two curves with a common end.", "equal": "Select two lines, two circles or two ellipses.",
 	"coincident": "Select two points.", "point_on": "Select a point and a curve.", "midpoint": "Select a point and a line.",
 	"touch_circle": "Select three lines, circles or arcs. Or select two, then type the radius.", "touch_arc": "Select two lines, circles or arcs. Then type the radius.", "touch_line": "Select two circles or arcs.",
-	"symmetric": "Select two points. Then select the mirror line.", "lock": "Select a point.", "corner": "Select a corner, or two lines or arcs that touch.",
+	"symmetric": "Select two points, lines, circles or arcs. Then select the mirror line.",
+	"same_line": "Select two lines.", "same_centre": "Select two circles or arcs.", "even": "Select three points, circles or parallel lines.", "lock": "Select a point.", "corner": "Select a corner, or two lines or arcs that touch.",
 	"cut_corner": "Select a corner, or two lines or arcs that touch.",
 	"distance_x": "Select two points.", "distance_y": "Select two points.",
 	"project": "Point to an edge, a corner or a face of the solid. Pull the trigger to copy it.",
@@ -153,6 +155,8 @@ var complete := CompleteSketch.new()
 var sizes := SizeTable.new()
 var free_pull := FreePull.new()
 var touch := TouchTool.new()
+var many := ConstrainAll.new()
+var revision := 0               # A new number after each change of the sketch
 var _dim_type := ""             # The direction that the thumbstick selected. Empty: the pointer selects it.
 var _edge: Variant = null       # Edge, corner or face of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
@@ -217,6 +221,7 @@ func stop_pull() -> bool:
 
 func changed() -> void:
 	_dirty = true
+	revision += 1
 	if tool == "complete_sketch":
 		complete.changed()
 	touch.changed()
@@ -621,7 +626,7 @@ func fit(t: String) -> Array:
 		var o := order(selection, f)
 		if not o.is_empty():
 			return o
-	return []
+	return selection.duplicate() if ConstrainAll.fits(t, selection.map(letter)) else []
 
 ## True if two lines or arcs of `ids` make a corner at p. A line that continues smoothly makes no corner.
 func _corner_at(p: Variant, ids: Array) -> bool:
@@ -676,6 +681,8 @@ func suggestions() -> Array[String]:
 	for t: String in tools:
 		if t in CORNERS and (not _has_corner() or (t == "cut_corner" and not _geos().is_empty())):
 			continue   # Lines have many tools. "Cut corner" is on the wheel.
+		if t in ["same_line", "even"] and letter(selection[0]) == "L" and not ConstrainAll.same_direction(view.lines, selection):
+			continue
 		if not fit(t).is_empty():
 			out.append(t)
 	if selection.any(func(r: Dictionary) -> bool: return view.types.get(int(r.get("geo", 0))) == "spline"):
@@ -1084,6 +1091,11 @@ func _ask_corner(cut: bool, r: Array) -> void:
 		ui.exec(c))
 
 func _apply(t: String, r: Array) -> void:
+	if many.uses(t, r):
+		many.apply(t, r)
+		selection.clear()
+		_dirty = true
+		return
 	if t in ["distance_x", "distance_y"]:
 		_ask_distance(t, r)
 		return

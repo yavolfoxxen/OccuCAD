@@ -953,6 +953,11 @@ SolveResult Sketch::solveValues(const std::map<std::string, double>& vars, const
                 });
                 break;
             }
+            case Con::Even:
+                if (GCS::Point* pc = point(k.c); pa && pb && pc) equation({*pa, *pb, *pc}, {}, tag, [](const double* v) { return std::hypot(v[2] - v[0], v[3] - v[1]) - std::hypot(v[4] - v[2], v[5] - v[3]); });
+                else if (GCS::Line* lc = line(k.c); lb && (pa || la) && (pc || lc)) equation({pa ? *pa : la->p1, pc ? *pc : lc->p1, lb->p1, lb->p2}, {}, tag, [](const double* v) { const double p[6] = {v[0], v[1], v[4], v[5], v[6], v[7]}, q[6] = {v[2], v[3], v[4], v[5], v[6], v[7]}; return beside(p) + beside(q); });
+                else ok = false;
+                break;
             case Con::Across: if ((ok = pa && lb)) { *d /= 2; sys.addConstraintP2LDistance(*pa, *lb, d, side(k, *pa, *lb), tag); } break;
             case Con::ArcLength: case Con::ArcAngle: {
                 const Geometry* g = geo(k.a.geo); if (!(ok = g && g->type == Geo::Arc && k.a.pos == Edge)) break;

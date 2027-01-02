@@ -379,7 +379,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             if (const Geometry *g = s.geo(ref(c, "a").geo), *h = s.geo(ref(c, "b").geo); g && h && g->type != Geo::Line && h->type != Geo::Line && g->type != Geo::Point && h->type != Geo::Point
                 && std::hypot(g->v[0] - h->v[0], g->v[1] - h->v[1]) > 1e-6) bad("This constraint cannot use the selected geometry");
         Ref ra = ref(c, "a"), rb = ref(c, "b");
-        if (t >= Con::Gap) { auto line = [&](Ref r) { const Geometry* g = s.geo(r.geo); return r.pos == Edge && (r.geo < 0 || (g && g->type == Geo::Line)); }; auto single = [&](Ref r) { const Geometry* g = s.geo(r.geo); return r.pos != Edge || (g && g->type == Geo::Point); }; if (rb.geo && (line(ra) || (single(rb) && !line(rb)))) std::swap(ra, rb); }   // The line or the circle is the second one.
+        if (t >= Con::Gap && dim) { auto line = [&](Ref r) { const Geometry* g = s.geo(r.geo); return r.pos == Edge && (r.geo < 0 || (g && g->type == Geo::Line)); }; auto single = [&](Ref r) { const Geometry* g = s.geo(r.geo); return r.pos != Edge || (g && g->type == Geo::Point); }; if (rb.geo && (line(ra) || (single(rb) && !line(rb)))) std::swap(ra, rb); }   // The line or the circle is the second one.
         if (ra.geo && ra.geo == rb.geo && ra.pos == rb.pos) bad("This constraint cannot use the selected geometry");   // The same element two times
         if (t == Con::Tangent && ra.pos == Edge && rb.pos == Edge) {   // Two curves with a common end: the end is where they touch.
             const Geometry *g = s.geo(ra.geo), *h = s.geo(rb.geo);
@@ -388,7 +388,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         }
         int id = s.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); s.cons.back().reference = reference; SolveResult r = s.solve(v);
         if (!reference && (!r.ok || r.redundant.size() > oldRedundant)) {   // A size that the app made goes away.
-            Sketch q = *old; if (const auto gone = q.dropWeak(s.cons.back(), v); !gone.empty()) { const int n = q.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); if (const SolveResult z = q.solve(v); z.ok && z.redundant.size() <= oldRedundant) { s = q; id = n; r = z; out["removed"] = gone; } }
+            Sketch q = *old; if (const auto gone = q.dropWeak({s.cons.back()}, v); !gone.empty()) { const int n = q.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); if (const SolveResult z = q.solve(v); z.ok && z.redundant.size() <= oldRedundant) { s = q; id = n; r = z; out["removed"] = gone; } }
         }
         if (const bool known = r.ok ? r.redundant.size() > oldRedundant : !r.conflicting.empty(); known && dim && flag(c, "or_reference")) {   // The sketch controls this size already.
             if (const auto l = against(r); !l.empty()) out["with"] = l;
@@ -415,6 +415,14 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         if (op == "touching") { json l = json::array(); for (auto& t : all) { json line = json::array(), at = json::array(); for (V2 q : shapeOf(t, kind).polyline()) line.push_back(jp(q)); for (V2 q : t.at) at.push_back(jp(q)); l.push_back({{"line", line}, {"at", at}, {"radius", t.r}}); } out["solutions"] = l; return out; }
         const int i = num(c, "pick"); if (i < 0 || i >= (int)all.size()) bad("This solution does not exist");
         out["ids"] = {addTouch(s, all[(size_t)i], kind, curves, text(c, "radius"))};
+    } else if (op == "constrain_all") {
+        std::vector<Ref> refs; for (auto& r : c.at("refs")) refs.push_back({num(r, "geo"), num(r, "pos")});
+        const auto all = s.forAll(text(c, "type"), refs); if (all.empty()) bad("This constraint cannot use the selected geometry");
+        Sketch q = s; std::erase_if(q.cons, [](auto& k) { return k.weak; }); auto good = q.independentOf(all, v, 1e-6); if (good.empty()) bad("The sketch already has this constraint");
+        q = s; if (const auto gone = q.dropWeak(good, v); !gone.empty()) { s = q; out["removed"] = gone; }
+        const int first = s.nextId; const SolveResult r = s.addWishes(good, v); if (!r.ok) refuse(r);
+        json made = json::array(); for (auto& k : s.cons) if (k.id >= first) made.push_back(k.id); if (made.empty()) bad("This constraint does not agree with the other constraints");
+        out["constraints"] = made; out["left"] = (int)good.size() - (int)made.size(); now = r;
     } else if (op == "free") {   // The sizes that hold these elements become references during a pull.
         std::vector<Ref> refs; for (auto& r : c.at("refs")) refs.push_back({num(r, "geo"), num(r, "pos")});
         const auto ids = s.holds(refs, v, flag(c, "formulas"), flag(c, "only_weak")); out["constraints"] = ids; if (ids.empty()) return out;

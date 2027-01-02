@@ -69,7 +69,8 @@ enum class Con : int {
     // File version 18. Refer to edge_dims.h.
     Gap, Far,             // a is a point, a circle or an arc, b is a line, a circle or an arc: the distance of the nearest or the farthest edges
     Across,               // a is a point, b is an axis: two times the distance
-    ArcLength, ArcAngle
+    ArcLength, ArcAngle,
+    Even                  // File version 19. Three points: the distances from a to b and from b to c are equal. Or b is a line, and a and c are at equal distances on its two sides.
 };
 struct Constraint {
     int id = 0;
@@ -154,7 +155,8 @@ struct Sketch {
     Completed complete(const std::map<std::string, double>& vars, const std::set<int>& ids, bool constraints, bool sizes);
     std::vector<int> holds(const std::vector<Ref>& refs, const std::map<std::string, double>& vars, bool formulas, bool onlyWeak) const;
     SolveResult holdAgain(const std::set<int>& ids, const std::map<std::string, double>& vars, double step);
-    std::vector<int> dropWeak(const Constraint& add, const std::map<std::string, double>& vars);
+    Wish forAll(const std::string& type, std::vector<Ref> refs) const;   // See constrain_all.cpp.
+    std::vector<int> dropWeak(const Wish& add, const std::map<std::string, double>& vars);
     SolveResult addWishes(const Wish& wish, const std::map<std::string, double>& vars); // Solves, then adds each constraint that removes a free movement.
     bool trimSpline(const Geometry& o, V2 p);
     bool trimEllipse(const Geometry& o, V2 p);

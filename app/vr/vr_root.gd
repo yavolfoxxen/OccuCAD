@@ -263,6 +263,7 @@ func _build() -> void:
 	sketch.sizes.ui = self
 	sketch.free_pull.ui = self
 	sketch.touch.ui = self
+	sketch.many.ui = self
 	part.ui = self
 	feature_table.ui = self
 	sketch_dims.ui = self
@@ -545,7 +546,7 @@ func can(id: String) -> bool:
 func _on_hand_panel(id: String) -> void:
 	if id in mine.tools(mode_name()) and not can(id):
 		toast(need(id), true)
-	else:
+	elif not (active != 0 and added_mode() == null and sketch.tool == "select" and sketch.many.remove(id)):
 		action(id)
 
 ## The reason why a tool is dim.
@@ -1715,6 +1716,8 @@ func _show_prompt(dt: float) -> void:
 		bad = false
 	var flags := {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "free_pull": sketch.free_pull.mode > 0, "snap_types": not sketch.snaps.off.is_empty() or sketch.model.on, "magnifier": magnifier.on,
 		"no_undo": not (mode.can_undo if mode != null else state.get("can_undo", false)), "no_redo": not (mode.can_redo if mode != null else state.get("can_redo", false))}
+	if active != 0 and mode == null and sketch.tool == "select":
+		flags.merge(sketch.many.on())
 	if int(state.get("marker", 0)) != 0 and active == 0 and mode == null:
 		flags["note"] = "Later features are hidden. Open the history to show them."
 	var wrong := errors.wrong()

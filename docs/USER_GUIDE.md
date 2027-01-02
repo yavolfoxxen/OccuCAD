@@ -115,7 +115,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Box | Corner box, Centre box, Polygon, Slot. In "Centre box": Centre box, Box at an angle. In "Slot": Slot, Curved slot |
 | Curve | 3-point arc, Extend, Spline, Picture, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points. In "Picture": Picture, Picture edges, Measure picture |
 | Dimension | Length, distance, diameter, radius or angle. Also from the edge of a circle, and along an arc |
-| Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
+| Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same (Same point, Same line, Same centre, Equal distances), Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Trim": Trim, Split. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. In "Turn": Turn, Scale. |
 | Finish sketch | Closes the sketch. "Pad", "Pocket", "Revolve" and "Hole" also do this. |
 
@@ -710,6 +710,7 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 - "Complete sketch" on the hand panel adds the constraints and sizes that are missing, with the sizes of now. Pull the trigger to keep them, or push B. Then change the sizes that are not correct. If you add a different size, the app removes one of its own sizes.
 - "All sizes" on the hand panel shows a table. Change as many sizes as you want, then push OK. Use "Keep proportions" for the first correct size of a rough sketch.
 - "Free pull" on the hand panel lets you pull elements that have a size. At the end, the size has the new value, in steps of 1 mm or less. Hold the grip for steps of 0.1 mm.
+- A constraint can use all selected elements, for example five parallel lines. The first one is the master. The hand panel marks a constraint that is already there. Push it again to remove it.
 - To select many elements, stop the tool with B. Then pull the trigger on an empty area and move the hand to make a box.
 - To select a full chain of lines, pull the trigger two times fast on one of them.
 

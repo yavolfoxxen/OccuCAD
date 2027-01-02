@@ -27,6 +27,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
+| `20` | A sketch with the constraint type 23, also in an inserted part |
 | `19` | A sculpture with `format` 4 (paint) |
 | `18` | A sketch with a guide line or a guide point of a `datum`. A sketch with a constraint type from 18 to 22. A fillet with `radius2`, a `linear` with `count2`, `both` or `full`, or a pattern with `skip`. Also in an inserted part |
 | `17` | A `datum`, a feature or a sketch that uses one, or a solid with `frame` |
@@ -179,7 +180,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | 16 | `rotated`. `v` is the angle of the copy in degrees. | 17 | `shifted`. `v` is the number of steps from the initial curve. |
 | 18 | `gap` | 19 | `far` |
 | 20 | `axis_diameter` | 21 | `arc_length` |
-| 22 | `arc_angle` | | |
+| 22 | `arc_angle` | 23 | `even` |
 
 ## Rules for changes
 

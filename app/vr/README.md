@@ -137,6 +137,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `size_table.gd` | "All sizes": the table with the sizes of the open sketch |
 | `free_pull.gd` | "Free pull": the sizes that change during a pull |
 | `touch_tool.gd` | "Tangent circle", "Tangent arc" and "Tangent line" |
+| `constrain_all.gd` | One constraint for all selected elements, and the marks of the constraints that are there |
 | `dimension_types.gd` | The types of a dimension: from the centre or the edge of a circle, the sizes of an arc, the diameter to an axis |
 | `snap_types.gd` | "Snap types": a switch for each type of snap |
 | `model_lines.gd` | "Model geometry": shows the edges of the solids in a sketch, for selection |
