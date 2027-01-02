@@ -68,6 +68,7 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
+#include <numbers>
 #endif
 using namespace vrcad;
 static int failed = 0, checks = 0;
