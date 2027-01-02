@@ -1,0 +1,45 @@
+diff --git a/src/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ChFi3d/ChFi3d_Builder_C1.cxx
+index 38717a4..2bae0f7 100644
+--- a/src/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -936,7 +936,7 @@ void ChFi3d_Builder::PerformOneCorner(const Standard_Integer Index,
+       GeomAdaptor_Curve         cur1(Ctrim->BasisCurve());
+       GeomAdaptor_Curve         cur2(Cc);
+       Extrema_ExtCC             extCC(cur1, cur2);
+-      if (extCC.IsDone() && extCC.NbExt() != 0)
++      if (extCC.IsDone() && !extCC.IsParallel() && extCC.NbExt() != 0) // Changed by the OccuCAD contributors on 2027-01-02: parallel curves have a distance, but no points.
+       {
+         Standard_Integer imin     = 0;
+         Standard_Real    distmin2 = RealLast();
+@@ -1375,7 +1375,7 @@ void ChFi3d_Builder::PerformOneCorner(const Standard_Integer Index,
+       BRepLib_MakeEdge  Bedge(zob3d);
+       TopoDS_Edge       edg = Bedge.Edge();
+       BRepExtrema_ExtCC extCC(edgecouture, edg);
+-      if (extCC.IsDone() && extCC.NbExt() != 0)
++      if (extCC.IsDone() && !extCC.IsParallel() && extCC.NbExt() != 0) // Changed by the OccuCAD contributors on 2027-01-02: parallel curves have a distance, but no points.
+       {
+         for (Standard_Integer i = 1; i <= extCC.NbExt() && !intcouture; i++)
+         {
+@@ -4581,7 +4581,7 @@ void ChFi3d_Builder::IntersectMoreCorner(const Standard_Integer Index)
+       GeomAdaptor_Curve         cur1(Ctrim->BasisCurve());
+       GeomAdaptor_Curve         cur2(Cc);
+       Extrema_ExtCC             extCC(cur1, cur2);
+-      if (extCC.IsDone() && extCC.NbExt() != 0)
++      if (extCC.IsDone() && !extCC.IsParallel() && extCC.NbExt() != 0) // Changed by the OccuCAD contributors on 2027-01-02: parallel curves have a distance, but no points.
+       {
+         Standard_Integer imin     = 0;
+         Standard_Real    dist2min = RealLast();
+diff --git a/src/Extrema/Extrema_ExtCC.cxx b/src/Extrema/Extrema_ExtCC.cxx
+index 9078764..1f3ea68 100644
+--- a/src/Extrema/Extrema_ExtCC.cxx
++++ b/src/Extrema/Extrema_ExtCC.cxx
+@@ -334,7 +334,8 @@ Standard_Integer Extrema_ExtCC::NbExt() const
+ 
+ void Extrema_ExtCC::Points(const Standard_Integer N, Extrema_POnCurv& P1, Extrema_POnCurv& P2) const
+ {
+-  if (N < 1 || N > NbExt())
++  // Changed by the OccuCAD contributors on 2027-01-02: parallel curves have a distance, but no points. The program stopped here.
++  if (N < 1 || N > NbExt() || 2 * N > mypoints.Length())
+   {
+     throw Standard_OutOfRange();
+   }
