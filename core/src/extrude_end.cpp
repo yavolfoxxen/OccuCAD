@@ -88,7 +88,7 @@ TopoDS_Shape extrudeToCurved(const TopoDS_Shape& f, const gp_Dir& d, const TopoD
         int side = 0; double h = 0;
         for (const TopoDS_Shape& q : {TopoDS_Shape(face), full}) if (!side && !q.IsNull()) {
             const auto up = hits(q, m, d), down = hits(q, m, d.Reversed()); if (up.empty() && down.empty()) continue;
-            side = down.empty() ? 1 : up.empty() ? -1 : want ? want : up[0] <= down[0] ? 1 : -1; h = side > 0 ? up[0] : down[0];
+            side = down.empty() ? 1 : up.empty() ? -1 : want; h = side > 0 ? up[0] : down[0];
         }
         if (!side) fail("The face must be in front of the sketch, not at its side");
         const gp_Pln plane(a); const double all = areaOf(f); double first = 0;

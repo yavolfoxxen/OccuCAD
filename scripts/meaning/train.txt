@@ -162,6 +162,7 @@ sweep: follow the path with this shape; push the sketch along a curve; move the 
 sweep_cut: cut along a path; cut a groove along the edge; channel that follows the curve; seal groove; gasket channel; remove material along the path; cable channel cut along a line
 symmetric: make both points equally far from the line; same distance on both sides of the line; mirror these points; balanced around the line; symmetrical points; equal on both sides
 tangent: make the line touch the circle; smooth connection between line and arc; line just touches the curve; no kink between them; flow into the arc; touch without crossing
+to_next: extrude until it hits something; go as far as the next wall; stop when it touches the other part; make it reach the next surface; cut only through this wall; extend it to the closest face; pull it up to the next solid
 taper: make the pad narrower at the top; extrude with an angle; sides should lean in; sloped sides; give the pocket slanted walls; pyramid shape from the pad; narrower toward the end
 text: write on it; add letters; engrave a name; label; put words on this; emboss a word; type some text; add a number to the part; write hello; raised letters; carve my initials; sign with writing
 thin_walls: are the walls thick enough; check the wall thickness; find places that are too thin; which walls will break; too thin for my printer; show weak places; wall thickness check

@@ -42,6 +42,7 @@ tests/lesson_test
 tests/hole_places_test
 tests/post_tool_test
 tests/screw_tool_test
+tests/extrude_end_test
 tests/same_hole_test
 tests/autosave_retry_test
 tests/recover_parts_test

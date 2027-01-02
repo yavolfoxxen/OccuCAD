@@ -1,5 +1,6 @@
 # Test sentences. Do not use them for the training. Format: tool: sentence; sentence
 [part]
+to_next: extend until it meets the next body
 datum_plane: i want a plane to work on above the top; plane at an angle from this edge
 datum_axis: give me the middle line of this hole
 datum_point: put a point at this corner to measure from

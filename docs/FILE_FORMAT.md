@@ -29,7 +29,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
-| `20` | `screws`, `measures`, or `views`. `screws` also in an inserted part |
+| `20` | `screws`, `to_next`, `to_round`, a pad or a pocket with `begin`, `begin_sig` or `begin_datum`, `measures`, or `views`. Without the last two, also in an inserted part |
 | `19` | A sculpture with `format` 4 (paint) |
 | `18` | A sketch with a guide line or a guide point of a `datum`. A sketch with a constraint type from 18 to 22. A fillet with `radius2`, a `linear` with `count2`, `both` or `full`, or a pattern with `skip`. Also in an inserted part |
 | `17` | A `datum`, a feature or a sketch that uses one, or a solid with `frame` |

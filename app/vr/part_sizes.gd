@@ -31,6 +31,18 @@ func _ask_taper() -> void:
 		part.data["taper"] = e
 		part._pull_from = null, "\u00b0")   # The pull continues from the same length.
 
+## The pad or the pocket that the user pulls now, or a finished one, stops at the next face.
+func to_next() -> void:
+	if not part.can("to_next"):
+		ui.toast("Select a face of a pad or a pocket first.", true)
+	elif part.tool == "select":
+		if ui.exec({"cmd": "feature.edit", "feature": part.target(), "to_next": true}).get("ok", false):
+			ui.toast("The shape stops at the next face.")
+			ui.tick(0.6)
+	else:
+		part.side = part.TO_NEXT
+		part._pull_done("")
+
 ## Asks for the thickness of a pad or a pocket along the lines of the sketch. Then the pull starts.
 func _ask_wall(size: String = "") -> void:
 	var a: Array = part.ASK["thin"]

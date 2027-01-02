@@ -261,7 +261,7 @@ If the position is known, `picture.copy`, and `feature.edit` with `offset`, chan
 
 | `type` | Fields |
 |---|---|
-| `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket). As an alternative to `length`: `to_body` and `to_face` (see "Up to a face"). For the second direction: `length2`, `through2`, `to_body2` and `to_face2` (see "Two directions"). |
+| `pad`, `pocket` | `sketch`, `length`, `reversed`, `symmetric`, `through` (pocket). As an alternative to `length`: `to_body` and `to_face` (see "Up to a face"), or `to_next`. For a different start: `begin`, `begin_face` and `begin_body`, or `begin_datum`. For the second direction: `length2`, `through2`, `to_body2` and `to_face2` (see "Two directions"). |
 | `revolve`, `groove` | `sketch`, `axis` (Ref of a line in the sketch, or -1, -2), `angle` (360 if you do not give it), `reversed`, `angle2` (optional: an angle in the opposite direction; the two angles together are 360 or less) |
 | `pad`, `pocket` as a wall | Also `thin` (expr) and `thin_side` (`both`, `one` or `other`; `both` if you do not give it). `one` is to the left of the line. The sketch can have open ends, and all its lines become walls. `areas` does not operate with it. `thin` = "" makes a full shape again. |
 | `pad`, `pocket` with inclined sides | Also `taper` (expr, degrees from -80 to 80). See "Inclined sides". |
@@ -727,7 +727,7 @@ A cut that removes no material shows an error.
 
 #### Up to a face
 
-`to_face` is the number of a flat face, and `to_body` is its body. The core finds the direction and the length, and the solid stops at the plane of the face. The face can be inclined. The core keeps the face, not its number, so the length stays correct when a size changes. `feature.edit` accepts the same two fields. To remove the face, give `length` or `through`. In the state, `to_face` is `true` for these features, and there is no `length`. `gap` is an `expr` for the distance that stays before the face, for example 0.2. A negative value goes into the face.
+`to_face` is the number of a face, and `to_body` is its body. The core finds the direction and the length, and the solid stops at the plane of the face. The face can be inclined. The core keeps the face, not its number, so the length stays correct when a size changes. `feature.edit` accepts the same two fields. To remove the face, give `length` or `through`. In the state, `to_face` is `true` for these features, and there is no `length`. `gap` is an `expr` for the distance that stays before the face, for example 0.2. A negative value goes into the face.
 
 #### Nuts and inserts
 
@@ -753,6 +753,29 @@ A hole with `nut` = `start` cannot have a `head`. With `fit` = `insert`, the hol
 - The slot of a nut is open to the middle of all posts. `nut_angle` turns it, in degrees.
 
 The holes also cut a wall that is in a post. Two posts that are too near to each other give an error. `op` can be `add` or `new`.
+
+#### Up to a curved face
+
+`to_face` and `to_face2` can also be a cylinder, a cone, a ball, a ring or a free face. The shape stops at the full surface, for example at the full cylinder of a round edge. If the surface is on the two sides of the sketch, `reversed` selects the side. `gap` is at a right angle to the surface. If the surface does not close the shape, the feature has an error.
+
+#### Up to the next face
+
+`to_next` (true) replaces `length`. `reversed` selects the side.
+
+- A pad stops where it touches a solid. It can be a different solid than the one that the pad joins. Construction solids do not stop it.
+- A pocket stops where its solid ends, for example at the inner side of a wall.
+- A small object in the way does not stop the shape. The shape goes around it, to the face that closes the full shape.
+- `gap` is along the direction of the pull.
+
+#### The start of a pad or a pocket
+
+Without these fields, the shape starts at the sketch. A new field replaces the one before. The length starts at the new place.
+
+- `begin`: an `expr`, the distance from the sketch in the direction of the pull. A negative value goes to the other side.
+- `begin_face` and `begin_body`: a flat face that is parallel to the sketch. In the state, `begin_face` is `true`.
+- `begin_datum`: a construction plane that is parallel to the sketch.
+
+`begin` = "" puts the start back at the sketch. A start is not possible together with `symmetric` or a second direction: the last one that you give stays.
 
 #### Screw connection
 

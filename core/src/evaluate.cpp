@@ -571,14 +571,15 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         auto make = [&](double from, double to) { return lean == 0 ? extrude(face, a.Direction(), from, to) : taper(face, a, from, to, lean); };
         const bool cut = f.type == "pocket", second = p.contains("length2") || flag(p, "through2") || p.contains("to_sig2") || p.contains("to_datum2");
         // The end at a face gives its solid. The other ends give only their distance along the normal of the sketch.
+        const int way = flag(p, "reversed") != cut ? -1 : 1;
         auto atFace = [&](const char* body, const char* key, const char* gap, double& h) {
             const char* const on = body[7] ? "to_datum2" : "to_datum"; if (p.contains(on)) return extrudeTo(face, a.Direction(), datumFace(datum(on, 0)), p.contains(gap) ? value(p, gap, vars) : 0, &h, lean);
             const int end = bodyOf(body); const TopoDS_Shape& b = s.bodies.at(end); int i = faceOf(b, p, key, s.now, end, s.moves);
             if (!i) bad("The face at the end was not found");
             const FaceInfo q = faceInfo(b, i); const double off = p.contains(gap) ? value(p, gap, vars) : 0; if (q.planar) return extrudeTo(face, a.Direction(), q, off, &h, lean);
-            return extrudeToCurved(face, a.Direction(), subFace(b, i), off, body[7] ? (to > 0 ? -1 : 1) : flag(p, "reversed") ? (cut ? 1 : -1) : 0, &h, lean);
+            return extrudeToCurved(face, a.Direction(), subFace(b, i), off, body[7] ? (to > 0 ? -1 : 1) : way, &h, lean);
         };
-        const int way = flag(p, "reversed") != cut ? -1 : 1; TopoDS_Shape one;
+        TopoDS_Shape one;
         if (p.contains("begin") || p.contains("begin_sig") || p.contains("begin_datum")) {   // The start is not at the sketch. The full shape moves there.
             double by = 0;
             if (p.contains("begin")) { by = value(p, "begin", vars); double h = way; if (by && (p.contains("to_sig") || p.contains("to_datum"))) atFace("to_body", "to_sig", "gap", h); if (h < 0) by = -by; }
