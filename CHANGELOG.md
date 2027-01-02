@@ -2,7 +2,7 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.29.0 (2027-01-02)
 
 - "Model geometry" shows the lines, corners, middles and centres of the model in a sketch, in violet. Push A for a short time to show or hide them. Select them for a constraint, a size or a mirror. They follow the solid. No person tested this in a headset (#641).
 - "Snap types" on the hand panel has a switch for each type of snap, for example tangent, middle or grid. The switches stay set. "Solid snap" is now in this table (#641).
