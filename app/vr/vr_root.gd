@@ -42,6 +42,7 @@ const JointEditor := preload("joint_editor.gd")
 const ThinWalls := preload("thin_walls.gd")
 const FrameTimes := preload("frame_times.gd")
 const Shaders := preload("shaders.gd")
+const AppLog := preload("res://app_log.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const MeshEditor := preload("res://mesh/mesh_editor.gd")
@@ -245,6 +246,7 @@ func _build() -> void:
 	real_size.ui = self
 	errors.ui = self
 	part_files.ui = self
+	part_files.slow.ui = self
 	older.ui = self
 	quarter_turn.ui = self
 	exchange.ui = self
@@ -343,6 +345,7 @@ func _build() -> void:
 	small.scale = Vector3.ONE * 0.001
 	small.visible = true
 	_warm.add_child(small)
+	part_files._picture.prepare()
 	_bar = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 0.008)
@@ -561,6 +564,11 @@ func action(id: String) -> void:
 			errors.open()
 		"undo", "redo":
 			mesh.stop()
+			if not _has_step(id):
+				var k: Array = hand_labels._names(off)   # The two buttons are near each other.
+				toast("There is nothing to redo. %s: undo" % k[0] if id == "redo" else "There is nothing to undo.", true)
+				AppLog.write("There is nothing to %s" % id)
+				return
 			var was := part_files._signature()
 			if exec({"cmd": id}).get("ok", false):
 				# After Undo, the removed step is the next Redo step. After Redo, it is the next Undo step.
@@ -1328,6 +1336,7 @@ func frame(dt: float) -> void:
 	if transfer.lost(dt):
 		message("There is no file from the selector", "The headset did not give the file to the app. Open the selector again. If it does not operate, connect the USB cable and copy the file to the folder of the parts: %s" % part_files._path("").trim_prefix("/storage/emulated/0/"),
 			[["Try again", exchange._pick_file, Color("20734a")], ["Close", func() -> void: table.visible = false]])
+	part_files.slow.update()
 	left.update(dt)
 	right.update(dt)
 	_toast_t -= dt

@@ -254,6 +254,8 @@ func _notification(what: int) -> void:
 		_frame_at = 0
 	# The headset can stop the app at any time after a pause.
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		if _vr != null and _vr.get("part_files") != null:
+			_vr.part_files.slow.finish()
 		_read_save_status()
 		if _save_timer > 0.0 or _changed:
 			_save_timer = 0.0
@@ -264,6 +266,12 @@ func _notification(what: int) -> void:
 # With "background", a different thread writes the file, because a part with a large mesh needs much time.
 func _autosave(background := true) -> void:
 	_save_wait = 0.0
+	var files: Object = _vr.get("part_files") if _vr != null else null
+	if files != null and files.slow.busy():   # The user saves the part. Refer to vr/slow_save.gd.
+		if background:
+			_save_timer = 0.5
+			return
+		files.slow.finish()
 	# A file from a different program can stop the app. Keep the part before the import until the file is read.
 	if _vr != null and _vr.get("importing") != 0:
 		_save_timer = AUTOSAVE_DELAY
@@ -286,6 +294,12 @@ func _autosave(background := true) -> void:
 			if cad.has_method("save_status"):
 				cad.call("save_status")   # The file now has the current part. An earlier error does not need a new save.
 			_save_retry = 0.0
+
+
+## True if an automatic save in the other thread is not complete.
+func saving() -> bool:
+	_read_save_status()
+	return _save_check
 
 
 func _read_save_status() -> void:

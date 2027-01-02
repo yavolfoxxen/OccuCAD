@@ -2,6 +2,12 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- "Save" of a part with a sculpture or a picture does not stop the picture of the headset (#571). No person tested this in a headset.
+- The first solid and the first save do not stop the picture, because the app prepares them at the start (#571). No person tested this in a headset.
+- The texts at X and Y tell which step Undo or Redo changes. If there is no step for Y, the app tells that X is Undo (#571). No person tested this in a headset.
+
 ## 0.24.0 (2027-01-02)
 
 - Correction: in a sketch, "Same point" on the ends of the two axes of an ellipse made the ellipse almost zero. Now the app refuses it.

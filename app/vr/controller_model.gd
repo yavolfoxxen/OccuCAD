@@ -53,6 +53,13 @@ static func materials() -> Array[Material]:
 		_through.albedo_color = Color(U.C_ACCENT, 0.4)
 	return [_usual, _marked, _through]
 
+## The mesh of one button, for Shaders.warm()
+static func button_mesh() -> Mesh:
+	var m: Node = (load("res://vr/controllers/left.glb") as PackedScene).instantiate()
+	var out: Mesh = (m.find_child("x_button") as MeshInstance3D).mesh
+	m.free()
+	return out
+
 ## The position of a node in this node, also before it is in the scene
 func _place(n: Node3D) -> Transform3D:
 	var t := n.transform

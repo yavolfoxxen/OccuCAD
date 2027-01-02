@@ -271,8 +271,10 @@ func off_lines() -> PackedStringArray:
 	elif ui.active != 0:
 		l.append("Thumbstick left or right: %s" % ["free direction", "horizontal", "vertical"][ui.sketch.axis])
 	l.append("Thumbstick, push in: %s the view" % ("unlock" if ui.view.locked else "lock"))
-	l.append("%s: undo" % n[0])
-	l.append("%s: redo" % n[1])
+	for i in 2:   # The name of the step prevents a push on the incorrect button.
+		var id: String = ["undo", "redo"][i]
+		var what := str(ui.state.get(id + "_name", "")) if ui._mode() == null else ""
+		l.append("%s: %s" % [n[i], "nothing to " + id if not ui._has_step(id) else id + ("" if what == "" else " " + what.left(24))])
 	if ui.off == ui.left:
 		l.append("Menu: help.  Hold: in front of me")
 	return l
