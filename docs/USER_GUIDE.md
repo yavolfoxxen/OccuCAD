@@ -1100,6 +1100,13 @@ If you know Blender:
 | S, Z, 0 | "Scale elements" for only Z, with 0 % |
 | To Circle | "Make circle" |
 | Poke Faces | "Point in face" |
+| H, Shift H, Alt H | "Hide elements", "Hide others", "Show hidden" |
+| Spin, Screw | "Spin" |
+| V | "Rip" |
+| P | "Separate" |
+| Solidify | "Thicken" |
+| Shear, To Sphere | "Lean", "Make ball" |
+| Checker Deselect | "Select every second" |
 
 A mesh must be closed, or it is not a solid. Open edges are red. "Show open edges" selects them. "Close holes" closes all holes, and "Fill" closes one hole.
 

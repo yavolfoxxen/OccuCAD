@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- More mesh tools: a round "Bevel" (thumbstick up), "Spin", "Thicken", "Wire frame", "Fill with grid", "Rip", "Separate", "Bend", "Twist", "Taper", "Lean", "Make ball", "Select similar", "Select every second", "Hide elements", "Hide others" and "Show hidden". No person tested this in a headset.
 - Mesh tools, similar to Blender: "Slide" (points and edges), "Knife", "Make circle", "Point in face", "Make triangles", "Select path", "Select flat area", "Select border", "Select corner edges" and "Select with ball". No person tested this in a headset.
 - In a mesh, pull the trigger two times quickly to select a loop of points, edges or faces. No person tested this in a headset.
 - The spoken word "knife" in a mesh now starts "Knife". Say "slice" or "cut with plane" for the plane.

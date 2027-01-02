@@ -8,7 +8,7 @@ No person has tested the mesh tools in a headset. The distances and the speed fo
 
 | Folder | Contents |
 |---|---|
-| `mesh/src/` | The library in C++. It does not use Godot or OpenCASCADE. `basic.cpp` has the shapes, the checks, the triangles and the smooth surface, `select.cpp` the selection and the movement, `tools.cpp` the tools, and `more.cpp` the slide, the knife, the circle and more types of selection. |
+| `mesh/src/` | The library in C++. It does not use Godot or OpenCASCADE. `basic.cpp` has the shapes, the checks, the triangles and the smooth surface, `select.cpp` the selection and the movement, `tools.cpp` the tools, `more.cpp` the slide, the knife, the circle and more types of selection, and `build.cpp` the spin, the plates, the grid, the rip and the forms. |
 | `mesh/gdext/` | The node `VrMesh`: commands and display. It is in the same file as `VrCad`. |
 | `mesh/tests/` | Tests of the library. `mesh_tests 500 1` does 500 random tests from number 1, and measures the speed. |
 | `core/src/cage.cpp` | The feature `mesh` of the CAD core: it makes a solid from the mesh |
@@ -48,6 +48,10 @@ All commands that change the mesh use the selection, and then select their resul
 | `select.path` | | Adds the shortest path between the last two elements that `select` added |
 | `select.flat` | `angle` (5 degrees) | The connected faces that have the direction of a selected face |
 | `select.corners` | `angle` (30 degrees) | All edges with a larger angle between their faces |
+| `select.similar` | `part` (0.05) | Elements with the same number of edges, length or area. `part` is the permitted difference. |
+| `select.second` | | Keeps every second element, counted from the last one that `select` added |
+| `hide` | `others` | Hides the faces that use a selected element, or with `others` all other faces. Hidden faces are not in the pictures, the selection and the result of `pick`. A hidden face that a tool changes becomes visible. |
+| `show` | | Shows all faces. `count`: the number of faces that were hidden |
 | `select.border` | | The edges around the selected faces |
 | `select.open` | | Selects the open edges. `count` |
 | `selection` | | `middle`, `normal`, `box`, `length` (of one edge), `items` (of points), `sharp` (of edges) |
@@ -65,7 +69,7 @@ All commands that change the mesh use the selection, and then select their resul
 | `cmd` | Fields | Function and result |
 |---|---|---|
 | `extrude`, `inset` | `distance`, `each` | `each`: each face separately |
-| `bevel` | `distance` | |
+| `bevel` | `distance`, `steps` (1) | `steps`: 2 or more for a round bevel |
 | `bevel.most` | | `value`: the largest distance that is possible |
 | `loop` | `edge`, `cuts`, `position` | New edges around the mesh. `position` is from 0 to 1, only for one cut. |
 | `loop.lines` | `edge`, `cuts`, `position` | `lines`: the preview of `loop` |
@@ -73,6 +77,13 @@ All commands that change the mesh use the selection, and then select their resul
 | `knife` | `from`, and `item` or `edge` and `position` | A cut from the point `from` to a point or an edge of the same face. Without `from`, or with -1, it only adds the point. `point`: the number for the next `from`. `changed` |
 | `circle` | `radius` | Puts each closed line of points on a circle |
 | `circle.radius` | | `value`: the mean radius of the selection |
+| `spin` | `point`, `axis`, `angle`, `steps`, `rise` | Turns faces or edges about an axis. A flat mesh becomes a closed mesh. It does not use `mirror`. |
+| `thicken` | `distance` | Full pieces of the mesh. Less than 0: to the outside |
+| `wire.frame` | `distance` | Bars with this width |
+| `fill.grid` | | In place of one face, or in a hole with selected edges |
+| `rip` | | Opens the mesh at the selected edges. One side of the gap is selected. |
+| `separate` | | Takes the selected faces out. `mesh`: these faces, in the format of `get` |
+| `deform` | `form`, `axis` (0 to 2), `other`, `value` | `form`: "bend", "twist" and "lean" in degrees, "taper" and "ball" as a part of 1. `other`: bend or lean to the second side direction |
 | `poke` | | A point in the middle of each face |
 | `split.triangles` | | Divides the selected faces, or all, into triangles |
 | `cut` | `point`, `normal` | New edges where the plane goes through the mesh |

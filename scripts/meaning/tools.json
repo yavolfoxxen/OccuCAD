@@ -364,12 +364,19 @@
     "circle select"
    ]
   },
+  "mesh_bend": {
+   "about": "Bends the selection along one direction.",
+   "phrases": [
+    "bend"
+   ]
+  },
   "mesh_bevel": {
    "about": "Makes flat faces at the selected edges.",
    "phrases": [
     "bevel",
     "chamfer",
-    "round edge"
+    "round edge",
+    "round bevel"
    ]
   },
   "mesh_border": {
@@ -504,10 +511,33 @@
     "turn faces over"
    ]
   },
+  "mesh_grid": {
+   "about": "Fills a hole or a face with faces that have four corners.",
+   "phrases": [
+    "fill with grid",
+    "grid",
+    "grid fill"
+   ]
+  },
   "mesh_grow": {
    "about": "Adds the adjacent elements to the selection.",
    "phrases": [
     "select more"
+   ]
+  },
+  "mesh_hide": {
+   "about": "Hides the selected faces until you show them again.",
+   "phrases": [
+    "hide elements",
+    "hide"
+   ]
+  },
+  "mesh_hide_others": {
+   "about": "Shows only the selected faces.",
+   "phrases": [
+    "hide others",
+    "only these",
+    "isolate"
    ]
   },
   "mesh_inset": {
@@ -528,6 +558,13 @@
     "knife",
     "cut by hand",
     "cut from point to point"
+   ]
+  },
+  "mesh_lean": {
+   "about": "Moves one end of the selection to the side.",
+   "phrases": [
+    "lean",
+    "shear"
    ]
   },
   "mesh_linked": {
@@ -650,12 +687,34 @@
     "ring"
    ]
   },
+  "mesh_rip": {
+   "about": "Opens the mesh along the selected edges.",
+   "phrases": [
+    "rip",
+    "split edges"
+   ]
+  },
   "mesh_scale": {
    "about": "Makes the selected elements larger or smaller.",
    "phrases": [
     "scale elements",
     "scale",
     "resize"
+   ]
+  },
+  "mesh_second": {
+   "about": "Keeps every second element of the selection.",
+   "phrases": [
+    "select every second",
+    "every second",
+    "checker"
+   ]
+  },
+  "mesh_separate": {
+   "about": "Makes a new mesh from the selected faces.",
+   "phrases": [
+    "separate",
+    "detach"
    ]
   },
   "mesh_sharp": {
@@ -666,10 +725,25 @@
     "crease"
    ]
   },
+  "mesh_show": {
+   "about": "Shows all hidden faces again.",
+   "phrases": [
+    "show hidden",
+    "show all",
+    "unhide"
+   ]
+  },
   "mesh_shrink": {
    "about": "Removes the elements at the limit of the selection.",
    "phrases": [
     "select less"
+   ]
+  },
+  "mesh_similar": {
+   "about": "Selects all elements with a similar size.",
+   "phrases": [
+    "select similar",
+    "similar"
    ]
   },
   "mesh_slide": {
@@ -698,10 +772,42 @@
     "soft"
    ]
   },
+  "mesh_spin": {
+   "about": "Turns faces or edges about an axis and fills their way.",
+   "phrases": [
+    "spin",
+    "lathe",
+    "revolve",
+    "screw"
+   ]
+  },
   "mesh_symmetry": {
    "about": "Copies one side of the mesh to the other side.",
    "phrases": [
     "copy to other side"
+   ]
+  },
+  "mesh_taper": {
+   "about": "Makes one end of the selection smaller or larger.",
+   "phrases": [
+    "taper"
+   ]
+  },
+  "mesh_thick": {
+   "about": "Makes a plate from a surface, or walls from a closed mesh.",
+   "phrases": [
+    "thicken",
+    "make thick",
+    "make walls",
+    "solidify"
+   ]
+  },
+  "mesh_to_ball": {
+   "about": "Moves the selected points to a ball.",
+   "phrases": [
+    "make ball",
+    "to sphere",
+    "make round ball"
    ]
   },
   "mesh_triangles": {
@@ -719,11 +825,24 @@
     "rotate"
    ]
   },
+  "mesh_twist": {
+   "about": "Turns one end of the selection about its length.",
+   "phrases": [
+    "twist"
+   ]
+  },
   "mesh_weld": {
    "about": "Joins the points that are very near each other.",
    "phrases": [
     "join near points",
     "weld"
+   ]
+  },
+  "mesh_wire": {
+   "about": "Makes bars at the edges, and openings in the faces.",
+   "phrases": [
+    "wire frame",
+    "wireframe"
    ]
   }
  },
