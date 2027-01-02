@@ -5316,7 +5316,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"faces after two changes", facesAfterTwoChanges},
         {"faces of an inserted part", facesOfInsertedPart},
         {"patterned shell", patternedShell}, {"tube openings", tubeOpenings}, {"remove a shape", removeShape},
-        {"construction rules", datumRules}, {"construction uses", datumUses}, {"construction solids", frameTest},
+        {"construction rules", datumRules}, {"construction uses", datumUses}, {"construction solids", frameTest}, {"construction in a sketch", datumSketch},
         {"speed", speed},
     };
     if (n > 1 && std::string(args[1]) == "--list") { std::set<std::string> all; for (auto& [name, f] : t) if (all.insert(name).second) std::printf("%s\n", name); return 0; }
