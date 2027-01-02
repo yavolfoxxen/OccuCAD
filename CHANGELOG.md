@@ -5,9 +5,12 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 ## Not released
 
 - "Did you mean...?" understands many more words of your own, for example "something to cover the box" for "Lid". A small word model (3 MB) compares the meaning in the headset, without internet. It does not know the tools for meshes, scans, joints and the print plate yet. No person tested this in a headset (#580).
+- Correction: "Shell" operates on a ball with flat sides, also if the sides are not horizontal (#575).
 - Correction: a feature, also one that does not work, cannot damage the solids of the earlier steps. Before, a later change could then give an incorrect solid, and Undo did not correct it (#582).
 - Correction: if all sizes changed together, a fillet or a sketch could move to a different flat face with the old height.
 - Correction: after you hid and showed a groove, "Fill with pattern" could move to the other half of the round face.
+- "From network" in the table "Import" gets files from the browser of a PC or a phone in the same network (#188). The app now has the Android permission for network connections. It opens a connection only after your command. No person tested this in a headset.
+- "OccuCAD diagnostics" 1.16.0: the report shows the time of slow clay commands (#510).
 
 ## 0.26.0 (2027-01-02)
 

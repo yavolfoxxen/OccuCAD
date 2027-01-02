@@ -891,6 +891,23 @@ To get a file:
 
 If the app stays dark after you select the file, push the Meta button. On some headsets, the selector does not give the file to the app. The app then tells you, and you can use the USB cable. No person has tested this function in a headset.
 
+### Get files from a PC or a phone
+
+The PC or the phone must be in the same network as the headset.
+
+1. In the app, open the Files panel. Push "Import", then "From network", then "Start the page".
+2. Type the address from the table in the browser of the PC or the phone. Then type the code of 6 digits.
+3. Select the files on the page, or pull them to it. Do not take the headset off during the copy.
+4. Push "Import" or "Open" beside the new file in the table.
+
+From a command line, you can also use `curl -T part.step http://<address>/<code>/`.
+
+A new file does not replace a file of the app. It gets a number in its name. The page stops 1 minute after you close the table. Then the code stays the same until you close the app.
+
+**CAUTION: The connection has no encryption. A person in the same network can read the files during the copy. Do not use the page in a public network.**
+
+No person has tested this function in a headset.
+
 ### Automatic save and the USB cable
 
 The app also saves the current part automatically and opens it at the next start. If the app cannot write the file, it shows a message and tries again, also when you do not change the part.
