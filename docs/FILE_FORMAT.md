@@ -27,10 +27,12 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
+| `19` | A sculpture with `format` 4 (paint) |
+| `18` | A sketch with a guide line or a guide point of a `datum`. A sketch with a constraint type from 18 to 22. A fillet with `radius2`, a `linear` with `count2`, `both` or `full`, or a pattern with `skip`. Also in an inserted part |
 | `17` | A `datum`, a feature or a sketch that uses one, or a solid with `frame` |
 | `16` | A `remove`, also in an inserted part |
 | `15` | An expression with `floor`, `ceil`, `round`, `min` or `max`, or a `gear` with `mate`, `helix`, `herringbone`, `rack` or `bevel`, or a joint with `gear` where one of the two joints is a `slide`, also in an inserted part |
-| `14` | A sketch with `faces`, also in an inserted part. A sculpture with `format` 3 or more |
+| `14` | A sketch with `faces`, also in an inserted part. A sculpture with `format` 3 |
 | `13` | A `screw_post`, also in an inserted part |
 | `12` | A `lid` with `kind` = `clips`, also in an inserted part |
 | `11` | A `wrap`, a `hinge`, a `grid_box`, or a `fill` on a round face or with the shape `grip`, also in an inserted part |
@@ -63,7 +65,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | Key in `p` | Contents |
 |---|---|
 | `edge_sigs` | The edges of a fillet or a chamfer, or the one edge of a `hinge`. `body2` is then the second solid, which the core found. See "Faces and edges" below. |
-| `sides` | Only in `now` of a chamfer with `radius2` or `angle`: for each edge, the normal `[x, y, z]` of the first face |
+| `sides` | Only in `now` of a chamfer with `radius2` or `angle`: for each edge, the normal `[x, y, z]` of the first face. For a fillet with `radius2`: the direction from the first radius to the second one |
 | `face_sigs` | The open faces of a shell, the faces of a draft, a thread, a `remove_faces` or a `move_faces`, or the one face of a `fill` or a `wrap` |
 | `shapes` | Only in `now` of a `fill`: the number of shapes |
 | `neutral_sig` | The face that does not change in a draft |
@@ -75,7 +77,10 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | `set` | Only for an import with `part`: the variables of the saved part that have a different value here. Each value is an expression with the variables of the file that contains the import. |
 | `more` | The ids of the third and the subsequent sketches of a loft. The first two are in `sketch` and `sketch2`. A loft can also have `smooth` and `closed` |
 | `taper` | The angle of the sides of a pad or a pocket, in degrees |
-| `radius2`, `angle`, `flip` | The second size or the angle of a chamfer. With `flip`, the first size is on the other face |
+| `radius2`, `angle`, `flip` | The second size or the angle of a chamfer. With `flip`, the first size is on the other face. For a fillet: `radius2` is the radius at the other end, and `flip` exchanges the ends |
+| `count2`, `step2`, `axis2` | The second direction of a `linear`. `axis2_sig` and `axis2_body` are its edge or face. Without these, the direction is at a right angle to the first one |
+| `both`, `both2`, `full` | A `linear` with copies on two sides of the source, for each direction. With `full`, `step` and `step2` are the full lengths |
+| `skip` | The copies that the user left out, each as `[i, j]`. The source is `[0, 0]` |
 | `sources` | The ids of the features that a mirror or a pattern copies, if there is more than one. With one feature, the file has `source` |
 | `axis_sig`, `axis_body`, `axis_is_face` | The edge or the round face (`axis_is_face` is `true`) of a pattern, and its body |
 | `face_sig`, `face_body` | The face of a sketch, and its body |
@@ -136,7 +141,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | `w` | Only for a spline, optional: for each part between two points, the parameter length divided by the distance of the points. Without it, all values are 1. |
 | `ring` | Only for a spline, optional: `true` if the spline is closed. Its first and last points have the same position, and the curve is smooth there. |
 | `tx`, `o` | Only for a text, with `t` = 1 (the base line): the words, and the outline of the letters. The drawing of an SVG file also has them, but without words. The format is that of `outline` in [INTERFACE.md](INTERFACE.md#sketch-commands). The file contains the shapes, so a part does not change if a different app version has a different font. |
-| `xb`, `xe` | Only for a copied model edge: the body, and the edge in the format of `edge_sigs`. If `xe` is a face (`k` is 10 or more), the geometry is a line where the sketch plane cuts this face. |
+| `xb`, `xe` | Only for a copied model edge: the body, and the edge in the format of `edge_sigs`. If `xe` is a face (`k` is 10 or more), the geometry is a line where the sketch plane cuts this face. If `xb` is a `datum`, the geometry follows this construction object, and `xe` has no function. |
 | `xk` | Only for a copied model edge after a trim: 1 if the start is free, 2 if the end is free, 3 for the two ends. For a line, `p` then has the two ends of the full edge. |
 | `xb`, `xc` | Only for a copied corner: the body, and the corner. A corner is `{"a": edge, "b": edge, "p": [x, y, z]}`: two edges that end there, and the last position. |
 
@@ -158,6 +163,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | `r` | Six numbers: geometry and position of `a`, `b` and `c`. [INTERFACE.md](INTERFACE.md#the-vrcad-node) has the positions. |
 | `e` | The expression of a dimension, or an empty text |
 | `v` | The last value |
+| `weak` | `true` for a size of "Complete sketch". An old app ignores it. |
 | `ref`, `n` | Only for a reference dimension: `true`, and its name (optional). `e` is then empty. The solver ignores the dimension. |
 
 | `t` | Type | `t` | Type |
@@ -171,6 +177,9 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | 6 | `tangent` | 14 | `angle` |
 | 7 | `equal` | 15 | `lock` |
 | 16 | `rotated`. `v` is the angle of the copy in degrees. | 17 | `shifted`. `v` is the number of steps from the initial curve. |
+| 18 | `gap` | 19 | `far` |
+| 20 | `axis_diameter` | 21 | `arc_length` |
+| 22 | `arc_angle` | | |
 
 ## Rules for changes
 

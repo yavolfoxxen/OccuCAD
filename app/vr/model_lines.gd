@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# "Model geometry": shows the edges of the solids on the sketch plane, with their corners, middles and centres, so that the user can select them.
+# "Model geometry": shows the edges of the solids and the construction objects on the sketch plane. The user can select them, and their corners, middles and centres.
 # A selected element becomes a guide line or a guide point that follows the solid. The core gives the lines: docs/INTERFACE.md, "sketch.model".
 extends RefCounted
 
 const U := preload("util.gd")
+const DatumView := preload("datum_view.gd")
 const TAP := 0.25    # Seconds. A longer push of A is a snap.
 const LOOK := 0.25   # Seconds between two questions to the core. The solids can change while the sketch is open.
 const NAMES := {"point": "Corner", "middle": "Middle", "center": "Centre"}
 
 var ui: Node3D
 var on := false
-var lines: Array = []          # {body, edge, type, line, points: [{pos, kind, p}], radius}
+var lines: Array = []          # {body, edge, type, line, points: [{pos, kind, p}], radius, datum}. datum: body is a construction object
 var hover: Variant = null      # {line, pos, kind, p}: the element below the pointer
 var _version := -1
 var _sketch := 0
@@ -46,7 +47,7 @@ func toggle() -> void:
 		ui.toast("The geometry of the model is hidden.")
 		return
 	look()
-	ui.toast("There is no solid before this sketch." if lines.is_empty() else "Select lines, corners, middles and centres of the model. Push A again to hide them.", lines.is_empty())
+	ui.toast("There is no solid and no construction object before this sketch." if lines.is_empty() else "Select lines, corners, middles and centres of the model. Push A again to hide them.", lines.is_empty())
 
 func update(dt: float) -> void:
 	_wait -= dt
@@ -87,11 +88,16 @@ func picture(w: float) -> U.Ribbons:
 		_width = w
 		_picture = U.Ribbons.new()
 		var dots := PackedVector2Array()
+		var built := PackedVector2Array()
 		for l: Dictionary in lines:
-			_picture.path(l["line"], w * 0.8, Color(U.C_MODEL, 0.75))
+			_picture.path(l["line"], w * 0.8, Color(DatumView.COLOR if l.has("datum") else U.C_MODEL, 0.75))
 			for p: Dictionary in l["points"]:
-				dots.append(p["p"])
+				if l.has("datum"):
+					built.append(p["p"])
+				else:
+					dots.append(p["p"])
 		_picture.dots(dots, w * 1.5, U.C_MODEL)
+		_picture.dots(built, w * 1.5, DatumView.COLOR)
 	return _picture
 
 ## Finds the element below the pointer. own: what the sketch has there. Its points have priority, then the points of the model, then the lines of the sketch.
@@ -134,6 +140,8 @@ func draw(r: U.Ribbons, w: float) -> String:
 	r.path(l["line"], w * 1.8, U.C_ACCENT)
 	if int(hover["pos"]) > 0:
 		r.ring(hover["p"], w * 4.5, w * 1.2, U.C_ACCENT)
+	if l.has("datum"):
+		return str(ui._feature(int(l["body"])).get("name", "Construction object"))
 	var size := ""
 	if l["type"] == "circle":
 		size = "Dia %s" % U.length(float(l["radius"]) * 2.0, 2)

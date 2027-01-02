@@ -16,6 +16,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+class BRepFilletAPI_MakeFillet;
 namespace vrcad {
 // A tree of boxes around the triangles of a mesh. A node with count 0 has two children: the next node and the node "right".
 struct Bvh { struct Node { float lo[3], hi[3]; int first = 0, count = 0, right = 0; }; std::vector<Node> nodes; std::vector<int> order; };
@@ -100,6 +101,11 @@ bool boxesMeet(const TopoDS_Shape& a, const TopoDS_Shape& b);
 bool touches(const TopoDS_Shape& a, const TopoDS_Shape& b);    // True also if they only have a common face, edge or point.
 double largestSize(double size, double seconds, const std::function<void(double)>& make);   // The largest size that works, or 0 (largest.cpp)
 TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double r);
+// A fillet with a radius for each end of a chain of smooth edges. "along[i]" is the direction at the middle of the edge i, from the first radius to the second one. "flip" exchanges the radii.
+// "e" must have the numbers of the edges (findItems). An empty "along" gets the directions that the core selects.
+TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double first, double last, bool flip, std::vector<Vec3>& along);
+void addTwoRadii(BRepFilletAPI_MakeFillet& f, const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double first, double last, bool flip, std::vector<Vec3>& along);   // two_radii.cpp
+Vec3 filletEnd(const TopoDS_Shape& s, int edge, const Vec3& along, bool end);   // The start or the end of the chain of this edge
 TopoDS_Shape chamfer(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double d);
 TopoDS_Shape turnedRims(const TopoDS_Shape& s);   // The same solid, but no circle goes against its cone. A null shape if there is no such circle (rims.cpp)
 // A chamfer with two sizes, or with a size and an angle in degrees (angle > 0). The first size is on the face that has the normal "sides[i]" at the edge i. "flip" uses the other face.

@@ -6,6 +6,7 @@
 #include "formats.h"
 #include "fit.h"
 #include "joints.h"
+#include "line_pattern.h"
 #include "track.h"
 #include "touch.h"
 #include "thin.h"
@@ -97,6 +98,7 @@ struct Result {
     std::vector<Moves> moves;              // The movements after each feature. The sequence is the same as in "steps".
     std::map<int, std::array<double, 6>> stretched;   // A scale with different factors: the feature, its factors and the point that stays
     std::map<int, Cut> cuts;               // The flat splits that keep the two sides
+    std::map<int, std::vector<CopyPlace>> copies;   // For each pattern: where its copies are
     struct Follow { json from; int item = 0; EdgeSig now; };   // "from" is the data in the document. item: the number of the face or the edge now, or 0
     bool early = false;                    // The bodies are from an earlier point of the history. Then the document keeps its data of the joints and the print sides.
     std::map<int, Follow> joints, prints;  // The axis of each joint, and the print side of each solid
@@ -118,7 +120,7 @@ public:
     static std::map<int, TopoDS_Shape> redo(const Document& d, const Feature& f, const std::map<std::string, double>& vars, const std::map<int, TopoDS_Shape>& before, const std::map<int, gp_Ax3>& planes, const Moves& moves);
 private:
     struct Tool { std::vector<TopoDS_Shape> shapes; char op = '+'; int body = 0; std::vector<Tool> more = {}; TopoDS_Shape line = {}; };   // line: the path of a pipe, for a sweep or a pattern.   // more: a pattern of more than one feature.
-    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; std::map<int, Cut> cuts = {}; };
+    struct Step { std::string key; std::map<int, TopoDS_Shape> bodies; std::map<int, Tool> tools; std::map<int, std::string> sketchDeps; std::string error; json now = json::object(), inputNow; Moves moves; std::map<int, Cut> cuts = {}; std::map<int, std::vector<CopyPlace>> copies = {}; };
     std::vector<Step> steps_;
     struct Past { std::map<int, TopoDS_Shape> bodies; Moves moves; std::vector<Track::Link> links; };
     static constexpr size_t kPast = 3;
@@ -201,9 +203,10 @@ private:
     std::string groupName_, nameFrom_;     // The name from group.begin, and the command that gave the name of the last undo step
     std::string stepName(const std::string& cmd, const json& c, const json& r, const Document& was) const;
     // The edges of the solids before the open sketch, on its plane. The snap uses them.
-    struct SolidEdges { int sketch = 0; bool all = false; int version = 0; gp_Ax3 plane; std::map<int, TopoDS_Shape> bodies; std::vector<Geometry> geos; std::vector<std::pair<int, int>> source; };
+    struct SolidEdges { int sketch = 0; bool all = false; int version = 0; gp_Ax3 plane; std::map<int, TopoDS_Shape> bodies; std::vector<Geometry> geos; std::vector<std::pair<int, int>> source; std::vector<std::pair<int, Geometry>> built; };   // source: body and edge, or a construction object and 0. built: the construction objects
     SolidEdges solidEdges_;
     const SolidEdges& solidEdges(bool all = false);   // all: also the edges that are not on the plane
+    std::optional<Geometry> guideOf(int id);           // Of a construction object, in the open sketch
     json modelLines(const json& c);                    // model_lines.cpp
     bool dragging_ = false;   // A live drag keeps the last value of "closed". The test for a closed shape is slow.
     const SolveResult& solved(const Feature& f, const std::map<std::string, double>& vars);

@@ -68,6 +68,7 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
+#include <numbers>
 #endif
 using namespace vrcad;
 static int failed = 0, checks = 0;
@@ -4226,6 +4227,45 @@ static void threadChamferTest() {
     }
 }
 // Balls and rings with other features
+static void rowsTest() {   // A line pattern with two directions, two sides, the full length, and copies that the user leaves out
+    Session s; setVar(s, "n", "4"); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "100"}, {"y", "60"}, {"z", "5"}})["feature"];
+    const int h = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "cut"}, {"body", b}, {"radius", "2"}, {"height", "5"}, {"at", {-40, -20, 0}}})["feature"]; noErrors(s); const double hole = std::numbers::pi * 20; const int axis = ok(s, {{"cmd", "feature.add"}, {"type", "datum"}, {"kind", "axis"}, {"from", {{{"axis", "Z"}}}}})["feature"];
+    auto holes = [&] { return (30000 - volume(s.wait()->bodies.at(b).shape)) / hole; }; auto at = [&](int f, int i, int j) { const json l = ok(s, {{"cmd", "feature.copies"}, {"feature", f}}); for (auto& q : l["copies"]) if (q["index"][0] == i && q["index"][1] == j) return q; return json{{"at", {0, 0, 0}}, {"off", false}}; };
+    const int f = ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"source", h}, {"axis", "X"}, {"count", "n"}, {"step", "20"}, {"count2", "3"}, {"step2", "15"}})["feature"]; noErrors(s); NEAR(holes(), 12, 1e-6); auto edit = [&](json c) { c["cmd"] = "feature.edit"; c["feature"] = f; return s.exec(c); };
+    NEAR(at(f, 3, 2)["at"][0], 20, 1e-6); NEAR(at(f, 3, 2)["at"][1], 10, 1e-6); NEAR(at(f, 3, 2)["at"][2], 2.5, 0.1);   // Without "axis2", the second direction is Y.
+    edit({{"axis2_datum", axis}}); noErrors(s); NEAR(at(f, 3, 2)["at"][1], -20, 1e-6); NEAR(at(f, 3, 2)["at"][2], 32.5, 0.1); edit({{"axis2", ""}}); noErrors(s); NEAR(holes(), 12, 1e-6);   // A construction axis
+    edit({{"skip", {{1, 1}, {3, 2}}}}); noErrors(s); NEAR(holes(), 10, 1e-6); CHECK(at(f, 1, 1)["off"] == true && at(f, 2, 1)["off"] == false); setVar(s, "n", "5"); noErrors(s); NEAR(holes(), 13, 1e-6); setVar(s, "n", "3"); NEAR(holes(), 8, 1e-6); setVar(s, "n", "4");
+    json j; ok(s, {{"cmd", "save"}, {"path", "rows.vrcad"}}); std::ifstream("rows.vrcad") >> j; CHECK(j["version"] == 18); { Session z; ok(z, {{"cmd", "load"}, {"path", "rows.vrcad"}}); noErrors(z); NEAR(volume(z.wait()->bodies.at(b).shape), volume(s.wait()->bodies.at(b).shape), 1e-6); }
+    edit({{"skip", json::array()}, {"full", true}, {"step", "60"}, {"step2", "30"}}); noErrors(s); NEAR(holes(), 12, 1e-6); NEAR(at(f, 3, 2)["at"][0], 20, 1e-6); NEAR(at(f, 3, 2)["at"][1], 10, 1e-6);
+    edit({{"full", false}, {"step", "20"}, {"step2", "15"}, {"axis2", "Z"}}); CHECK(s.wait()->errors.empty()); edit({{"axis2", "X"}}); CHECK(s.wait()->errors.count(f)); edit({{"axis2", ""}}); noErrors(s); NEAR(holes(), 12, 1e-6);
+    edit({{"count2", ""}}); noErrors(s); NEAR(holes(), 4, 1e-6); ok(s, {{"cmd", "save"}, {"path", "rows.vrcad"}}); std::ifstream("rows.vrcad") >> j; CHECK(j["version"] == 17);
+    CHECK(edit({{"skip", {1, 2}}})["ok"] != true); edit({{"skip", {{1, 0}, {2, 0}, {3, 0}}}}); CHECK(s.wait()->errors.count(f)); CHECK(at(f, 2, 0)["off"] == true); edit({{"skip", json::array()}}); noErrors(s); ok(s, {{"cmd", "feature.delete"}, {"feature", f}});
+    ok(s, {{"cmd", "feature.edit"}, {"feature", h}, {"at", {0, 0, 0}}}); const int g = ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"source", h}, {"axis", "X"}, {"count", "5"}, {"step", "10"}, {"both", true}, {"count2", "4"}, {"step2", "10"}, {"both2", true}})["feature"]; noErrors(s); NEAR(holes(), 20, 1e-6);   // An even number has one more copy on the first side.
+    NEAR(at(g, -2, -1)["at"][0], -20, 1e-6); NEAR(at(g, -2, -1)["at"][1], -10, 1e-6); NEAR(at(g, 2, 2)["at"][1], 20, 1e-6); ok(s, {{"cmd", "feature.delete"}, {"feature", g}});
+    TopTools_IndexedMapOfShape m; const TopoDS_Shape q = s.wait()->bodies.at(b).shape; TopExp::MapShapes(q, TopAbs_EDGE, m); int side = 0; for (int i = 1; i <= m.Extent(); ++i) { const EdgeSig e = edgeSig(q, i); if (e.kind == 1 && std::fabs(e.dir.y) > 0.9) side = i; }   // The second direction follows an edge.
+    const int k = ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"source", h}, {"axis", "X"}, {"count", "2"}, {"step", "10"}, {"count2", "2"}, {"step2", "10"}, {"axis2_body", b}, {"axis2_edge", side}})["feature"]; noErrors(s); NEAR(holes(), 4, 1e-6); NEAR(std::fabs((double)at(k, 1, 1)["at"][1]), 10, 1e-6);
+    const int p = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "cut"}, {"body", b}, {"radius", "1"}, {"height", "5"}, {"at", {20, 20, 0}}})["feature"]; const double before = volume(s.wait()->bodies.at(b).shape);
+    ok(s, {{"cmd", "feature.add"}, {"type", "polar"}, {"source", p}, {"axis", "Z"}, {"count", "4"}, {"angle", "360"}, {"skip", {{2, 0}}}}); noErrors(s); NEAR(before - volume(s.wait()->bodies.at(b).shape), 2 * hole / 4, 1e-6);
+}
+static void twoRadiiTest() {   // A fillet with a radius for each end
+    const double k = 1 - std::numbers::pi / 4; auto cut = [&](double a, double b, double l) { const double d = b - a; return k * l * (a * a + a * d + 13.0 / 35 * d * d); };   // The radius is a + d (3 t^2 - 2 t^3).
+    Session s; setVar(s, "w", "60"); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "w"}, {"y", "30"}, {"z", "20"}})["feature"]; auto shape = [&] { return s.wait()->bodies.at(b).shape; };
+    auto at = [&](double x, double y, double z) { TopTools_IndexedMapOfShape m; const TopoDS_Shape q = shape(); TopExp::MapShapes(q, TopAbs_EDGE, m); for (int i = 1; i <= m.Extent(); ++i) { const Vec3 p = edgeSig(q, i).mid; if (std::hypot(p.x - x, p.y - y, p.z - z) < 1e-6) return i; } return 0; };
+    const int f = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {at(0, -15, 20)}}, {"radius", "2"}, {"radius2", "6"}})["feature"]; noErrors(s); CHECK(BRepCheck_Analyzer(shape()).IsValid()); NEAR(36000 - volume(shape()), cut(2, 6, 60), 0.02 * cut(2, 6, 60));
+    auto handle = [&](int side) { return ok(s, {{"cmd", "feature.handle"}, {"feature", f}, {"side", side}}); };   // The first radius is at the left end.
+    NEAR(handle(1)["origin"][0], -30, 1e-6); NEAR(handle(2)["origin"][0], 30, 1e-6); NEAR(handle(2)["value"], 6, 1e-9); CHECK(handle(2)["field"] == "radius2");
+    auto wide = [&](double x) { const TopoDS_Shape q = shape(); for (int i = 1; i <= 8; ++i) { const FaceInfo u = faceInfo(q, i); if (u.planar && u.normal.x * x > 0.9) return 600 - u.area; } return 0.0; };   // The corner that is gone at the end x
+    NEAR(wide(-1), k * 4, 0.02); NEAR(wide(1), k * 36, 0.1);
+    setVar(s, "w", "80"); noErrors(s); NEAR(48000 - volume(shape()), cut(2, 6, 80), 0.02 * cut(2, 6, 80)); NEAR(wide(1), k * 36, 0.1); setVar(s, "w", "60");
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"flip", true}}); noErrors(s); NEAR(wide(-1), k * 36, 0.1); NEAR(wide(1), k * 4, 0.02); NEAR(handle(1)["origin"][0], 30, 1e-6);
+    json j; ok(s, {{"cmd", "save"}, {"path", "radii.vrcad"}}); std::ifstream("radii.vrcad") >> j; CHECK(j["version"] == 18); { Session z; ok(z, {{"cmd", "load"}, {"path", "radii.vrcad"}}); noErrors(z); NEAR(volume(z.wait()->bodies.at(b).shape), volume(shape()), 1e-6); }
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"radius2", "90"}}); CHECK(s.wait()->errors.count(f) && s.wait()->errors.at(f).find("largest radii") != std::string::npos);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"radius2", ""}}); noErrors(s); NEAR(36000 - volume(shape()), k * 4 * 60, 1e-3); ok(s, {{"cmd", "save"}, {"path", "radii.vrcad"}}); std::ifstream("radii.vrcad") >> j; CHECK(j["version"] < 17);
+    ok(s, {{"cmd", "feature.delete"}, {"feature", f}}); ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {at(30, -15, 10), at(30, 15, 10)}}, {"radius", "8"}});   // A chain of three lines and two arcs around the right end
+    const int c = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {at(30, 0, 20)}}, {"radius", "1"}, {"radius2", "3"}})["feature"]; noErrors(s); const double left = 36000 - 2 * k * 64 * 20 - volume(shape()), l = 2 * 52 + 14 + 8 * std::numbers::pi; CHECK(BRepCheck_Analyzer(shape()).IsValid()); NEAR(left, cut(1, 3, l), 0.08 * cut(1, 3, l)); ok(s, {{"cmd", "feature.delete"}, {"feature", c}});
+    const int o = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "new"}, {"radius", "10"}, {"height", "20"}, {"at", {"0", "60", "0"}}})["feature"]; auto round = s.wait()->bodies.at(o).shape; int ring = 0; for (int i = 1; i <= 3; ++i) if (edgeSig(round, i).mid.z > 19) ring = i;
+    const int g = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", o}, {"edges", {ring}}, {"radius", "1"}, {"radius2", "3"}})["feature"]; CHECK(s.wait()->errors.count(g) && s.wait()->errors.at(g).find("two ends") != std::string::npos);
+}
 static void ringTest() {
     for (const char* kind : {"sphere", "torus"}) for (const char* at : {"XY", "XZ", "YZ", "Z"}) {   // A copy at the same place does not change the solid. Before, a ring then had no edges and no triangles.
         Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", kind}, {"radius", "18"}, {"radius2", "3"}, {"op", "new"}})["feature"]; const double v = volume(s.wait()->bodies.at(b).shape);
@@ -4334,6 +4374,85 @@ static void modelLinesTest() {
     CHECK(ok(s, {{"cmd", "sketch.snap"}, {"point", {20.2, 20.1}}, {"radius", 1}, {"mask", 2}, {"all", true}})["hits"].size() == 1);
     ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "sketch.set_value"}, {"sketch", a}, {"constraint", w}, {"expr", "60"}}); s.wait(); noErrors(s); ok(s, {{"cmd", "sketch.open"}, {"sketch", b}}); NEAR(at(mid)[0], 30, 1e-6);
     ok(s, {{"cmd", "solid.set"}, {"body", pad}, {"hidden", true}}); s.wait(); CHECK(ok(s, {{"cmd", "sketch.model"}})["lines"].empty());
+}
+// Dimensions from the edge of a circle, the length and the angle of an arc, and a diameter to an axis.
+static void edgeDimsTest() {
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+    auto add = [&](const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"][0].get<int>(); };
+    auto fix = [&](int g, int pos) { ok(s, {{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", {{"geo", g}, {"pos", pos}}}}); };
+    auto dim = [&](const char* t, json a, json b, const std::string& e) { json c = {{"cmd", "sketch.constrain"}, {"type", t}, {"a", a}, {"expr", e}}; if (!b.is_null()) c["b"] = b; return ok(s, c)["constraint"].get<int>(); };
+    auto set = [&](int c, const std::string& e) { ok(s, {{"cmd", "sketch.set_value"}, {"constraint", c}, {"expr", e}}); };
+    auto edge = [](int g) { return json{{"geo", g}, {"pos", 0}}; }; auto at = [&](int g, int pos) { const json q = sk(s, k); for (auto& x : q["geos"]) if (x["id"] == g) for (auto& p : x["points"]) if (p["pos"] == pos) return json(p["p"]); return json{1e9, 1e9}; };
+    auto value = [&](int c) { const json q = sk(s, k); for (auto& x : q["constraints"]) if (x["id"] == c) return x["value"].get<double>(); return -1.0; };
+    const int l = add("line", {{0, 0}, {50, 0}}); fix(l, 1); s.exec({{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", {{"geo", l}, {"pos", 2}}}});
+    // A hole below the line, and the wall between them. The hole stays on its side.
+    const int c = add("circle", {{20, -10}, {23, -10}}); dim("diameter", edge(c), nullptr, "6"); dim("distance_x", {{"geo", l}, {"pos", 1}}, {{"geo", c}, {"pos", 3}}, "20");
+    const int w = dim("gap", edge(l), edge(c), "4"); NEAR(at(c, 3)[1], -7, 1e-6); set(w, "0"); NEAR(at(c, 3)[1], -3, 1e-6); set(w, "9"); NEAR(at(c, 3)[1], -12, 1e-6);
+    err(s, {{"cmd", "sketch.set_value"}, {"constraint", w}, {"expr", "-1"}});
+    const json f = ok(s, {{"cmd", "sketch.constrain"}, {"type", "far"}, {"a", edge(c)}, {"b", edge(l)}, {"expr", "3"}, {"or_reference", true}}); CHECK(f["reference"] == true); NEAR(value(f["constraint"]), 15, 1e-6);
+    // Two holes, then a hole in a round plate
+    const int c2 = add("circle", {{40, -12}, {42, -12}}); dim("radius", edge(c2), nullptr, "2"); dim("distance_y", {{"geo", c2}, {"pos", 3}}, {{"geo", c}, {"pos", 3}}, "0"); const int g2 = dim("gap", edge(c2), edge(c), "1.5"); NEAR(at(c2, 3)[0], 26.5, 1e-6); set(g2, "8"); NEAR(at(c2, 3)[0], 33, 1e-6);
+    const int plate = add("circle", {{100, 0}, {130, 0}}), hole = add("circle", {{110, 0}, {112, 0}}); fix(plate, 3); dim("radius", edge(plate), nullptr, "30"); dim("radius", edge(hole), nullptr, "2"); dim("distance_y", {{"geo", plate}, {"pos", 3}}, {{"geo", hole}, {"pos", 3}}, "0");
+    const int wall = dim("gap", edge(hole), edge(plate), "3"); NEAR(at(hole, 3)[0], 125, 1e-6); set(wall, "10"); NEAR(at(hole, 3)[0], 118, 1e-6);
+    const int p = add("point", {{95, 1}}); dim("distance_y", {{"geo", plate}, {"pos", 3}}, {{"geo", p}, {"pos", 1}}, "0"); dim("gap", {{"geo", p}, {"pos", 1}}, edge(plate), "5"); NEAR(at(p, 1)[0], 75, 1e-6);
+    // An arc
+    const int a = add("arc_center", {{200, 0}, {210, 0}, {200, 10}}); fix(a, 3); ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance_y"}, {"a", {{"geo", a}, {"pos", 3}}}, {"b", {{"geo", a}, {"pos", 1}}}, {"expr", "0"}});
+    const int t = dim("arc_angle", edge(a), nullptr, "60"), n = dim("arc_length", edge(a), nullptr, "20"); const double r = 20 / (M_PI / 3); NEAR(at(a, 1)[0], 200 + r, 1e-6); NEAR(at(a, 2)[1], r * std::sin(M_PI / 3), 1e-6);
+    set(t, "270"); NEAR(at(a, 2)[0], 200, 1e-6); CHECK(at(a, 2)[1].get<double>() < -1); set(n, "30"); err(s, {{"cmd", "sketch.set_value"}, {"constraint", t}, {"expr", "360"}}); err(s, {{"cmd", "sketch.constrain"}, {"type", "arc_length"}, {"a", edge(c)}, {"expr", "3"}});
+    // Half of a shaft: the diameter to the Y axis
+    const int h = add("line", {{-300, 10}, {-300, 40}}); s.exec({{"cmd", "sketch.constrain"}, {"type", "vertical"}, {"a", edge(h)}}); const int o = dim("axis_diameter", {{"geo", -2}, {"pos", 0}}, {{"geo", h}, {"pos", 1}}, "250"); NEAR(at(h, 1)[0], -125, 1e-6); set(o, "90"); NEAR(at(h, 2)[0], -45, 1e-6);
+    // The file needs version 17. The sizes stay after it. "Scale" changes them.
+    const std::string file = "edge_dims.vrcad"; ok(s, {{"cmd", "save"}, {"path", file}}); { std::ifstream in(file); json j; in >> j; CHECK(j["version"] == 18); } const std::string before = sk(s, k)["geos"].dump(); Session q; ok(q, {{"cmd", "load"}, {"path", file}}); CHECK(sk(q, k)["geos"].dump() == before);
+    ok(s, {{"cmd", "sketch.scale"}, {"ids", {plate, hole}}, {"center", {100, 0}}, {"factor", "2"}}); NEAR(value(wall), 20, 1e-6); NEAR(at(hole, 3)[0], 136, 1e-6);
+}
+// "Complete sketch": constraints, then weak sizes. The sketch does not move.
+static void completeTest() {
+    auto key = [&](Session& s, int k) { std::vector<double> v; const json q = sk(s, k); for (auto& g : q["geos"]) for (auto& p : g["points"]) { v.push_back(p["p"][0]); v.push_back(p["p"][1]); } return v; };
+    auto raw = [&](Session& s, const char* kind, json p) { return ok(s, {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}})["ids"][0].get<int>(); };
+    auto clear = [&](Session& s, int k) { const json q = sk(s, k); for (auto& c : q["constraints"]) ok(s, {{"cmd", "sketch.unconstrain"}, {"constraint", c["id"]}}); };
+    auto full = [&](Session& s, int k, size_t cons, size_t sizes) {
+        clear(s, k); const auto was = key(s, k); const json r = ok(s, {{"cmd", "sketch.complete"}}); CHECK(r["dof"] == 0); const auto now = key(s, k); double most = 0; for (size_t i = 0; i < was.size(); ++i) most = std::max(most, std::fabs(was[i] - now[i])); CHECK(most < 2e-3);
+        const json q = sk(s, k); CHECK(q["dof"] == 0 && q["conflicts"].empty() && q["redundant"].empty());
+        if (cons) CHECK(r["constraints"].size() == cons); if (sizes) CHECK(r["sizes"].size() == sizes); if (r["sizes"].size() != sizes || r["constraints"].size() != cons) std::printf("  %zu constraints, %zu sizes\n", r["constraints"].size(), r["sizes"].size()); return r;
+    };
+    {   // A plate with two equal holes: width, height, one diameter, and the positions
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, 5}, {60, 35}}}}); raw(s, "circle", {{20, 20}, {23, 20}}); raw(s, "circle", {{50, 20}, {53, 20}});
+        const json r = full(s, k, 10, 8); CHECK(s.exec({{"cmd", "sketch.complete"}})["ok"] == false);
+        // A size of the user removes one weak size. The others stay. A new value makes a weak size a usual size.
+        json q = sk(s, k); int a = 0, b = 0; for (auto& g : q["geos"]) if (g["type"] == "circle") (a ? b : a) = g["id"];
+        const json w = ok(s, {{"cmd", "sketch.constrain"}, {"type", "distance"}, {"a", {{"geo", a}, {"pos", 3}}}, {"b", {{"geo", b}, {"pos", 3}}}, {"expr", "25"}}); CHECK(w["removed"].size() == 1 && !w.contains("reference")); q = sk(s, k); CHECK(q["dof"] == 0 && q["redundant"].empty());
+        size_t weak = 0; int one = 0; for (auto& c : q["constraints"]) if (c["weak"] == true) { ++weak; one = c["id"]; } CHECK(weak == 7); ok(s, {{"cmd", "sketch.set_value"}, {"constraint", one}, {"expr", "16"}}); q = sk(s, k); weak = 0; for (auto& c : q["constraints"]) weak += c["weak"] == true; CHECK(weak == 6);
+        const std::string file = "weak.vrcad"; ok(s, {{"cmd", "save"}, {"path", file}}); Session z; ok(z, {{"cmd", "load"}, {"path", file}}); q = sk(z, k); weak = 0; for (auto& c : q["constraints"]) weak += c["weak"] == true; CHECK(weak == 6);
+        for (int i = 0; i < 3; ++i) ok(s, {{"cmd", "undo"}}); CHECK(sk(s, k)["constraints"].empty());   // One Undo for all of them
+    }
+    {   // A slot with smooth ends, an inclined rectangle, an ellipse and a spline
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "slot"}, {"points", {{0, 0}, {30, 0}}}, {"radius", "5"}}); full(s, k, 0, 0);
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "rect3"}, {"points", {{50, 0}, {80, 17}, {70, 40}}}}); full(s, k, 0, 0);
+        ok(s, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{-50, 0}, {-30, 4}, {-50, 10}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "spline"}, {"points", {{0, 50}, {10, 60}, {20, 50}, {30, 55}}}}); full(s, k, 0, 0);
+    }
+    {   // Only constraints, only the selected curves, only sizes
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; const int a = raw(s, "line", {{3, 4}, {13, 4}}), b = raw(s, "line", {{3, 20}, {13, 20}}); clear(s, k);
+        json r = ok(s, {{"cmd", "sketch.complete"}, {"ids", {a}}, {"sizes", false}}); CHECK(r["constraints"].size() == 1 && r["sizes"].empty() && r["dof"] == 7);
+        r = ok(s, {{"cmd", "sketch.complete"}, {"ids", {b}}, {"constraints", false}}); CHECK(r["constraints"].empty() && r["sizes"].size() >= 3);
+    }
+    {   // Random shapes. Each sketch is complete, and it does not move.
+        std::mt19937 m(5); auto n = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(m); }; int done = 0;
+        for (int i = 0; i < 40; ++i) {
+            Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];
+            for (int j = 0; j < 3; ++j) {
+                const double x = std::round(n(-60, 60)), y = std::round(n(-60, 60)), a = n(5, 30), b = n(5, 30); json p; const char* kind = "rect";
+                switch ((int)n(0, 6)) { case 0: p = {{x, y}, {x + a, y + b}}; break; case 1: kind = "circle"; p = {{x, y}, {x + a, y}}; break; case 2: kind = "rect3"; p = {{x, y}, {x + a, y + b}, {x - b, y + a}}; break; case 3: kind = "arc_center"; p = {{x, y}, {x + a, y}, {x, y + a}}; break; case 4: kind = "polygon"; p = {{x, y}, {x + a, y + b}}; break; default: kind = "line"; p = {{x, y}, {x + a, y + b}}; }
+                json c = {{"cmd", "sketch.add"}, {"kind", kind}, {"points", p}}; if (kind == std::string("polygon")) c["sides"] = 6; s.exec(c);
+            }
+            clear(s, k); const auto was = key(s, k); const json r = ok(s, {{"cmd", "sketch.complete"}}); const auto now = key(s, k); double most = 0; for (size_t q = 0; q < was.size(); ++q) most = std::max(most, std::fabs(was[q] - now[q]));
+            if (most > 5e-3) std::printf("  sketch %d moved %g\n", i, most); CHECK(most < 5e-3); const json q = sk(s, k); CHECK(q["conflicts"].empty() && q["redundant"].empty()); done += r["dof"] == 0; if (r["dof"] != 0) std::printf("  sketch %d: %d movements are left\n", i, r["dof"].get<int>());
+        }
+        CHECK(done == 40);
+    }
+    {   // A large sketch is quick.
+        Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; for (int i = 0; i < 12; ++i) for (int j = 0; j < 12; ++j) { ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{i * 20 + 1, j * 20 + 1}, {i * 20 + 11 + i % 3, j * 20 + 12}}}}); }
+        const auto t = std::chrono::steady_clock::now(); const json r = ok(s, {{"cmd", "sketch.complete"}}); const double x = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(); CHECK(r["dof"] == 0); CHECK(x < 20); std::printf("  576 lines: %.1f s\n", x); (void)k;
+    }
 }
 // The sides on which a solid can stand. The bottom of a pocket is not one of them.
 static void printSidesTest() {
@@ -5208,7 +5327,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"edge dimensions", edgeDimsTest}, {"complete sketch", completeTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},
@@ -5326,7 +5445,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"faces after two changes", facesAfterTwoChanges},
         {"faces of an inserted part", facesOfInsertedPart},
         {"patterned shell", patternedShell}, {"tube openings", tubeOpenings}, {"remove a shape", removeShape},
-        {"construction rules", datumRules}, {"construction uses", datumUses}, {"construction solids", frameTest},
+        {"construction rules", datumRules}, {"construction uses", datumUses}, {"construction solids", frameTest}, {"construction in a sketch", datumSketch},
         {"speed", speed},
     };
     if (n > 1 && std::string(args[1]) == "--list") { std::set<std::string> all; for (auto& [name, f] : t) if (all.insert(name).second) std::printf("%s\n", name); return 0; }

@@ -258,6 +258,7 @@ func _build() -> void:
 	sketch.ui = self
 	sketch.snaps.ui = self
 	sketch.model.ui = self
+	sketch.complete.ui = self
 	part.ui = self
 	feature_table.ui = self
 	sketch_dims.ui = self
@@ -851,12 +852,12 @@ func action(id: String) -> void:
 		_ when SculptEditor.LIST.has(id):
 			toast("This command is for a sculpture. Start the tool Sculpture first.", true)
 		_:
-			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends", "edit_text", "center_shapes", "reference"]):
-				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text", "center_shapes", "reference"]:
+			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends", "complete_sketch", "edit_text", "center_shapes", "reference"] or id.begins_with("size_")):
+				if not id in ["select", "select_all", "delete", "connect_ends", "complete_sketch", "edit_text", "center_shapes", "reference"] and not id.begins_with("size_"):
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) and not PartEditor.TITLES.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "same_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit", "datum_solid", "show_datums"]):
-				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "edit_path", "edit_points", "edit_refs", "areas"]:
+			elif active == 0 and (PartEditor.STEPS.has(id) and not PartEditor.TITLES.has(id) or id in ["select", "delete", "second_row", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "same_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit", "datum_solid", "show_datums"]):
+				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "edit_path", "edit_points", "edit_refs", "leave_out", "areas"]:
 					_last["part"] = id
 				part.action(id)
 			else:

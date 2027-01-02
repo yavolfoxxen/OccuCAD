@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Divides a curve of a sketch at a point. The two parts stay connected, and the user can then pull the new point.
 #include "sketch.h"
+#include "edge_dims.h"
 #include "spline.h"
 #include <algorithm>
 #include <cmath>
@@ -73,7 +74,7 @@ std::string Sketch::split(int id, V2 p, int& made) {
             }
             if (k.type == Con::Radius || k.type == Con::Diameter || (!line && k.type == Con::Equal)) continue;
             const Geometry* other = geo(old[n ? 0 : 1].geo); if (k.type != Con::Symmetric && !other) { good = false; continue; }   // For example a direction along an axis
-            if (k.type == Con::PointOnObject || k.type == Con::Tangent || k.type == Con::Distance || k.type == Con::Symmetric) {   // The part that is near the other element
+            if (k.type == Con::PointOnObject || k.type == Con::Tangent || k.type == Con::Distance || k.type == Con::Gap || k.type == Con::Far || k.type == Con::Across || k.type == Con::Symmetric) {   // The part that is near the other element
                 if (k.type == Con::Symmetric) continue;
                 const Ref f = old[n ? 0 : 1]; Geometry point; const Geometry* to = other; if (f.pos != Edge) { const V2 q = other->at(f.pos); point.v[0] = q.x; point.v[1] = q.y; to = &point; }
                 if (apart(b, *to) < apart(a, *to) - 1e-9) r->geo = b.id;

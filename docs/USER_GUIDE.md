@@ -114,7 +114,7 @@ An item always has the same direction. After some practice, a fast flick is suff
 | Circle | Centre circle, Ellipse, 3-point circle, Centre arc |
 | Box | Corner box, Centre box, Polygon, Slot. In "Centre box": Centre box, Box at an angle. In "Slot": Slot, Curved slot |
 | Curve | 3-point arc, Extend, Spline, Picture, Centre arc, Fit to scan, Point, Text. In "Spline": Spline, Spline points. In "Picture": Picture, Picture edges, Measure picture |
-| Dimension | Length, distance, diameter, radius or angle |
+| Dimension | Length, distance, diameter, radius or angle. Also from the edge of a circle, and along an arc |
 | Constrain | Dimension, Horizontal, Vertical, Parallel, Perpendicular, Tangent, Equal. In "More": Same point, Point on line, Middle, Symmetric, Lock position, Horizontal distance, Vertical distance, Select all. |
 | Change | Trim, Corner, Offset, Mirror, Copy, Model, Guide line, Delete. In "Trim": Trim, Split. In "Corner": Round corner, Cut corner. In "Model": Model edges, Cut lines, Cut at sketch. In "Copy": Line pattern, Copy, Round pattern, Turn. In "Turn": Turn, Scale. |
 | Finish sketch | Closes the sketch. "Pad", "Pocket", "Revolve" and "Hole" also do this. |
@@ -157,6 +157,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - Axis of a hole: select the round face. Axis where two faces meet: select the two faces.
   - Point: select a corner, the middle of an edge, a round edge for its centre, or a line and a face.
   - Then draw a sketch on a construction plane, or use it for "Mirror", "Split solid" or the end of a pad. Use a construction axis for a pattern or "Revolve". A pipe can go through construction points.
+  - In a sketch, push A for a short time. Then select a construction object, or snap to it. The guide line follows the object.
   - The table of the object changes its values. "Change elements" selects new elements.
   - "Construction solid" makes the selected solid a frame: you can use its faces and edges, but it is not in the files.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
@@ -208,6 +209,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Loft:** select two closed sketches or more, in sequence. A line shows the sequence. The first or the last sketch can have only one point, and the loft then ends in a tip. Move the thumbstick left or right to select straight or smooth sides, or a closed ring. Then push A. In the table of the loft, you can move or remove a section. Push "Change sections" to add one.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
 - **Some shapes of a sketch:** one sketch can make parts with different heights. Select the sketch and push "Select shapes" on the hand panel. Point to a shape and pull the trigger. Pull again to remove it. Then push "Pad" or "Pocket". The hand panel also has this button during the pull. If the sketch has open ends, the app asks for the shapes. To change the shapes later, select a face of the feature and push "Select shapes". You can also use the row "Shapes of the sketch" in the table of the feature.
+- **Fillet with two radii:** push the purple key "Type" on the number pad before you type the radius. The pad then asks for the radius at the other end. Each end has its own arrow. In the table, "Change the two ends" exchanges the radii. A closed ring of edges has no ends, so it can have only one radius.
 - **Chamfer with two sizes, or with a size and an angle:** push the purple key "Type" on the number pad before you type the size. The pad then asks for the second value. The arrows on the model show the size on each face. In the table, "Change the two faces" exchanges them.
 - **Many edges:** in Fillet and Chamfer, pull the trigger on a face to add all its edges. Pull again to remove them. On the hand panel, "Smooth edges" adds the edges that continue from the selected edge, for example around round corners. "Same edges" adds the edges with the same length and direction, for example the four vertical edges of a box. "All edges" selects all edges of the solid.
 - **Draft:** select the faces to tilt and push A. Then select the flat face that keeps its size, or push A to use the bottom of the solid. Type the angle.
@@ -265,7 +267,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Copy solid:** it operates as "Move solid", but the first solid stays and the copy is a new solid. If you change the first solid, the copy also changes. Features that you add later to one of them do not change the other.
 - **Axis of a pattern:** select the X, Y or Z axis, an edge, or a round face. For a circle of holes, select the round edge of the plate or of the hole in the middle. Mirror accepts a base plane or a flat face. The copies follow the edge or the face when a size changes. If the pointer finds a different item, move the thumbstick left or right.
 - **New plane or axis:** open the table of the mirror, the pattern or the split solid. At "Plane", "Axis" or "Direction", push "Select" and select an item in the model. The model then shows the part before this feature. The left button gives the base planes or the base axes.
-- **Mirror and patterns:** they copy the full last solid. To copy only one feature, for example a hole, select one of its faces first. Then start the tool and select "This feature" or "Full solid". The model shows the feature in pink. You can select faces of more than one feature, for example a boss and its hole. For rows and columns, make one line pattern. Then select a face of a copy, and make a second line pattern in the other direction. The app also copies the first shape. The button "Copy feature" on the hand panel does the same. The table of the feature in the [History](#history) also has buttons for it. The copies join the solid. To make a new solid from them, move the thumbstick up or down until you see "New solid". You can change this later in the row "Copies" of the table. The row "Direction", "Axis" or "Plane" gives a different direction with each push. The copies of one pattern are one solid, also if they do not touch.
+- **Mirror and patterns:** they copy the full last solid. To copy only one feature, for example a hole, select one of its faces first. Then start the tool and select "This feature" or "Full solid". The model shows the feature in pink. You can select faces of more than one feature, for example a boss and its hole. For rows and columns, select a face of a line pattern and say "rows and columns", or push "Second direction". To remove one copy, push "Leave out copies", point to the copy and pull the trigger. Do this again to bring it back. The button "Copy feature" on the hand panel does the same. The table of the feature in the [History](#history) also has buttons for it. The copies join the solid. To make a new solid from them, move the thumbstick up or down until you see "New solid". You can change this later in the row "Copies" of the table. The row "Direction", "Axis" or "Plane" gives a different direction with each push. The copies of one pattern are one solid, also if they do not touch.
 - **Sketch at distance:** select a base plane. Then type the distance.
 - **Sketch at angle:** select a base plane or a flat face. Select the line that the plane turns about. This is an axis or a straight edge. Then type the angle. You can change the angle in the history.
 - **Sketch through points:** select three corners of a solid.
@@ -702,6 +704,10 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 - To use a dimension in other sizes, give it a name. Select the dimension, push "Make variable" on the hand panel, and type the name. A new value for this dimension then changes all sizes that use the name. To remove the name, delete it in the table "Variables". The dimension then keeps its value.
 - To add a dimension to one line or circle, select it. Then pull the trigger on an empty area.
 - To add a dimension between two points, select them. Then move the pointer above or below them for the horizontal distance, or to the side for the vertical distance. All other positions give the direct distance. The thumbstick left or right also changes this.
+- To add a dimension to a circle and a second element, select the two. The thumbstick left or right selects the nearest edge, the centre or the farthest edge. Then pull the trigger.
+- An arc can have a radius, a diameter, an angle or a length. A point or a line can have a distance or a diameter to an axis or to a guide line. Use the thumbstick in the same way.
+- To change the type later, select the dimension and push the thumbstick left or right. The shape does not change.
+- "Complete sketch" on the hand panel adds the constraints and sizes that are missing, with the sizes of now. Pull the trigger to keep them, or push B. Then change the sizes that are not correct. If you add a different size, the app removes one of its own sizes.
 - To select many elements, stop the tool with B. Then pull the trigger on an empty area and move the hand to make a box.
 - To select a full chain of lines, pull the trigger two times fast on one of them.
 
@@ -796,7 +802,7 @@ While a tool for solids is in progress, you can say its sizes in one phrase: "di
 | Pocket | Depth. With its name: the angle of the sides |
 | Hole | Diameter or radius, depth |
 | Screw post | Height |
-| Fillet | Radius |
+| Fillet | Radius, radius at the other end |
 | Chamfer | Size, second size. With its name: the angle |
 | Shell, Rib | Thickness |
 | Box | Width (X), depth (Y), height (Z) |

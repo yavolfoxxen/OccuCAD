@@ -91,14 +91,14 @@ struct Builder {
             case Pocket: open(top, up); rect(to(c[0] - 4, c[1] - 3, H), to(c[0] + 4, c[1] + 3, H)); f = cut("kd"); break;
             case Hole: open(top, up); circle(to(c[0], c[1], H), "bd/4", r / 2); f = side ? add({{"type", "pocket"}, {"sketch", sketch}, {"through", true}}) : cut("kd"); break;
             case SideHole: open({x(side), c[1], H / 2}, {out, 0, 0}); circle(to(x(side), c[1], 4), "bd/4", r / 2); f = cut("kd"); break;
-            case CornerEdges: f = bevel(some([&](int i) { return gp_Pnt(x(i & 1), y(i >> 1), H / 2); }), "fr"); break;
+            case CornerEdges: f = bevel(some([&](int i) { return gp_Pnt(x(i & 1), y(i >> 1), H / 2); }), "fr"); if (o.round && o.option & 8) run({{"cmd", "feature.edit"}, {"feature", f}, {"radius2", "fr/2"}}); break;   // Two radii
             case TopEdges: f = bevel(some([&](int i) { return i < 2 ? gp_Pnt(c[0], y(i), H) : gp_Pnt(x(i - 2), c[1], H); }), "fr/2"); break;
             case Shell: f = add({{"type", "shell"}, {"faces", {face({c[0], c[1], 0}, {0, 0, -1})}}, {"thickness", "1.5"}}); break;
             case BossTop: f = bevel({edge(on(H + h))}, "fr/3"); break;
             case BossFoot: f = bevel({edge(on(H))}, "fr/3"); break;
             case BossHole: open({c[0], c[1], H + h}, up); circle(to(c[0], c[1], H + h), "bd/5", r / 2.5); f = cut(side ? "bh+1" : "bh/2"); break;
-            case PocketCorners: f = add({{"type", "fillet"}, {"edges", some([&](int i) { return gp_Pnt(c[0] + (i & 1 ? 4 : -4), c[1] + (i & 2 ? 3 : -3), H - K / 2); })}, {"radius", "fr/2"}}); break;
-            case Row: f = add({{"type", "linear"}, {"source", id[(size_t)o.on]}, {"axis", side ? "X" : "Y"}, {"count", "2"}, {"step", side ? "11" : "12"}}); break;
+            case PocketCorners: f = add({{"type", "fillet"}, {"edges", some([&](int i) { return gp_Pnt(c[0] + (i & 1 ? 4 : -4), c[1] + (i & 2 ? 3 : -3), H - K / 2); })}, {"radius", "fr/2"}, {"radius2", o.option & 8 ? "fr/4" : ""}}); break;
+            case Row: f = add({{"type", "linear"}, {"source", id[(size_t)o.on]}, {"axis", side ? "X" : "Y"}, {"count", "2"}, {"step", side ? "11" : "12"}}); if (o.option & 2) run({{"cmd", "feature.edit"}, {"feature", f}, {"count2", "2"}, {"step2", o.option & 4 ? "3.5" : "-3.5"}, {"skip", o.round ? json{{1, 1}} : json::array()}}); break;   // Two directions
             case Mirror: f = add({{"type", "mirror"}, {"source", id[(size_t)o.on]}, {"plane_body", body}, {"plane_face", face({x(0), c[1], H / 2}, {-1, 0, 0})}, {"plane_face2", face({x(1), c[1], H / 2}, {1, 0, 0})}}); break;
             case Block: open({c[0], y(side), H / 2}, {0, out, 0}); rect(to(c[0] - 3, y(side), 2), to(c[0] + 3, y(side), 6)); f = block(); break;
             case BlockEdge: f = bevel({edge({c[0], y(side) + out * h, 6})}, "fr/3"); break;

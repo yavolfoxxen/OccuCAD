@@ -112,6 +112,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `place_tool.gd` | "Put on solid": pairs of elements on two solids |
 | `part_measure.gd` | Sizes of the selected element, distance between two elements |
 | `part_steps.gd` | Steps of the open tool: start, selected element, next step |
+| `copies_tool.gd` | "Leave out copies": the copies of a pattern that the user can remove. Rows for the second direction |
 | `copy_sources.gd` | The features that a mirror or a pattern can copy, also a different pattern. Row for the axis or plane of a mirror, a pattern or a split |
 | `part_sizes.gd` | Questions of a tool that are more than one number |
 | `part_commands.gd` | Command for the core at the end of a tool |
@@ -132,6 +133,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `hole_places.gd` | The positions of "Hole" and "Screw post" on a flat face: one, at each corner, or on a circle |
 | `next_hole.gd` | The hole for the thread in the solid below a screw hole |
 | `measure_tool.gd` | "Measure": distances and angles between points, edges and faces. `part_measure.gd` has the sizes of the selection |
+| `complete_sketch.gd` | "Complete sketch": shows the new constraints and sizes, and keeps or removes them |
+| `dimension_types.gd` | The types of a dimension: from the centre or the edge of a circle, the sizes of an arc, the diameter to an axis |
 | `snap_types.gd` | "Snap types": a switch for each type of snap |
 | `model_lines.gd` | "Model geometry": shows the edges of the solids in a sketch, for selection |
 | `same_hole.gd` | "Same hole": more holes with the sizes of an earlier one |

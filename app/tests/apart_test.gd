@@ -25,7 +25,8 @@ func add(c: Dictionary) -> int:
 
 func ready() -> Dictionary:
 	await process_frame
-	for i in 400:
+	var end := Time.get_ticks_msec() + 60000   # A PC with much work needs more time.
+	while Time.get_ticks_msec() < end:
 		await process_frame
 		if cad.calculating() == 0.0:
 			break

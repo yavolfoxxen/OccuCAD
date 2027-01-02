@@ -4,6 +4,12 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Model geometry" in a sketch also shows construction planes, axes and points. Select them, or snap to them. The guide line follows the object. No person tested this in a headset.
+- "Complete sketch" adds the constraints and sizes that are missing (#596). No person tested this in a headset.
+- "Dimension" accepts a circle with a line, a point or a second circle. Thumbstick left or right: nearest edge, centre or farthest edge (#598). No person tested this in a headset.
+- "Dimension" of an arc: radius, diameter, angle or length (#598).
+- "Dimension" from a guide line or an axis: distance or diameter, for shapes that turn (#599).
+- Select a dimension and push the thumbstick left or right to change its type.
 - Sculptures have many new tools. No person tested them in a headset:
   - Brushes: "Build up", "Scrape", "Nudge" and "Texture" with five patterns. Push A with "Smooth clay" to sharpen details (#647 to #650).
   - "Line of clay", "Steady stroke", and "Repeat around an axis" with 2 to 16 places (#651, #652).
@@ -14,6 +20,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
   - The tools are "Paint", "Select a color", "Pick a color", "Soften colors" and "Paint all". New clay gets the selected color.
   - The colors stay on the surface when you change the clay, and Undo includes them.
   - 3MF, PLY, OBJ and GLB files have the colors. Older versions cannot open a part with paint (file version 19).
+- "Fillet" with two radii: the radius changes smoothly from one end of the edge to the other end (#617). Push the purple key "Type", or say "fillet two by five". No person tested this in a headset.
+- "Line pattern" with a second direction for rows and columns (#614). Say "rows and columns", or use the table of the pattern. The table also has copies on two sides, and the full length as the size.
+- "Leave out copies" removes single copies of a line, round or path pattern, or brings them back. Point to a copy and pull the trigger. No person tested this in a headset.
 
 ## 0.29.0 (2027-01-02)
 

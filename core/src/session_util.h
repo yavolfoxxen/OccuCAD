@@ -28,7 +28,7 @@ inline constexpr double kPi = 3.14159265358979323846;
 [[noreturn]] void bad(const std::string& t);
 inline const char* const kGeo[] = {"point", "line", "circle", "arc", "spline", "ellipse"};
 inline const char* const kCon[] = {"coincident", "point_on", "horizontal", "vertical", "parallel", "perpendicular", "tangent", "equal",
-    "symmetric", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock", "rotated", "shifted"};
+    "symmetric", "distance", "distance_x", "distance_y", "radius", "diameter", "angle", "lock", "rotated", "shifted", "gap", "far", "axis_diameter", "arc_length", "arc_angle"};
 Con conFrom(const std::string& s);
 V2 pt(const json& j);
 json jp(V2 p);
@@ -97,7 +97,7 @@ inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One
     {"boolean", {"clearance"}},
     {"bolt", {"diameter", "length", "pitch", "width", "height", "clearance"}},
     {"nut", {"diameter", "pitch", "width", "height", "clearance"}},
-    {"fillet", {"radius"}},
+    {"fillet", {"radius", "radius2"}},
     {"chamfer", {"radius", "radius2", "angle"}},
     {"shell", {"thickness"}},
     {"draft", {"angle"}},
@@ -105,7 +105,7 @@ inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One
     {"helix", {"pitch", "height", "turns"}},
     {"thread", {"pitch", "length", "clearance"}},
     {"polar", {"count", "angle"}},
-    {"linear", {"count", "step"}},
+    {"linear", {"count", "step", "count2", "step2"}},
     {"path_pattern", {"count", "step"}},
     {"transform", {"dx", "dy", "dz", "rx", "ry", "rz"}},
     {"copy", {"dx", "dy", "dz", "rx", "ry", "rz"}},

@@ -187,6 +187,9 @@ func one(t: String, id := 0) -> Dictionary:
 			"edit_points":
 				id = int(ex({"cmd": "feature.add", "type": "pipe", "points": [[0, 90, 0], [40, 90, 0]], "diameter": "6", "bend": "0", "wall": "0", "op": "new"})["feature"])
 		await settle()
+	if t == "leave_out":   # The last feature is the target.
+		ex({"cmd": "feature.add", "type": "linear", "source": ids["second"], "axis": "X", "count": "2", "step": "50"})
+		await settle()
 	if t == "areas":
 		part.select_sketch(sketch({"plane": "XY"}, [{"kind": "rect", "points": [[80, -60], [100, -40]]}, {"kind": "circle", "points": [[86, -50]], "radius": "3"}]))
 	if t == "printed_hinge":

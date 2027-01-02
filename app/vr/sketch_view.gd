@@ -10,13 +10,15 @@ const FONT := 40         # Size of the characters in that picture.
 const OUTLINE := 14
 const TOUCH := 2e-4      # Two ends with a smaller distance touch. The core uses almost the same value.
 const INNER := "180 - ("
-const DIMS := ["distance", "distance_x", "distance_y", "radius", "diameter", "angle"]
+const DimensionTypes := preload("dimension_types.gd")
+const DIMS := DimensionTypes.ALL
 
 var lines := {}          # Geometry id -> PackedVector2Array
 var boxes := {}          # Geometry id -> Rect2 around the line
 var types := {}          # Geometry id -> type
 var fixed := {}          # Geometry id -> true for geometry that cannot move
 var texts := {}          # Geometry id -> {text, lines} for a text. Its line in `lines` is the base line.
+var fresh := {}          # Constraint id -> true for the new ones of "Complete sketch"
 var models := {}         # Geometry id -> true for a copy of an edge or a corner of a solid
 var under: U.Ribbons     # Lines below the sketch: the geometry of the model
 var guides := {}         # Geometry id -> true for construction geometry
@@ -405,7 +407,7 @@ func _tags(r: U.Ribbons, w: float, selected: Array, on: bool) -> void:
 		if not dim and not t in ICONS:   # No mark, for example for two points that touch.
 			continue
 		var id := int(k["id"])
-		var c := U.C_BAD if bad.has(id) else (U.C_ACCENT if picked.has(id) else C_REFERENCE if k.get("reference", false) else C_MARK)
+		var c := U.C_BAD if bad.has(id) else (U.C_ACCENT if picked.has(id) else U.C_SNAP if fresh.has(id) else C_REFERENCE if k.get("reference", false) else Color(C_MARK, 0.65) if k.get("weak", false) else C_MARK)
 		var m: Mark = _marks.get(id)
 		if m == null or m.w != w or m.c != c or m.k != k or _stale(m):
 			m = _new_mark(k, id, t, dim, w, c)
@@ -508,13 +510,15 @@ func _dimension_text(k: Dictionary, t: String) -> String:
 		val = 180.0 - val
 	elif form["kind"] == "height":
 		val /= form["ratio"]
-	var txt := ("H " if form["kind"] == "height" else "") + (U.length(val) if U.inches and t != "angle" else U.num(val))
-	if t == "angle":
+	var txt := ("H " if form["kind"] == "height" else "") + (U.length(val) if U.inches and DimensionTypes.unit(t) == "mm" else U.num(val))
+	if DimensionTypes.unit(t) != "mm":
 		txt += "\u00b0"
 	elif t == "radius":
 		txt = "R " + txt
-	elif t == "diameter":
+	elif t in ["diameter", "axis_diameter"]:
 		txt = "Dia " + txt
+	elif t == "arc_length":
+		txt = "Arc " + txt
 	if k.get("reference", false):
 		return "(%s)" % txt if str(k.get("name", "")) == "" else "(%s = %s)" % [k["name"], txt]
 	if e != "" and not e.is_valid_float():
@@ -555,9 +559,25 @@ func _dimension(r: U.Ribbons, t: String, refs: Array[Dictionary], w: float, c: C
 		r.path(U.arc_points(x, w * 20, d1.angle(), d1.angle_to(d2)), thin, c)
 		var d := d1 + d2
 		return x + (d.normalized() if d.length() > 0.01 else d1.orthogonal()) * w * 34
+	if t in ["arc_length", "arc_angle"]:
+		var o: Variant = point_of({"geo": g, "pos": 3})
+		if o == null or lines[g].size() < 2:
+			return middle_of(refs[0])
+		var from := (lines[g][0] - o as Vector2).angle()
+		var s := DimensionTypes.span(self, g)
+		var far := radius_of(g) + w * 16 if t == "arc_length" else minf(w * 20, radius_of(g) * 0.7)
+		r.path(U.arc_points(o, far, from, s), thin, c)
+		for i in 2:
+			var d := Vector2.from_angle(from + s * i)
+			r.seg(o + d * (radius_of(g) + w * 3 if t == "arc_length" else 0.0), o + d * far * 1.1, thin, c)
+		return o + Vector2.from_angle(from + s * 0.5) * (far + w * 12)
 	var a: Vector2
 	var b: Vector2
-	if refs.size() == 1:
+	var two := DimensionTypes.ends(self, t, refs) if t in ["gap", "far", "axis_diameter"] or (t == "distance" and refs.size() == 2 and point_of(refs[0]) == null and point_of(refs[1]) == null) else PackedVector2Array()
+	if two.size() == 2:
+		a = two[0]
+		b = two[1]
+	elif refs.size() == 1:
 		var l: PackedVector2Array = lines.get(g, PackedVector2Array())
 		if l.size() < 2:
 			return middle_of(refs[0])
