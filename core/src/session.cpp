@@ -210,7 +210,7 @@ json Session::exec(const json& c) {
             return {{"ok", true}};
         }
         if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; groupRedo_.clear(); liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
-        static const std::set<std::string> readOnly = {"eval", "mesh.get", "mesh.read", "plate.objects", "joint.axis", "joint.move", "touch.state", "touch.stop", "sculpture.get", "picture.get", "sketch.areas", "sketch.wall", "sketch.preview_plane", "screw_sizes", "edge_group", "sketch.snap", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_corners", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "feature.handle", "face.handle"};
+        static const std::set<std::string> readOnly = {"eval", "mesh.get", "mesh.read", "plate.objects", "joint.axis", "joint.move", "touch.state", "touch.stop", "sculpture.get", "picture.get", "sketch.areas", "sketch.wall", "sketch.middle", "sketch.preview_plane", "screw_sizes", "edge_group", "sketch.snap", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_corners", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "feature.handle", "face.handle"};
         if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
         if (cmd == "sketch.open" || cmd == "sketch.close") {   // They change nothing in the part. Thus they are not undo steps, and Redo continues to operate.
             json r = dispatch(c); const bool moved = dragging_; dragging_ = false; liveKey_.clear(); if (moved) submit();
@@ -483,8 +483,8 @@ json Session::dispatch(const json& c) {
     }
     if (cmd == "part_info") {   // For the message before an export: the full size, and the number of pieces
         auto r = result(); const int b = num(c, "body"); if (b && !r->bodies.count(b)) bad("The body does not exist");
-        int n = 0; Vec3 lo, hi;
-        for (auto& [id, s] : r->bodies) if (!b || id == b) for (TopExp_Explorer e(s.shape, TopAbs_SOLID); e.More(); e.Next()) {
+        int n = 0; Vec3 lo, hi; const std::vector<int> skip = ints(c, "skip");
+        for (auto& [id, s] : r->bodies) if ((!b || id == b) && !std::count(skip.begin(), skip.end(), id)) for (TopExp_Explorer e(s.shape, TopAbs_SOLID); e.More(); e.Next()) {
             Vec3 a, z; exactBounds(e.Current(), a, z);
             lo = n ? Vec3{std::min(lo.x, a.x), std::min(lo.y, a.y), std::min(lo.z, a.z)} : a; hi = n++ ? Vec3{std::max(hi.x, z.x), std::max(hi.y, z.y), std::max(hi.z, z.z)} : z;
         }

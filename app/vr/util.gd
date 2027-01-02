@@ -57,14 +57,17 @@ static func size_text(e: String) -> String:
 static func pad_value(e: String, unit: String) -> String:
 	return num(e.to_float() / INCH, 5) if inches and unit == "mm" and e.is_valid_float() else e
 
+## The names in an expression, without the functions: a function has a "(".
+const NAMES := "(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*\\b(?!\\s*\\()"
+
 ## A typed or spoken value for the core. In inches, a number or a calculation without a unit and without a variable is in inches.
 static func pad_input(e: String, unit: String) -> String:
 	if not inches or unit != "mm" or e == "":
 		return e
 	if e.is_valid_float():
 		return e + " in"
-	for m in RegEx.create_from_string("[A-Za-z_][A-Za-z0-9_]*").search_all(e):
-		if not m.get_string() in ["sin", "cos", "tan", "sqrt", "abs", "pi"]:
+	for m in RegEx.create_from_string(NAMES).search_all(e):
+		if m.get_string() != "pi":
 			return e
 	return "(" + e + ") * 1 in"
 

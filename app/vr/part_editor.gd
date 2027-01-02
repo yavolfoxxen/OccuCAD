@@ -357,7 +357,7 @@ func action(t: String) -> void:
 			return
 		"delete":
 			if _selected_sketch() != 0:
-				ui.exec({"cmd": "feature.delete", "feature": _selected_sketch()})
+				ui._on_table("kill:%d" % _selected_sketch())   # If a feature uses it, a second push deletes the two.
 			elif selected_feature() != 0:
 				ui._on_table("kill:%d" % selected_feature())
 			else:

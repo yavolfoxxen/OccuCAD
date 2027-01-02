@@ -332,8 +332,8 @@ func _export_face() -> Dictionary:
 	return {"body": ui.part.sel[0]["body"], "face": ui.part.sel[0]["n"]} if ui.active == 0 and ui.part.sel.size() == 1 and ui.part.can("print_side") else {}
 
 ## The full size and the number of separate solids in the next file, or {} without a solid.
-func _part_info() -> Dictionary:
-	var cmd := {"cmd": "part_info"}
+func _part_info(without: Array = []) -> Dictionary:
+	var cmd := {"cmd": "part_info", "skip": without}
 	if _which_now() == 1:
 		cmd["body"] = ui._selected_body()
 	var r: Dictionary = ui.cad.exec(cmd) if not ui.part.bodies.is_empty() else {}
@@ -405,6 +405,10 @@ func _objects_for(cmd: Dictionary, objects: Array, only: int) -> void:
 			meshes.append({"path": o["path"], "name": o["name"], "color": o["color"], "body": o["body"], "id": int(o["parts"][0])})
 	cmd.merge({"skip": skip, "meshes": meshes})
 
+## The objects of the final part without those that the user hides. An object that contains a visible solid stays.
+static func _without(objects: Array, away: Array) -> Array:
+	return objects.filter(func(o: Dictionary) -> bool: return not (o["parts"] as Array).all(func(p: Variant) -> bool: return int(p) in away))
+
 static func _solids_text(n: int) -> String:
 	return "1 solid" if n == 1 else "%d solids" % n
 
@@ -419,10 +423,18 @@ func _failed() -> Array:
 	return out
 
 ## all_: the user knows that the marker hides some features. wrong: the user knows that some features have an error.
-func _export(type: String, all_ := false, wrong := false) -> void:
+## hidden: 1 writes the hidden solids too, -1 leaves them out, 0 asks the user.
+func _export(type: String, all_ := false, wrong := false, hidden := 0) -> void:
 	ui.clay.keep_copy()   # The file must have the last changes of the clay.
 	var n: String = ui.part_files._file if ui.part_files._file != "" else ui.part_files._free_name("part")
 	var files := _export_files(n, type)
+	var away: Array = [] if type == "dxf" or _which_now() == 1 or _plate_used() and type in ["stl", "3mf", "obj"] else ui.part.bodies.keys().filter(ui.part.is_hidden)
+	if away.size() == ui.part.bodies.size():
+		away = []
+	if hidden != 0:
+		if hidden > 0:
+			away = []
+		files = files.filter(func(f: Array) -> bool: return not f[1] in away)
 	var face := _export_face()
 	var write := func(r: Dictionary) -> void:   # r: the final part with the sculptures, or {}
 		for f: Array in files:
@@ -431,13 +443,15 @@ func _export(type: String, all_ := false, wrong := false) -> void:
 				cmd["plate"] = true
 				cmd.merge(ui.plate.command(r))
 			elif not r.is_empty():
-				_objects_for(cmd, r["objects"], f[1])
+				_objects_for(cmd, _without(r["objects"], away), f[1])
 			elif type == "dxf" and _export_sketch() != 0:
 				cmd["sketch"] = _export_sketch()
 			elif type == "dxf":
 				cmd.merge(face)
 			elif f[1] != 0:
 				cmd["body"] = f[1]
+			elif not away.is_empty():
+				cmd["skip"] = away
 			if not ui.exec(cmd).get("ok", false):
 				return
 			_exported[f[0]] = true
@@ -446,7 +460,7 @@ func _export(type: String, all_ := false, wrong := false) -> void:
 		elif not r.is_empty():
 			ui.toast("The file is ready: %s.%s" % [files[0][0], SculptEditor.unused_text(r)])
 		else:
-			var info := _part_info() if type != "dxf" else {}
+			var info := _part_info(away) if type != "dxf" else {}
 			ui.toast("The file is ready: %s%s" % [files[0][0], ". It has %d separate solids." % info["solids"] if int(info.get("solids", 1)) > 1 else ""])
 		ui._show_table("files", false)
 		if ui.transfer.available():
@@ -460,15 +474,15 @@ func _export(type: String, all_ := false, wrong := false) -> void:
 			ui.toast("The app calculates the final part.")
 			ui.clay.final(false, func(r: Dictionary) -> void:
 				if not r.is_empty():
-					files.assign(_object_files(n, type, r["objects"]))
+					files.assign(_object_files(n, type, _without(r["objects"], away)))
 					only.call(r))
 	var there := files.filter(func(f: Array) -> bool: return ui.part_files._in_use((f[0] as String).get_basename(), [type]) and not _exported.has(f[0]))
 	if int(ui.state.get("marker", 0)) != 0 and not all_ and type != "dxf":
 		ui.message("Some features are hidden", "The marker is not at the end of the history. The file will contain only the part that you see.",
 			[["Export all", func() -> void:
 				ui.history_table._move_marker("mark_end")
-				_export(type, true, wrong), Color("20734a")],
-			["Export this part", func() -> void: _export(type, true, wrong)], ["Cancel", func() -> void: ui._show_table("files", false)]])
+				_export(type, true, wrong, hidden), Color("20734a")],
+			["Export this part", func() -> void: _export(type, true, wrong, hidden)], ["Cancel", func() -> void: ui._show_table("files", false)]])
 	elif type != "dxf" and not wrong and not _failed().is_empty():
 		var bad := _failed()
 		var names := ", ".join(bad.slice(0, 3).map(func(f: Dictionary) -> String: return str(f["name"]))) + (", ..." if bad.size() > 3 else "")
@@ -476,7 +490,11 @@ func _export(type: String, all_ := false, wrong := false) -> void:
 			[["Show the feature", func() -> void:
 				ui._shown = int(bad[0]["id"])
 				ui._show_table("feature"), Color("20734a")],
-			["Export without it" if bad.size() == 1 else "Export without them", func() -> void: _export(type, all_, true)], ["Cancel", func() -> void: ui._show_table("files", false)]])
+			["Export without it" if bad.size() == 1 else "Export without them", func() -> void: _export(type, all_, true, hidden)], ["Cancel", func() -> void: ui._show_table("files", false)]])
+	elif hidden == 0 and not away.is_empty():
+		ui.message("1 solid is hidden" if away.size() == 1 else "%d solids are hidden" % away.size(), "Hidden: %s. Select the solids for the file." % (", ".join(away.slice(0, 3).map(ui.part.solid_name)) + (", ..." if away.size() > 3 else "")),
+			[["Visible solids", func() -> void: _export(type, all_, wrong, -1), Color("20734a")],
+			["All solids", func() -> void: _export(type, all_, wrong, 1)], ["Cancel", func() -> void: ui._show_table("files", false)]])
 	elif not there.is_empty():   # The file can be from a different program.
 		ui.part_files._ask_replace(there[0][0], write.bind({}), func() -> void: ui._show_table("files", false))
 	else:

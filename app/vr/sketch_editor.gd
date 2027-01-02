@@ -4,6 +4,7 @@ extends RefCounted
 
 const U := preload("util.gd")
 const Actions := preload("actions.gd")
+const CenterShapes := preload("center_shapes.gd")
 const HandPanel := preload("hand_panel.gd")
 const SketchView := preload("sketch_view.gd")
 const Letters := preload("letters.gd")
@@ -602,9 +603,9 @@ func _has_corner() -> bool:
 func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if _text_selected() != 0:
-		return ["edit_text", "dimension", "horizontal", "vertical", "mirror2d", "delete"]
+		return ["edit_text", "center_shapes", "dimension", "horizontal", "vertical", "mirror2d", "delete"]
 	if _drawing_selected():
-		return ["dimension", "horizontal", "vertical", "mirror2d", "polar2d", "linear2d", "delete"]
+		return ["dimension", "center_shapes", "horizontal", "vertical", "mirror2d", "linear2d", "delete"]
 	if selection.is_empty():
 		if tool == "select" and not view.gaps().is_empty():
 			out.append("connect_ends")
@@ -646,7 +647,7 @@ func suggestions() -> Array[String]:
 func can(t: String) -> bool:
 	if t in ["project", "sketch_cut", "cut_lines"]:
 		return not ui.part.bodies.is_empty()
-	if t in ["construction", "polar2d", "mirror2d", "offset"] or t in COPIES:
+	if t in ["construction", "polar2d", "mirror2d", "offset", "center_shapes"] or t in COPIES:
 		return not _geos().is_empty()
 	if t == "fit_scan":
 		return ui.scan.below()
@@ -695,6 +696,9 @@ func action(t: String) -> void:
 				ui.toast("Select one text first.", true)
 			else:
 				_ask_text(view.texts[g]["text"], _change_text.bind(g))
+		"center_shapes":
+			CenterShapes.run(ui, _geos())
+			_dirty = true
 		"reference":
 			_reference()
 		"construction":
