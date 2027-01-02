@@ -84,8 +84,10 @@ struct SnapHit { int kind = SnapNone; V2 p; Ref ref; double dist = 0; int geo2 =
 
 struct EdgeMove { int id; Geometry now; EdgeSig sig; };   // The new position of a projected edge
 
+struct FaceCopy { int body = 0; EdgeSig face; std::vector<int> ids; };   // The copies of all edges of a face
 struct Sketch {
     std::vector<Geometry> geos;
+    std::vector<FaceCopy> faces;          // See face_copy.cpp. Ignore an item if faceCopyOk() is false.
     std::vector<Constraint> cons;
     int nextId = 1;
 

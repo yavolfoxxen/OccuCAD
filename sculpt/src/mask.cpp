@@ -15,6 +15,7 @@ void Clay::putShade(Key k, ShadePtr s) {
     const auto it = mask.find(k); const ShadePtr old = it == mask.end() ? nullptr : it->second;
     if (old == s || (old && s && !std::memcmp(old->v, s->v, sizeof s->v))) return;
     const I3 c = cellOf(k); for (int i = 0; i < 27; ++i) dirty_.insert(keyOf(c.x + i % 3 - 1, c.y + i / 3 % 3 - 1, c.z + i / 9 - 1));
+    if (!packs_.empty()) unsaved_.insert(keyOf(c.x >> 4, c.y >> 4, c.z >> 4));
     if (stepping_) now_.shades.emplace(k, old);  // Only the first value stays.
     if (s) mask[k] = std::move(s); else mask.erase(it);
 }

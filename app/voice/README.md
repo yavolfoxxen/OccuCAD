@@ -4,7 +4,7 @@ This module changes speech to numbers, variable names and commands. All the work
 
 ## How it operates
 
-1. `voice_input.gd` reads the microphone. `microphone.gd` opens and closes it on a second thread, because Android can need 0.1 seconds for this and the picture must not stop.
+1. `voice_input.gd` reads the microphone. `microphone.gd` opens, reads and closes it on a second thread. Android can need 0.1 seconds to open it, and the picture must not stop. The buffer of Godot has only 0.19 seconds of sound, so a slow picture must not delay the read.
 2. The C++ library removes the silence and calculates sound features (`src/fbank.cpp`).
 3. A speech model (28 MB) calculates the probability of each word part. ONNX Runtime runs the model.
 4. A grammar permits only phrases that the app can use (`src/grammar.cpp`). Thus "for" cannot replace "four".
@@ -79,6 +79,8 @@ In the mode `shape`, degrees always give an angle. Between two lengths, the user
 `takesValue()` in `src/understand.cpp` has the tools without a size. After these names, the grammar does not permit a number. When you add a tool without a size, add its id there.
 
 If the user did not say a unit, the text has no unit. The VR interface then uses the unit that the user selected (`U.pad_input()`).
+
+If the app refuses one word alone, `nearCommand()` in `src/understand.cpp` compares it with the one-word commands. It accepts a word with one different letter or with the same consonants. Thus "delight" starts "delete".
 
 `model/commands.txt` has the initial command list. In the app, the VR interface replaces it with the list in `app/vr/actions.gd`.
 A new name can use all words after "set" or "new variable", for example "set antenna to forty". The words in `nameWords()` in `src/phrases.cpp` are the most reliable.

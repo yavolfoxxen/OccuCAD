@@ -38,6 +38,54 @@ bool newVariable(const std::string& free, const std::vector<std::string>& vars, 
     return false;
 }
 }
+namespace {
+// True if one added, missing or changed letter makes the words equal.
+bool oneLetter(const std::string& a, const std::string& b) {
+    if (a.size() > b.size()) return oneLetter(b, a);
+    if (b.size() - a.size() > 1) return false;
+    size_t i = 0;
+    while (i < a.size() && a[i] == b[i]) ++i;
+    return a.compare(i + (a.size() == b.size() && i < a.size()), std::string::npos, b, i + (i < b.size()), std::string::npos) == 0;
+}
+// The consonants that a person hears: "delight", "delayed" and "delete" give "dlt".
+std::string sound(const std::string& w) {
+    std::string s;
+    for (size_t i = 0; i < w.size(); ++i) {
+        char c = w[i];
+        const char next = i + 1 < w.size() ? w[i + 1] : ' ';
+        if (std::string("aeiouywh'").find(c) != std::string::npos || (c == 'g' && next == 'h')) continue;
+        if (c == 'p' && next == 'h') c = 'f';
+        if (c == 'c') c = next == 'e' || next == 'i' || next == 'y' ? 's' : next == 'h' ? 'x' : 'k';   // x is the sound of "ch".
+        if (c == 'q') c = 'k';
+        if (c == 'z') c = 's';
+        if (s.empty() || s.back() != c) s += c;
+    }
+    if (!s.empty() && s.back() == 'd') s.back() = 't';
+    return s;
+}
+// The command whose name sounds almost the same as the one word without a grammar: "deleted" or "delight" is "delete".
+// The model knows few short words alone. If two different commands are possible, there is no result.
+bool nearCommand(const std::string& free, const Commands& commands, std::string& name, std::string& id) {
+    if (free == "the light" || free == "day light") return nearCommand("delight", commands, name, id);
+    std::string number;
+    if (free.empty() || free.find(' ') != std::string::npos || wordsToExpr(free, {}, number)) return false;
+    const std::string heard = sound(free);
+    for (const bool letters : {true, false}) {
+        id.clear();
+        bool clear = true;
+        for (const auto& c : commands) {
+            const std::string& w = c.first;
+            const bool same = letters ? (w.size() >= 5 || w == "okay") && w[0] == free[0] && oneLetter(free, w) : heard.size() >= 3 && sound(w) == heard;
+            if (!same || w.find(' ') != std::string::npos) continue;
+            clear = clear && (id.empty() || id == c.second);
+            name = w;
+            id = c.second;
+        }
+        if (!id.empty()) return clear;
+    }
+    return false;
+}
+}
 bool isAction(const std::string& id) {
     static const std::vector<std::string> v = {
         "undo", "redo", "ok", "cancel", "save", "files", "delete", "help", "history", "variables", "select", "sketch.close",
@@ -53,7 +101,7 @@ bool takesValue(const std::string& id) {
         // Part
         "new_sketch", "edit_sketch", "points_sketch", "sweep", "sweep_cut", "loft", "join", "subtract", "common", "mirror3d",
         "move_solid", "copy_solid", "solids", "hide_solid", "only_solid", "show_solids", "print_side", "edit_feature", "edit_edges",
-        "edit_faces", "edit_sections", "edit_path", "edit_body", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "areas", "make_variable", "again",
+        "edit_faces", "edit_sections", "edit_path", "edit_body", "hide_feature", "copy_feature", "smooth_edges", "same_edges", "all_edges", "areas", "make_variable", "again",
         // View and files
         "picture", "picture_edges", "picture_corners", "picture_level", "picture_move", "picture_part", "picture_sizes", "section", "lessons", "magnifier", "true_size", "real_room", "in_front", "view_front", "view_back", "view_left", "view_right", "view_top",
         "view_bottom", "view_corner", "open_part", "import", "save_as", "fit_scan"};
@@ -80,10 +128,10 @@ Understood understand(Mode mode, const Heard& h, const std::vector<std::string>&
         u.ok = h.loss <= (u.command.id == "ok" ? kMaxLossStrict : kMaxLossAction);
         u.text = h.words;
     } else if (!pad && !h.words.empty() && wordsToCommand(h.words, vars, commands, u.command)) {
-        // A noise can sound like "okay", and "delete" removes work. Undo removes an incorrect tool, so its limit is larger.
+        // A noise can sound like "okay". Undo removes the result of all other commands, also of "delete", so their limits are larger.
         const std::string& id = u.command.id;
         const bool oneWord = h.words.find(' ') == std::string::npos;
-        u.ok = h.loss <= (oneWord && (id == "ok" || id == "delete") ? kMaxLossStrict : isAction(id) ? kMaxLossAction : !u.command.expr.empty() ? kMaxLoss : oneWord ? kMaxLossToolWord : kMaxLossTool);
+        u.ok = h.loss <= (oneWord && id == "ok" ? kMaxLossStrict : isAction(id) ? kMaxLossAction : !u.command.expr.empty() ? kMaxLoss : oneWord ? kMaxLossToolWord : kMaxLossTool);
         u.text = h.words;
     } else if (mode == Mode::Shape && !h.words.empty() && wordsToSizes(h.words, vars, u.sizes)) {
         u.command = {kSizesId, "", "", "", ""};
@@ -104,6 +152,15 @@ Understood understand(Mode mode, const Heard& h, const std::vector<std::string>&
         u.command = c;
         u.ok = true;
         u.words = u.text = h.free;
+    }
+    std::string name, id;
+    static const Commands answers = {{"okay", "ok"}, {"cancel", "cancel"}};
+    // "delight" also sounds like the number "eight".
+    const bool unsure = !pad && h.loss > kMaxLossStrict && (u.command.id == kValueId || u.command.id == kSizesId);
+    if ((!u.ok || unsure) && mode != Mode::Number && nearCommand(h.free, pad ? answers : commands, name, id)) {
+        u.command = {id, "", "", "", ""};
+        u.ok = true;
+        u.words = u.text = name;
     }
     if (!u.ok) { u.words = h.free; u.text.clear(); }
     if (u.command.id != kSizesId) u.sizes.clear();

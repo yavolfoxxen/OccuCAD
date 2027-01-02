@@ -718,8 +718,9 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                 try {
                     // The movement of the solid after the last calculation. Without "t", a new sketch has the solid as it is now.
                     auto since = [&](int body) { return f.p.contains("now") && f.p["now"].contains("t") ? movedSince(f.p, body, cur.moves) : gp_Trsf(); };
+                    const int follow = t.faces.empty() ? 0 : followFaces(t, cur.bodies, planes[f.id], since); change = follow == 2;
                     std::map<std::pair<int, int>, std::vector<Geometry>> cuts;   // For each body and face: the lines that no copy uses yet
-                    for (auto& g : f.sketch->geos) if (g.isSection()) {
+                    for (auto& g : t.geos) if (g.isSection()) {
                         auto b = cur.bodies.find(g.extBody); const int n = b == cur.bodies.end() ? 0 : findFace(b->second, movedSig(g.ext, since(g.extBody))); if (!n) { stepErr = "The face of a cut line is lost"; continue; }
                         auto [at, first] = cuts.try_emplace({g.extBody, n}); auto& list = at->second; if (first) list = cutFace(b->second, n, planes[f.id]);
                         // A face can have more than one line. Each copy keeps the nearest one. The two parts of a trimmed line use the same one.
@@ -727,7 +728,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                         if (!best) { stepErr = "The sketch plane does not cut a face in the same way as before. Delete the cut line and copy it again"; continue; }
                         Geometry k = *best; alignTo(k, g); if (!g.cut) list.erase(list.begin() + (best - list.data())); moves.push_back({g.id, k, faceSig(b->second, n)});
                     }
-                    for (auto& g : f.sketch->geos) if (g.extBody && !g.isSection()) {
+                    for (auto& g : t.geos) if (g.extBody && !g.isSection()) {
                         auto b = cur.bodies.find(g.extBody); if (g.isCorner()) { Corner c = movedCorner(g.corner, since(g.extBody)); if (b == cur.bodies.end() || !findCorner(b->second, c)) { stepErr = "A copied corner is lost"; continue; } moves.push_back({g.id, projectCorner(c, planes[f.id]), {}}); continue; }
                         int e = b == cur.bodies.end() ? 0 : findEdge(b->second, movedSig(g.ext, since(g.extBody))); if (!e) { stepErr = "A projected edge is lost"; continue; }
                         moves.push_back({g.id, projectEdge(b->second, e, planes[f.id]), edgeSig(b->second, e)});
@@ -735,6 +736,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                     { Sketch q = t; for (auto& m : moves) change |= q.updateExternal(m.id, m.now, m.sig); }
                     if (change) { SolveResult q = t.solve(vars, nullptr, {}, nullptr, &moves); if (q.ok) { for (auto& m : moves) t.updateExternal(m.id, m.now, m.sig);   // The solver has a small error. Without this, the next calculation finds a movement again.
                         solved[f.id] = std::make_shared<Sketch>(t); r.moved[f.id] = {f.sketch, solved[f.id]}; } else stepErr = "The sketch cannot follow the projected edge"; }
+                    else if (follow) { solved[f.id] = std::make_shared<Sketch>(t); r.moved[f.id] = {f.sketch, solved[f.id]}; }
                 } catch (const KernelError&) { stepErr = "A projected edge is lost"; }
             }
             if (auto& now = *solved[f.id]; stepErr.empty() && !f.p.contains("follows")) {   // A named size of an earlier sketch possibly changed in this run.

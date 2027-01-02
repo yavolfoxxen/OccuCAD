@@ -86,6 +86,7 @@ Dictionary OccuVoiceEngine::take_result() {
     }
     d["sizes"] = sizes;
     d["ms"] = a.ms;
+    d["loss"] = a.loss;
     return d;
 }
 void OccuVoiceEngine::run(String folder, int threads) {
@@ -126,7 +127,7 @@ void OccuVoiceEngine::run(String folder, int threads) {
         } catch (const std::exception& e) {
             std::lock_guard<std::mutex> l(lock_);
             error_ = e.what();
-            if (j.id >= 0) answers_.push_back({j.id, true, {}, 0});
+            if (j.id >= 0) answers_.push_back({j.id, true, {}, 0, -1});
             else lists_ready_ = true;   // Do not try again without an end.
         }
     }
@@ -167,7 +168,7 @@ void OccuVoiceEngine::answer(Recognizer& r, Job j) {
     readWords();
     const std::vector<float> speech = prepareSpeech(resampleTo16k(j.samples, j.rate));
     const Heard h = speech.empty() ? Heard{} : r.hear(speech, &list(r, j.mode));   // Without speech, no list is necessary.
-    Answer a{j.id, j.last, understand(j.mode, h, used_variables_, used_commands_), 0};
+    Answer a{j.id, j.last, understand(j.mode, h, used_variables_, used_commands_), 0, h.words.empty() ? -1 : h.loss};
     a.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
     std::lock_guard<std::mutex> l(lock_);
     answers_.push_back(std::move(a));

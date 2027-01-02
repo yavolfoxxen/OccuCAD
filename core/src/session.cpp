@@ -148,7 +148,7 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
     if (cmd == "var.set") return str("name") + " = " + str("expr");
     if (cmd == "solid.set") return c.contains("print_face") ? num(c, "print_face") ? "Print side" : "Remove the print side" : c.contains("name") ? "Name of a solid" : c.contains("color") ? "Color of a solid" : c.contains("material") || c.contains("density") ? "Material of a solid" : flag(c, "hidden") ? "Hide a solid" : "Show a solid";
     if (cmd == "joint.set") return c.contains("body") ? "Joint" : c.contains("gear") ? "Gears turn together" : c.contains("angle") || c.contains("distance") ? "Limits of a joint" : "Change a joint";
-    if (cmd == "sculpture.set") return c.contains("data") ? "Sculpture" : c.contains("how") ? "Function of a sculpture" : c.contains("name") ? "Name of a sculpture" : c.contains("color") ? "Color of a sculpture" : flag(c, "hidden") ? "Hide a sculpture" : "Show a sculpture";
+    if (cmd == "sculpture.set") return c.contains("data") || c.contains("data_file") ? "Sculpture" : c.contains("how") ? "Function of a sculpture" : c.contains("name") ? "Name of a sculpture" : c.contains("color") ? "Color of a sculpture" : flag(c, "hidden") ? "Hide a sculpture" : "Show a sculpture";
     if (cmd == "picture.copy") return "Picture on a second plane";
     if (cmd == "picture.set") return c.contains("data") ? "Picture" : c.contains("hidden") ? flag(c, "hidden") ? "Hide the picture" : "Show the picture" : c.contains("sizes") ? c.contains("width") ? "Correct the size of the picture" : "Sizes in the picture" : c.contains("strength") ? "Strength of the picture" : "Position of the picture";
     if (cmd == "var.rename") return "Rename " + str("name");
@@ -472,9 +472,14 @@ json Session::dispatch(const json& c) {
     }
     if (cmd == "measure") {
         auto r = result(); int b = num(c, "body"); if (!b && !r->bodies.empty()) b = r->bodies.rbegin()->first;
-        auto it = r->bodies.find(b); if (it == r->bodies.end()) bad("The body does not exist");
-        Vec3 a, z; exactBounds(it->second.shape, a, z);
-        Vec3 m; const double v = exactVolume(it->second.shape, &m); return {{"volume", v}, {"center", {m.x, m.y, m.z}}, {"min", {a.x, a.y, a.z}}, {"max", {z.x, z.y, z.z}}};
+        TopoDS_Shape shape;
+        if (const int f = num(c, "feature")) {   // The body immediately after this feature
+            auto step = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& x) { return x.first == f; });
+            if (step != r->steps.end() && step->second.count(b)) shape = step->second.at(b);
+        } else if (auto it = r->bodies.find(b); it != r->bodies.end()) shape = it->second.shape;
+        if (shape.IsNull()) bad("The body does not exist");
+        Vec3 a, z; exactBounds(shape, a, z);
+        Vec3 m; const double v = exactVolume(shape, &m); return {{"volume", v}, {"center", {m.x, m.y, m.z}}, {"min", {a.x, a.y, a.z}}, {"max", {z.x, z.y, z.z}}};
     }
     if (cmd == "part_info") {   // For the message before an export: the full size, and the number of pieces
         auto r = result(); const int b = num(c, "body"); if (b && !r->bodies.count(b)) bad("The body does not exist");
@@ -493,7 +498,7 @@ json Session::dispatch(const json& c) {
             s[k] = &it->second.shape; i[k] = {num(q, "face"), num(q, "edge")};
         }
         Between m = between(*s[0], i[0], *s[1], i[1]);
-        json o = {{"distance", m.distance}, {"points", {{m.a.x, m.a.y, m.a.z}, {m.b.x, m.b.y, m.b.z}}}}; if (m.hasAngle) o["angle"] = m.angle;
+        json o = {{"distance", m.distance}, {"points", {{m.a.x, m.a.y, m.a.z}, {m.b.x, m.b.y, m.b.z}}}}; if (m.hasAngle) o["angle"] = m.angle; if (m.centers > 0) { o["centers"] = m.centers; o["center_points"] = {{m.c.x, m.c.y, m.c.z}, {m.d.x, m.d.y, m.d.z}}; }
         return o;
     }
     if (cmd == "face.handle") return faceHandle(num(c, "body"), num(c, "face"));
@@ -514,7 +519,7 @@ json Session::dispatch(const json& c) {
     if (cmd == "edge_group") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
         const std::vector<int> e = ints(c, "edges");
-        return {{"edges", flag(c, "all") ? faceEdges(it->second.shape, num(c, "face")) : e.empty() ? sharpEdges(it->second.shape, num(c, "face")) : smoothChain(it->second.shape, e)}};
+        return {{"edges", flag(c, "all") ? faceEdges(it->second.shape, num(c, "face")) : e.empty() ? sharpEdges(it->second.shape, num(c, "face")) : flag(c, "same") ? sameEdges(it->second.shape, e) : smoothChain(it->second.shape, e)}};
     }
     if (cmd == "pipe.line") return pipeLine(c);
     if (cmd == "fill.preview") return fillPreview(c);

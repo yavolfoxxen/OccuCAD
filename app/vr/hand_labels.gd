@@ -65,6 +65,9 @@ func setup() -> void:
 			s.lines[b] = n
 		_sides.append(s)
 
+func showing() -> bool:
+	return _sides.any(func(s: Texts) -> bool: return s.labels.values().any(func(l: Label3D) -> bool: return l.visible))
+
 ## models: the controller models, left and right
 func update(models: Array, dt: float) -> void:
 	var eye: Vector3 = ui.eye()

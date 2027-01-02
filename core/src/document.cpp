@@ -44,7 +44,9 @@ json sketchJson(const Sketch& s) {
         if (k.reference) c.back()["ref"] = true;
         if (!k.name.empty()) c.back()["n"] = k.name;
     }
-    return {{"geos", g}, {"cons", c}, {"next", s.nextId}};
+    json out = {{"geos", g}, {"cons", c}, {"next", s.nextId}};
+    for (auto& k : s.faces) if (faceCopyOk(s, k)) out["faces"].push_back({{"b", k.body}, {"f", sig(k.face)}, {"ids", k.ids}});
+    return out;
 }
 static Sketch sketchFrom(const json& j) {
     Sketch s; s.nextId = j.at("next");
@@ -70,6 +72,7 @@ static Sketch sketchFrom(const json& j) {
         if (flag(o, "ref")) { c.reference = true; c.expr.clear(); c.name = text(o, "n"); if (!c.name.empty() && !validName(c.name)) bad("The file is not correct"); }
         s.cons.push_back(c);
     }
+    if (j.contains("faces")) for (auto& o : j["faces"]) s.faces.push_back({o.at("b"), sig(o.at("f")), o.at("ids").get<std::vector<int>>()});
     return s;
 }
 std::string renameIn(const std::string& s, const std::string& a, const std::string& b) {
@@ -103,6 +106,8 @@ static const std::set<std::string> kNew9 = {
 };
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
+    for (auto& f : d.features) if ((f.sketch && std::any_of(f.sketch->faces.begin(), f.sketch->faces.end(), [&](auto& k) { return faceCopyOk(*f.sketch, k); })) || (f.part && fileVersion(f.part->doc()) > 13)) return 14;
+    for (auto& s : d.sculptures) if (s.format > 2) return 14;
     for (auto& f : d.features) if (f.type == "screw_post" || (f.part && fileVersion(f.part->doc()) > 12)) return 13;
     for (auto& f : d.features) if ((f.type == "lid" && text(f.p, "kind", "edge") == "clips") || (f.part && fileVersion(f.part->doc()) > 11)) return 12;
     for (auto& f : d.features) if (f.type == "wrap" || f.type == "hinge" || f.type == "grid_box" || (f.type == "fill" && (text(f.p, "shape") == "grip" || (f.p.contains("face_sigs") && f.p["face_sigs"][0].value("k", 11) != 11))) || (f.part && fileVersion(f.part->doc()) > 10)) return 11;
@@ -180,13 +185,20 @@ json solidLook(const json& j) {
     if (j.contains("print")) { sig(j["print"].at("sig")); if (j["print"].contains("t")) trsf(j["print"]["t"]); o["print"] = j["print"]; }
     return o;
 }
+static std::shared_ptr<const std::string> base64(std::string s, const std::string& what, size_t most) {
+    if (s.empty() || s.size() > most) bad("The " + what + " is too large");
+    static const std::array<bool, 256> good = [] { std::array<bool, 256> g{}; for (const char c : std::string("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")) g[(unsigned char)c] = true; return g; }();
+    bool all = true; for (const char c : s) all &= good[(unsigned char)c];
+    if (!all) bad("The data of the " + what + " is not correct");
+    return std::make_shared<const std::string>(std::move(s));
+}
 std::shared_ptr<const std::string> base64(const json& j, const std::string& what, size_t most) {
     if (!j.is_string()) bad("The data of the " + what + " is not correct");
-    const std::string& s = j.get_ref<const std::string&>(); if (s.empty() || s.size() > most) bad("The " + what + " is too large");
-    if (s.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != std::string::npos) bad("The data of the " + what + " is not correct");
-    return std::make_shared<const std::string>(s);
+    return base64(j.get<std::string>(), what, most);
 }
-std::shared_ptr<const std::string> sculptData(const json& j) { return base64(j, "sculpture", 64u << 20); }
+constexpr size_t kSculptMost = 200u << 20;   // The clay has its own limit, which is lower.
+std::shared_ptr<const std::string> sculptData(const json& j) { return base64(j, "sculpture", kSculptMost); }
+std::shared_ptr<const std::string> sculptFile(const std::string& path) { return base64(readFile(path), "sculpture", kSculptMost); }
 json jointData(const json& j) {
     json o = json::object(); if (!j.is_object()) bad("The data of the joint is not correct");
     for (auto* k : {"id", "body", "to", "on"}) { if (!j.contains(k) || !j[k].is_number_integer()) bad("The data of the joint is not correct"); o[k] = j[k]; }
@@ -218,7 +230,7 @@ void sculptureUse(const json& j, Sculpture& s) {
 Document documentFromJson(const json& j, int level) {
     if (level > Inserted::kMostLevels) bad("The part has too many parts in parts");
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
-    if (j.at("version").get<int>() > 13) bad("The file is from a newer version of the app");
+    if (j.at("version").get<int>() > 14) bad("The file is from a newer version of the app");
     Document d; d.nextId = j.at("next");
     for (auto& v : j.at("vars")) d.vars.push_back({v.at(0), v.at(1)});
     for (auto& o : j.at("features")) {

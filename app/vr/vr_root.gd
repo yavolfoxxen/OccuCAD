@@ -14,6 +14,7 @@ const Wheel := preload("wheel.gd")
 const Posture := preload("posture.gd")
 const ControllerCheck := preload("controller_check.gd")
 const PointerGuard := preload("pointer_guard.gd")
+const SmallPanel := preload("panel.gd")
 const Keypad := preload("keypad.gd")
 const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
@@ -50,6 +51,7 @@ const FeatureTable := preload("feature_table.gd")
 const ErrorWatch := preload("error_watch.gd")
 const SketchDims := preload("sketch_dims.gd")
 const NextHole := preload("next_hole.gd")
+const RealSize := preload("real_size.gd")
 const PartFiles := preload("part_files.gd")
 const Exchange := preload("exchange.gd")
 const Questions := preload("questions.gd")
@@ -106,6 +108,7 @@ var table := Table.new()
 var feature_table := FeatureTable.new()
 var sketch_dims := SketchDims.new()
 var next_hole := NextHole.new()
+var real_size := RealSize.new()
 var errors := ErrorWatch.new()
 var part_files := PartFiles.new()
 var exchange := Exchange.new()
@@ -166,7 +169,7 @@ var _tables := {
 	"thin": thin.thin_rows,
 }
 # The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
-var _owners: Array = [feature_table, sketch_dims, next_hole, part_files, exchange, questions, links, solid_table, history_table, fits, thin]
+var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, part_files, exchange, questions, links, solid_table, history_table, fits, thin]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -231,6 +234,7 @@ func _build() -> void:
 	feature_table.ui = self
 	sketch_dims.ui = self
 	next_hole.ui = self
+	real_size.ui = self
 	errors.ui = self
 	part_files.ui = self
 	exchange.ui = self
@@ -323,6 +327,12 @@ func _build() -> void:
 	_warm = Shaders.warm()
 	_warm.position = Vector3(0, 0, -0.5)
 	_cam.add_child(_warm)
+	var small := SmallPanel.new()   # The first panel is slow also.
+	small.items = [{"rect": Rect2(0, 0, 90, 90), "text": "A", "icon": Actions.LIST["circle"]["icon"], "mark": true}]
+	small.setup(Vector2(100, 100))
+	small.scale = Vector3.ONE * 0.001
+	small.visible = true
+	_warm.add_child(small)
 	_bar = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 0.008)
@@ -462,6 +472,17 @@ func _mode() -> Object:
 func _also() -> Array:
 	var more: Variant = added_mode().get("ALSO")
 	return IN_MODES if more == null else IN_MODES + more
+
+## The mode and what the user sees now, for the log
+func shown() -> String:
+	var out := PackedStringArray([mode_name()])
+	var all := {"wheel": wheel, "number pad": keypad, "help": help, "table " + _table_kind: table, "lesson": lesson}
+	for n: String in all:
+		if all[n].visible:
+			out.append(n)
+	if hand_labels.showing():
+		out.append("button texts")
+	return ", ".join(out)
 
 func mode_name() -> String:
 	var m := added_mode()
@@ -712,7 +733,7 @@ func action(id: String) -> void:
 				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text", "reference"]:
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
+			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "same_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
 				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "edit_path", "edit_points", "areas"]:
 					_last["part"] = id
 				part.action(id)

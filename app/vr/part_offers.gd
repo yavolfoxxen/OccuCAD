@@ -75,7 +75,7 @@ func can(t: String) -> bool:
 			return part.want() == "pull" and part.tool in ["pad", "pocket", "wall"] or part.tool == "select" and ui._feature(part.target()).get("type") in ["pad", "pocket"]
 		"edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points":
 			return part.selected_feature() != 0 and part.EDITS.get(ui._feature(part.selected_feature()).get("type")) == t
-		"smooth_edges":
+		"smooth_edges", "same_edges":
 			return part._edges_of_list().size() > 0
 		"edit_body":
 			return ui._uses_solid(ui._feature(part.selected_feature()))
@@ -94,7 +94,7 @@ func suggestions() -> Array[String]:
 	if part.tool == "select" and part.sel.is_empty() and ui._feature(part._pulled).get("type") == "split" and can("pins"):
 		out.append("pins")
 	if part.want() == "edge?":
-		out.append_array(["all_edges"] if part.picks.is_empty() else ["smooth_edges", "all_edges"])
+		out.append_array(["all_edges"] if part.picks.is_empty() else ["same_edges", "smooth_edges", "all_edges"])
 	if part.tool == "areas" and not part.data.has("feature") and not part.picks.is_empty():
 		out.append_array(["pad", "pocket", "revolve", "groove"])
 	if part.want() == "pull" and part.tool in ["pad", "pocket"] and not part.data.has("thin") or part.tool == "areas" and not part.data.has("feature") and not (part.sketches[int(part.data["sketch"])] as SketchView).closed:

@@ -2,11 +2,25 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.21.0 (2027-01-02)
 
 - "OccuCAD diagnostics" 1.14.0: the list of problems is only for the newest version in the log. The movement of the pointer has one table row for each version. For a refused spoken command, the report shows the difference to the nearest phrase. For a stop of the picture, it shows what was open (#511).
+- The table of a scale or an import shows the size of the solid. Type one real size, and the app calculates the factor (#516). No person tested this in a headset.
+- One selected face also shows the full size of its solid along X, Y and Z (#514). No person tested this in a headset.
+- Very large sculptures: the app shows full detail only for the areas near you, and needs much less memory. Clay with 25 million triangles now uses 0.8 GB on a PC (#454). No person tested this in a headset.
+- Correction: the app can save a sculpture of each size that you can make (#510). A part with a very large sculpture needs this version or a newer one. If the memory for the clay is full (approximately 40 million triangles), its smallest detail becomes two times larger.
+- Correction: "Less fine clay" gave an error if the sculpture was very large. It is now also faster.
+- Correction: when the picture was slow, for example with a large sculpture, the app lost parts of the spoken words and refused the command. No person tested this in a headset.
+- Voice: the app understands "delete" better. It also accepts words that sound almost the same, such as "delight", for this and the other one-word commands. You can also say "erase", "delete this", or "remove" in a sketch (#388). No person tested this in a headset.
+- "Same edges" on the hand panel, for "Fillet" and "Chamfer": one edge selects all edges with the same length and direction, for example the four vertical edges of a box (#506). No person tested this in a headset.
+- A measurement between two holes, or between a hole and an edge or a face, gives the distance from the centre (#504). No person tested this in a headset.
+- "OccuCAD diagnostics" 1.12.0: the list of problems is only for the newest version in the log. The movement of the pointer has one table row for each version.
+- The app prepares the controller materials, the button texts and the panels at the start. Thus the picture does not stop at their first use (#511). No person tested this in a headset.
+- The log tells when the picture stopped for more than 0.25 s, and what was open (#511).
 - If a new constraint does not agree with the sketch, the constraints that are the cause become red (#502). No person tested this in a headset.
 - "Delete" of a variable that is in use can put its value in all sizes that use it (#500). No person tested this in a headset.
+- A sketch that copies all edges of a face follows the face. If an earlier corner gets a fillet or loses it, the sketch gets the new lines. Before, the sketch had an error. Such a part needs this version or a newer one.
+- "Fill with pattern" through a thread can give a solid without a volume. The app now shows an error.
 
 ## 0.20.0 (2027-01-01)
 

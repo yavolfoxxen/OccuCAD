@@ -3787,7 +3787,7 @@ func weights() -> void:
 	check(absf(ui.weight.total()["grams"] - 62.8) < 0.01, "a hidden solid has no weight in the sum")
 	ui.exec({"cmd": "solid.show"})
 	part.sel.assign([{"kind": "face", "body": a, "n": 1, "p": Vector3.ZERO}])
-	check(part.facts().contains("weight of the solid 62.8 g (Steel)"), "the hand panel has the weight: %s" % part.facts())
+	check(part.facts().contains("weight 62.8 g (Steel)"), "the hand panel has the weight: %s" % part.facts())
 	part.sel.clear()
 	ui.exec({"cmd": "undo"})
 	ui.exec({"cmd": "feature.edit", "feature": a, "z": "20"})

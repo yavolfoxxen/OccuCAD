@@ -72,7 +72,10 @@ To add a feature:
 | Only blocks near the surface, with 16-bit values | The memory increases with the surface, not with the volume. |
 | A block does not change after it is made | A stroke makes new blocks. Thus an undo step keeps only the old blocks. |
 | One thread for each sculpture | The display never waits for the clay. |
-| Three levels of triangles for the display | A headset with too many triangles shows only 10 frames per second, and the step from 70 to 10 is sudden. The levels come from the same grid, and levels 1 and 2 extend over the next group. Thus there are no openings between the groups. |
+| A tree of areas with five levels for the display | A headset with too many triangles shows only 10 frames per second, and the step from 70 to 10 is sudden. All levels come from the same grid, and the higher ones extend over the next area. Thus there are no openings between the areas. |
+| The library makes triangles only for the areas that the app shows | The triangles of very large clay use more memory than the grid: with 25 million of them, the app used 2.2 GB in the headset. |
+| Levels 3 and 4 use a second grid with each fourth value and correct distances | The first grid has distances only up to 4 steps. With larger steps between the values, the surface would have stairs. |
+| The app halves the resolution when the memory for the clay is full | The user can continue to work and can always save. An error at this time would lose the last strokes. |
 | Solids and clay stay separate until the export | The user can change a size or the clay at any time. |
 | The final combination uses triangles, not the grid | The grid makes sharp edges round. With triangles, the edges and the flat faces of the solids stay exact. |
 | The mask is a second grid with one byte for each value, and only near the surface | It uses half of the memory of the clay, and most clay has no mask. For a value far from the surface, the protection is the same as at the nearest surface. Thus a large brush leaves no clay above a protected area. |
@@ -174,7 +177,7 @@ The commands and `get_state()` operate on the main thread, between two frames. T
 - **One body in memory for the search for faces and edges.** `refs.cpp` keeps the data of the last body of each thread. Many calls for one body read its faces and edges one time.
 - **Few draw calls.** Each mesh and each text (`Label3D`: two) is one more command for the graphics processor in each frame. Thus one mesh has the edges of all visible solids (`bodies_edges`), and one mesh has all icons and all texts of the dimensions in a sketch. `sketch_view.gd` puts each new character into the picture that also has the icons.
 - **New lines only after a change of the size.** The width of the lines depends on the size of the view. `ViewControl.other_width()` permits a larger difference while the size changes. After that, `part_editor.gd` makes the lines of one sketch in each frame.
-- **Shaders at the start.** A graphics driver compiles a shader at its first use, and the picture stops. `Shaders.warm()` draws each special material one time, too small to see, in the first frames. The clay shaders are in this list. On a PC without a graphics processor, the longest frame at the start of a sculpture decreased from 430 ms to 50 ms.
+- **Shaders at the start.** A graphics driver compiles a shader at its first use, and the picture stops. `Shaders.warm()` draws each special material one time, too small to see, in the first frames. The list contains the clay shaders, the controller materials, a text and a small panel. On a PC without a graphics processor, the longest frame at the start of a sculpture decreased from 430 ms to 50 ms.
 
 `core_bench` and `run_bench.gd` measure the speed on a PC. `frame_times.gd` shows the times in the headset. Refer to `docs/BUILD.md`.
 
@@ -203,6 +206,7 @@ A `transform` or a `place` can turn a solid, and then no item has its old direct
 A sketch can also get a different plane (`sketch.set_plane`). Then the solid that a pad, a revolve or a helix makes from it moves. The core keeps the first plane (`home`), and records the difference as a movement of this solid. Thus the later features find their faces and edges with the same method. This does not operate for a feature that adds to a different solid. There, a later feature shows an error if its edge is gone.
 
 - **Line where the sketch plane cuts a face:** the core keeps the face, not the line. It finds the face again and cuts it again. If a face has more than one line, each copy uses the line that is nearest to its last position.
+- **All edges of a face in a sketch (`face_copy.cpp`):** the core keeps the face too. It compares the lines of the sketch with the edges of the face, and adds or removes lines. A line with a dimension or a constraint of the user is not removed: the sketch then shows an error.
 - **Solid on a solid (`place`):** each pair of faces or axes uses a part of the free movement: first the direction, then the position. The result is always the same for the same pairs, and no numeric solver is necessary. The core keeps the faces of the moved solid at their new position, because `now` has the movement after the feature.
 - **Sketch on a face:** the sketch moves with the plane of the face. It does not move along the plane. If a `transform` moved the solid before the sketch, the sketch goes with the solid.
 - **Sketch on the end face of a pad that has a length:** the sketch keeps the pad and the end. No search is necessary.
@@ -307,7 +311,7 @@ To remove a face, OpenCASCADE makes the adjacent faces much larger and cuts them
 
 A full hole, pocket or raised shape needs no intersection. Its border is an inner border of the face around it, and `withoutShapes()` removes this border. The result is the same as from OpenCASCADE. If the user selects only some faces of the shape, OpenCASCADE is first. The full shape goes only if that gives an error. A quicker sequence is not possible: it changes the result for a chamfer on a raised shape, and thus saved parts. In a random test of 1,186 faces, 55 % of the cases operate, and before 36 %. A shape on the seam of a cylinder has no inner border, so it uses only OpenCASCADE.
 
-For 3222 removals on 130 random solids, no possible case was lost. The time decreased from 1077 to 764 s, and the slowest case from 121 to 25 s. Limit: a case with many adjacent faces can still need more than 10 s. "Undo" stops it. To compare the results of the two versions, use many random solids, because a single test does not show a lost case.
+For 3222 removals on 130 random solids, no possible case was lost. The time decreased from 1077 to 764 s, and the slowest case from 121 to 25 s. Limit: a case with many adjacent faces can still need more than 10 s. "Undo" stops it. A quick test for faces that cannot go (flat, and the faces around them do not come together) is not safe: 67 of 1,133 such faces can go, because OpenCASCADE can also remove the full shape below the face. To compare the results of the two versions, use many random solids, because a single test does not show a lost case.
 
 OpenCASCADE examines each new solid, and compares each hole of a face with each other hole. On a flat face, `occt-quick-check.patch` skips a pair if the boxes of the two holes do not touch. The results are the same for 20,000 random faces, correct and incorrect ones.
 
