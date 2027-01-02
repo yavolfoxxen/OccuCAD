@@ -4,7 +4,7 @@ extends RefCounted
 
 const U := preload("util.gd")
 
-const NO := ["sketch", "fillet", "chamfer", "shell", "boolean", "draft", "thread", "transform", "place", "split", "lid", "pins", "hinge", "scale", "remove_faces", "move_faces"]
+const NO := ["sketch", "fillet", "chamfer", "shell", "boolean", "draft", "thread", "transform", "place", "split", "lid", "pins", "hinge", "scale", "remove", "remove_faces", "move_faces"]
 const PATTERNS := ["mirror", "polar", "linear", "path_pattern", "point_pattern"]
 const WAYS := {
 	"linear": {"text": "Direction", "field": "axis", "all": ["X", "Y", "Z"], "first": "X"},

@@ -162,6 +162,7 @@ inline const std::map<std::string, std::string> kNames = {   // One line for eac
     {"pins", "Pins"},
     {"hinge", "Printed hinge"},
     {"scale", "Scale"},
+    {"remove", "Delete solid"},
     {"sketch", "Sketch"},
 };
 // Calls f for each expression of a feature. The three numbers of "at" can also be expressions.

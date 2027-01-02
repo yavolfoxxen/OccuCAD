@@ -4148,14 +4148,15 @@ static void solidDeleteTest() {   // A solid goes away with its features. The ot
     Session s; auto add = [&](json c) { c["cmd"] = "feature.add"; return ok(s, c)["feature"].get<int>(); };
     const int a = add({{"type", "box"}, {"op", "new"}, {"x", "10"}, {"y", "10"}, {"z", "10"}}), b = add({{"type", "box"}, {"op", "new"}, {"x", "10"}, {"y", "10"}, {"z", "10"}, {"at", {30, 0, 0}}}); noErrors(s);
     const int f = add({{"type", "fillet"}, {"body", a}, {"edges", {1}}, {"radius", "1"}}), c = add({{"type", "cylinder"}, {"op", "cut"}, {"radius", "2"}, {"height", "10"}, {"at", {0, 0, 0}}}); noErrors(s);
-    json q = ok(s, {{"cmd", "solid.delete"}, {"body", a}, {"look", true}}); CHECK(q["features"] == json::array({a, f, c})); CHECK(q["solids"].empty() && !q["side"]); CHECK(s.wait()->bodies.size() == 2);
-    ok(s, {{"cmd", "solid.delete"}, {"body", a}}); noErrors(s); CHECK(s.wait()->bodies.size() == 1 && s.wait()->bodies.count(b)); ok(s, {{"cmd", "undo"}}); noErrors(s); CHECK(s.wait()->bodies.size() == 2);
-    // One side of a split: the other side stays as it is.
-    const int k = add({{"type", "split"}, {"body", b}, {"plane", "XY"}, {"distance", "4"}}); noErrors(s); const double back = volume(s.wait()->bodies.at(b).shape);
-    const int g = add({{"type", "fillet"}, {"body", k}, {"edges", {1}}, {"radius", "1"}}); noErrors(s);
-    q = ok(s, {{"cmd", "solid.delete"}, {"body", k}}); CHECK(q["side"] == true && q["features"] == json::array({g})); noErrors(s); CHECK(s.wait()->bodies.size() == 2 && !s.wait()->bodies.count(k)); NEAR(volume(s.wait()->bodies.at(b).shape), back, 1e-6);
-    ok(s, {{"cmd", "undo"}}); noErrors(s); CHECK(s.wait()->bodies.size() == 3);
-    q = ok(s, {{"cmd", "solid.delete"}, {"body", b}, {"look", true}}); CHECK(q["solids"] == json::array({k}));   // The full solid has the two sides.
+    json q = ok(s, {{"cmd", "solid.delete"}, {"body", a}}); CHECK(q["features"] == json::array({a, f, c}));
+    noErrors(s); CHECK(s.wait()->bodies.size() == 1 && s.wait()->bodies.count(b)); ok(s, {{"cmd", "undo"}}); noErrors(s); CHECK(s.wait()->bodies.size() == 2);
+    // One side of a split, and then the other side: the history keeps the features.
+    const int k = add({{"type", "split"}, {"body", b}, {"plane", "XY"}, {"distance", "4"}}); noErrors(s); const double back = volume(s.wait()->bodies.at(b).shape), front = volume(s.wait()->bodies.at(k).shape);
+    q = ok(s, {{"cmd", "solid.delete"}, {"body", k}}); CHECK(q.contains("feature")); noErrors(s); CHECK(s.wait()->bodies.size() == 2 && !s.wait()->bodies.count(k)); NEAR(volume(s.wait()->bodies.at(b).shape), back, 1e-6);
+    json j; ok(s, {{"cmd", "save"}, {"path", "gone.vrcad"}}); std::ifstream("gone.vrcad") >> j; CHECK(j["version"] == 16); { Session z; ok(z, {{"cmd", "load"}, {"path", "gone.vrcad"}}); noErrors(z); CHECK(z.wait()->bodies.size() == 2); }
+    ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "solid.delete"}, {"body", b}}); noErrors(s); CHECK(s.wait()->bodies.size() == 2 && !s.wait()->bodies.count(b)); NEAR(volume(s.wait()->bodies.at(k).shape), front, 1e-6); ok(s, {{"cmd", "undo"}});
+    // The result of a "Join": the second solid does not come back.
+    add({{"type", "boolean"}, {"op", "add"}, {"body", a}, {"body2", b}}); noErrors(s); ok(s, {{"cmd", "solid.delete"}, {"body", a}}); noErrors(s); CHECK(s.wait()->bodies.size() == 1 && s.wait()->bodies.count(k));
     CHECK(!s.exec({{"cmd", "solid.delete"}, {"body", 99}})["ok"].get<bool>());
 }
 static void edgeGroups() {   // Issue 49

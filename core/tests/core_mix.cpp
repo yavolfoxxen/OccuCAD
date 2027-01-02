@@ -106,6 +106,15 @@ int main(int n, char** a) {
             if (R(4) == 0) { run({{"cmd", "save"}, {"path", file}}); Session o; if (o.exec({{"cmd", "load"}, {"path", file}})["ok"] != true) fault("the app cannot open the file"); else { std::map<int, double> w; auto p = o.wait(); for (auto& [i, b] : p->bodies) w[i] = exactVolume(b.shape); if (!near(v1, w)) fault("different after save and open: " + list(v1) + "| " + list(w)); } std::remove(file.c_str()); }
             if (R(4) == 0) { run({{"cmd", "var.set"}, {"name", "w"}, {"expr", "1.3"}}); s.wait(); run({{"cmd", "var.set"}, {"name", "w"}, {"expr", "1"}}); if (const auto w = sizes(); !near(v1, w)) fault("different after a change of a variable and back: " + list(v1) + "| " + list(w)); }
         }
+        // Each solid can go away. The other solids do not change, and there is no new error. Undo brings all back.
+        const auto all = sizes(); const auto errors = s.wait()->errors;
+        for (auto& [b, v] : all) {
+            last = {{"cmd", "solid.delete"}, {"body", b}}; const json q = run(last); if (q["ok"] != true) { fault("the solid does not go away: " + q.dump()); continue; }
+            auto now = s.wait(); if (now->bodies.count(b)) fault("the solid is still there");
+            for (auto& [i, e] : now->errors) if (!errors.count(i)) fault("a new error: " + e);
+            auto rest = all; rest.erase(b); if (const auto w = sizes(); !near(rest, w)) fault("a different solid changed: " + list(rest) + "| " + list(w));
+            run({{"cmd", "undo"}}); if (const auto w = sizes(); !near(all, w)) fault("different after the delete and undo: " + list(all) + "| " + list(w));
+        }
     }
     std::printf("%ld features, %d faults, slowest %.0f ms\n", done, bad, worst);
     if (getenv("USED")) for (auto& [t, e] : used) for (auto& [m, c] : e) std::printf("%5d %s: %s\n", c, t.c_str(), m.c_str());
