@@ -34,6 +34,10 @@ func can(t: String) -> bool:
 			return not part.sketches.is_empty() and not part.bodies.is_empty()
 		"all_edges", "section", "measure_part", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
 			return not part.bodies.is_empty()
+		"section_type", "section_move", "section_flat":
+			return ui.section.on
+		"section_whole":
+			return ui.section.on and not part.selected_solids().is_empty()
 		"print_plate":
 			return not part.bodies.is_empty() or not ui.clay.listed().is_empty()
 		"model_plane":
@@ -84,7 +88,9 @@ func can(t: String) -> bool:
 func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if part.tool == "select" and part.sel.is_empty() and ui.section.on:
-		out.append("section")
+		out.append_array(["section", "section_type", "section_move", "section_flat"])
+	if part.tool == "select" and can("section_whole"):
+		out.append("section_whole")
 	if part.tool == "select" and ui.supports.on and part.sel.is_empty():
 		out.append_array(["supports", "support_limit"])
 	if part.tool == "select" and ui.fits.on and part.sel.is_empty():   # To the list, which also ends the check.

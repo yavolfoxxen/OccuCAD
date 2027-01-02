@@ -9,7 +9,7 @@ var part: RefCounted
 
 func prompt() -> String:
 	if ui.section.moving:
-		return "Section view: move and turn the second hand. Pull the trigger to stop the plane. Push B to remove it."
+		return "%s: move and turn the second hand. %s. Pull the trigger to stop, or push B to remove the cut." % [ui.section.name_of(), "Thumbstick left or right: type of cut. Up or down: size of the box" if ui.section.is_box() else "Thumbstick left or right: type of cut"]
 	if part.tool == "select":
 		if part.sel.is_empty() and part.handle.valid and part._pulled != 0:
 			if ui._feature(part._pulled).get("type") == "split":

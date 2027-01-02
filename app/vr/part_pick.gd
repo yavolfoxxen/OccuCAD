@@ -140,7 +140,7 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 			return {"kind": "edge", "body": hit["body"], "n": e, "p": hit["p"]}
 	if hit.is_empty() and w != "face?":
 		var e: Variant = _find_outer_edge(o, d)
-		if e != null and not ui.section.hides(e["p"]):
+		if e != null and not ui.section.hides(e["p"], int(e.get("body", 0))):
 			return e
 	if w == "":
 		var s: Variant = _find_sketch(o, d, hit.get("t", INF) + 0.5, true)
@@ -150,21 +150,21 @@ func _find(o: Vector3, d: Vector3) -> Variant:
 
 func _find_body(o: Vector3, d: Vector3) -> Dictionary:
 	var best := {}
-	var from: Variant = ui.section.enter(o, d)
-	if from == null:
-		_hit = {}
-		return best
 	for id: int in part.bodies:
 		if not part.bodies[id]["solid"]:
 			continue
-		var h: Dictionary = ui.cad.pick_ray(id, from, d)
-		if h.is_empty():
-			continue
-		var t := (h["position"] as Vector3).distance_to(o)
-		if best.is_empty() or t < best["t"]:
-			best = {"body": id, "t": t, "p": h["position"], "normal": h["normal"], "tri": int(h["triangle"])}
-	# The section plane hides the part behind it. The cut surface is not a face of the solid.
-	if not best.is_empty() and (ui.section.hides(best["p"]) or (from != o and _from_inside(best, d))):
+		for part_: Array in ui.section.spans(o, d, id):
+			var h: Dictionary = ui.cad.pick_ray(id, o + d * part_[0], d)
+			if h.is_empty():
+				continue
+			var t := (h["position"] as Vector3).distance_to(o)
+			if t > part_[1]:
+				continue
+			if best.is_empty() or t < best["t"]:
+				best = {"body": id, "t": t, "p": h["position"], "normal": h["normal"], "tri": int(h["triangle"]), "cut": part_[0] > 0.0}
+			break
+	# A cut surface hides the part behind it, and it is not a face of the solid.
+	if not best.is_empty() and best["cut"] and _from_inside(best, d):
 		best = {}
 	_hit = best
 	return best
@@ -192,7 +192,7 @@ func _find_pipe(o: Vector3, d: Vector3) -> Dictionary:
 func _find_round(o: Vector3, d: Vector3) -> Variant:
 	var hit := _find_body(o, d)
 	var e: Variant = _find_edge(o, d, 0)
-	if e != null and _has_axis(e) and not ui.section.hides(e["p"]):
+	if e != null and _has_axis(e) and not ui.section.hides(e["p"], int(e.get("body", 0))):
 		return e
 	if hit.is_empty():
 		return null
@@ -261,7 +261,7 @@ func _find_corner(o: Vector3, d: Vector3, body: int, limit: float = 0.05) -> Var
 			continue
 		for p in _corners(id):
 			var a := d.angle_to(p - o)
-			if a < limit and not ui.section.hides(p):
+			if a < limit and not ui.section.hides(p, id):
 				near.append({"kind": "corner", "body": id, "p": p, "a": a})
 	near.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x["a"] < y["a"])
 	for c in near:
@@ -464,7 +464,7 @@ func _snap_point(o: Vector3, d: Vector3, hit: Dictionary) -> Dictionary:
 			list.append({"p": U.v3(r["middle"]), "text": "Middle of the edge", "body": e["body"]})
 	for q: Dictionary in list:
 		var a := d.angle_to((q["p"] as Vector3) - o)
-		if a < best and not ui.section.hides(q["p"]):
+		if a < best and not ui.section.hides(q["p"], int(q.get("body", 0))):
 			best = a
 			out = q
 	return out
@@ -546,23 +546,21 @@ func _all_on_ray(o: Vector3, d: Vector3, w: String) -> Array[Dictionary]:
 ## All points where the ray goes through a visible surface, in sequence.
 func _all_hits(o: Vector3, d: Vector3) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var from: Variant = ui.section.enter(o, d)
-	if from == null:
-		return out
 	for id: int in part.bodies:
 		if not part.bodies[id]["solid"]:
 			continue
-		var at: Vector3 = from
-		for i in 64:
-			var h: Dictionary = ui.cad.pick_ray(id, at, d)
-			if h.is_empty():
-				break
-			var q: Vector3 = h["position"]
-			if ui.section.hides(q):
-				break
-			var t := q.distance_to(o)
-			out.append({"body": id, "t": t, "p": q, "normal": h["normal"], "tri": int(h["triangle"])})
-			at = q + d * maxf(1e-3, t * 1e-5)
+		for part_: Array in ui.section.spans(o, d, id):
+			var at: Vector3 = o + d * part_[0]
+			for i in 64:
+				var h: Dictionary = ui.cad.pick_ray(id, at, d)
+				if h.is_empty():
+					break
+				var q: Vector3 = h["position"]
+				var t := q.distance_to(o)
+				if t > part_[1]:
+					break
+				out.append({"body": id, "t": t, "p": q, "normal": h["normal"], "tri": int(h["triangle"])})
+				at = q + d * maxf(1e-3, t * 1e-5)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["t"] < b["t"])
 	return out
 

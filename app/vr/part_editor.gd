@@ -134,10 +134,12 @@ func setup() -> void:
 	preview._ghost.visible = false
 	ui.model.add_child(preview._ghost)
 	ui.model.add_child(display._edges)
+	ui.model.add_child(display._whole_edges)
 	display._edge_mat = StandardMaterial3D.new()
 	display._edge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	display._edge_mat.albedo_color = EDGE_COLOR
 	display._edges.material_override = display._edge_mat
+	display._whole_edges.material_override = display._edge_mat
 
 # --- Model display ---
 
@@ -217,8 +219,8 @@ func hidden_solids() -> int:
 
 
 ## The section view gives its materials: {color: material} for the solids. null: the normal materials.
-func use_materials(solid: Variant, edge: Material, face: Material) -> void:
-	display.use_materials(solid, edge, face)
+func use_materials(solid: Variant, edge: Material, face: Material, whole := {}) -> void:
+	display.use_materials(solid, edge, face, whole)
 
 func edge_material() -> Material:
 	return display.edge_material()
@@ -822,6 +824,12 @@ func update(main: Variant, can_point: bool) -> void:
 	pick._hit = {}
 	if ui.section.moving:
 		ui.section.follow()
+		if main.step.x != 0:
+			ui.toast("%s." % ui.section.next(main.step.x))
+			ui.tick(0.3)
+		if main.step.y != 0 and ui.section.is_box():
+			ui.section.resize(main.step.y)
+			ui.tick(0.2)
 		if can_point and main.trigger_down:
 			ui.section.moving = false
 			ui.tick(0.5)

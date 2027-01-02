@@ -704,6 +704,21 @@ func action(id: String) -> void:
 				var picked: Array = part.sel.duplicate()
 				part.cancel()
 				section.toggle(picked)
+		"section_type", "section_move", "section_flat", "section_whole":
+			if active != 0 or not section.on:
+				toast("Start \"Section view\" in the part first.", true)
+			elif id == "section_type":
+				toast("%s." % section.next())
+			elif id == "section_move":
+				part.cancel()
+				section.move()
+			elif id == "section_flat":
+				show_side(section.normal)
+			elif part.selected_solids().is_empty():
+				toast("Select a face of a solid first.", true)
+			else:
+				section.toggle_whole(part.selected_solids())
+				part.sel.clear()
 		"picture":
 			if active == 0:
 				toast("This command is for a sketch. Open a sketch first.", true)
