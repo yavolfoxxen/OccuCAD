@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- Correction: if a hole only touched the bottom of a groove or a pocket, its surface was not visible. An STL or 3MF file could then have an opening. The next step could need 45 s on a PC.
+
 ## 0.24.0 (2027-01-02)
 
 - Correction: in a sketch, "Same point" on the ends of the two axes of an ellipse made the ellipse almost zero. Now the app refuses it.

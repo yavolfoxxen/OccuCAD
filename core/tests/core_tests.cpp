@@ -21,6 +21,7 @@
 #include <BRep_CurveRepresentation.hxx>
 #include <BRep_TEdge.hxx>
 #include <BRep_TFace.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
@@ -3137,6 +3138,20 @@ static void dividedFaceTest() {   // A round face that other features divide int
         CHECK(threaded()); hide(s, g, true); CHECK(volumeOf(s) > v + 100); hide(s, g, false); NEAR(volumeOf(s), v, 1e-4); CHECK(threaded());
     }
 }
+static void touchingHoleTest() {   // A hole only touches the bottom of a groove or a pocket. The line there is inside the face of the hole
+    for (int kind : {0, 1}) {
+        Session s; ok(s, kind ? json{{"cmd", "feature.add"}, {"type", "box"}, {"x", "26"}, {"y", "26"}, {"z", "16"}, {"op", "new"}} : json{{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "13"}, {"height", "16"}, {"op", "new"}});
+        const int h = profile(s, "XZ", {{"kind", "circle"}, {"points", {{0, 5}}}, {"radius", 2}}); ok(s, {{"cmd", "feature.add"}, {"type", "pocket"}, {"sketch", h}, {"body", 1}, {"through", true}, {"through2", true}});
+        const int k = profile(s, "XZ", {{"kind", "rect"}, {"points", {{kind ? -5 : 6, 7}, {kind ? 5 : 40, kind ? 16 : 8.5}}}}); json c = {{"cmd", "feature.add"}, {"type", kind ? "pocket" : "groove"}, {"sketch", k}, {"body", 1}}; if (kind) c["through"] = c["through2"] = true; else c["axis"] = -2, c["angle"] = "360"; ok(s, c); noErrors(s);
+        const TopoDS_Shape q = s.wait()->bodies.at(1).shape; TopTools_IndexedMapOfShape f; TopExp::MapShapes(q, TopAbs_FACE, f);
+        for (bool quick : {true, false}) {
+            const Mesh m = tessellate(BRepBuilderAPI_Copy(q, true, false).Shape(), 0.02, quick); std::set<int> with(m.triFace.begin(), m.triFace.end()); CHECK((int)with.size() == f.Extent()); double v = 0;
+            std::map<std::array<float, 6>, int> sides; auto at = [&](int i) { return std::array<float, 3>{m.pos[3 * (size_t)i], m.pos[3 * (size_t)i + 1], m.pos[3 * (size_t)i + 2]}; };
+            for (size_t i = 0; i < m.tri.size(); i += 3) { const auto a = at(m.tri[i]), b = at(m.tri[i + 1]), d = at(m.tri[i + 2]); v += (a[0] * (b[1] * d[2] - b[2] * d[1]) - a[1] * (b[0] * d[2] - b[2] * d[0]) + a[2] * (b[0] * d[1] - b[1] * d[0])) / 6.0; for (auto [x, y] : {std::pair{a, b}, {b, d}, {d, a}}) { ++sides[{x[0], x[1], x[2], y[0], y[1], y[2]}]; --sides[{y[0], y[1], y[2], x[0], x[1], x[2]}]; } }
+            int open = 0; for (auto& [x, n] : sides) open += n != 0; CHECK(open == 0); NEAR(v, exactVolume(q), 0.003 * exactVolume(q));
+        }
+    }
+}
 static void movedTopTest() {   // All heights change together: the top edge of an inclined round pad stays selected
     Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "20"}}); ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "62"}, {"y", "42"}, {"z", "h"}, {"op", "new"}});
     auto pad = [&](double x, double y, double r, const char* taper) { const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "h"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, y}}}, {"radius", r}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "h / 2"}, {"taper", taper}, {"body", 1}}); };
@@ -5124,7 +5139,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"joints", jointsTest},
         {"lid", lidTest},
         {"lid with screws", lidScrewsTest},
-        {"lid with clips", lidClipsTest}, {"divided round faces", dividedFaceTest}, {"chamfers at cones", coneChamferTest}, {"top edge after a new height", movedTopTest},
+        {"lid with clips", lidClipsTest}, {"divided round faces", dividedFaceTest}, {"chamfers at cones", coneChamferTest}, {"top edge after a new height", movedTopTest}, {"hole that touches a groove", touchingHoleTest},
         {"screw posts", screwPostTest},
         {"pictures", pictures}, {"picture_height", pictureHeight},
         {"scan and cancel", scanAndCancel},

@@ -262,7 +262,7 @@ static std::vector<Op> randomOps(const std::function<int(int)>& R, size_t many) 
     }
     return ops;
 }
-static void setSizes(Session& s, const Sizes& v) { s.exec({{"cmd", "group.begin"}}); for (auto& [k, x] : v) s.exec({{"cmd", "var.set"}, {"name", k}, {"expr", text(x)}}); s.exec({{"cmd", "group.end"}}); }
+static void setSizes(Session& s, const Sizes& v) { s.exec({{"cmd", "group.begin"}}); if (getenv("TRACE")) { std::printf("  sizes"); for (auto& [k, x] : v) std::printf(" %s=%s", k.c_str(), text(x).c_str()); std::printf("\n"); } for (auto& [k, x] : v) s.exec({{"cmd", "var.set"}, {"name", k}, {"expr", text(x)}}); s.exec({{"cmd", "group.end"}}); }
 struct State { double volume = 0; std::string errors; double place = 0; };   // place: the sum of the centers of the solids and the joints, each with its volume. It is exact to approximately 0.01 mm
 static State state(Session& s) { State r; auto z = s.wait(); for (auto& [i, e] : z->errors) r.errors += std::to_string(i) + ": " + e + "; "; for (auto& [i, b] : z->bodies) { Vec3 c; const double v = exactVolume(b.shape, &c); r.volume += v; r.place += v * (c.x + 2 * c.y + 3 * c.z); }
     const json j = s.state(); if (j.contains("joints")) for (auto& k : j["joints"]) { const json& p = k.at("at"); r.place += r.volume * (p[0].get<double>() + 2 * p[1].get<double>() + 3 * p[2].get<double>()); }
