@@ -85,6 +85,14 @@ func enter(t: String, replace: bool = false) -> void:
 	text += t
 	_layout()
 
+## The first key is an operator: continue with the present value. "-" is not in this list, because it starts a negative value.
+func _continue(op: String) -> void:
+	if not fresh or text.strip_edges() == "":
+		return
+	fresh = false
+	if op != "+" and RegEx.create_from_string("^\\s*[A-Za-z0-9_.]+\\s*$").search(text) == null:
+		text = "(%s)" % text.strip_edges()
+
 func key(id: String) -> void:
 	match id:
 		"ok":
@@ -126,6 +134,8 @@ func key(id: String) -> void:
 			letters = not letters
 		_:
 			if id.begins_with("k:"):
+				if id.substr(2) in ["+", "*", "/"] and not free and not name_mode:
+					_continue(id.substr(2))
 				enter(id.substr(2))
 				return
 	_layout()

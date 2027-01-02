@@ -5,6 +5,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 ## Not released
 
 - "Add a worm" in the table of a gear makes a screw that turns the gear. "Turn together" also operates for bevel gears, worms and racks. "Turn them" in the table of a second gear makes the joints for you. No person tested this in a headset or printed it.
+- Hold X or Y to do many Undo or Redo steps (#527). No person tested this in a headset.
+- Number pad: if the first key is `+`, `*` or `/`, the calculation starts with the present size (#526). No person tested this in a headset.
+- "Add a worm" in the table of a gear makes a screw that turns the gear. "Turn together" also operates for bevel gears and worms. No person tested this in a headset or printed it.
 - Bevel gears: type the teeth of the second gear in the table, and then select "Add the second gear". No person tested this in a headset or printed it.
 - "Add a rack" in the table of a gear makes a straight bar with teeth that fit the gear. No person tested this in a headset or printed it.
 - A gear can have slanted teeth or herringbone teeth ("Slant of the teeth" in its table). A second gear gets the correct slant. No person tested this in a headset or printed it.
@@ -15,6 +18,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Clone" in the table of a gear makes a second gear that turns with it. The gear is on a circle around the first gear. Pull its arrow or type the angle: the teeth fit at each angle. "Add a gear" operates in the same way, for a different number of teeth. No person tested this in a headset.
 - After a change of an early size, a joint could turn around an incorrect edge, and the print side could be an incorrect face. The app showed no error.
 - If an earlier cut removes an edge that a fillet uses, the fillet shows an error. Before, it could use a different edge.
+- "OccuCAD diagnostics" 1.14.0: for a refused spoken command, the report shows the difference to the nearest phrase. For a stop of the picture, it shows what was open (#511).
 
 ## 0.21.0 (2027-01-02)
 

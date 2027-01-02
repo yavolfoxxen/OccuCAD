@@ -52,6 +52,7 @@ const ErrorWatch := preload("error_watch.gd")
 const SketchDims := preload("sketch_dims.gd")
 const NextHole := preload("next_hole.gd")
 const RealSize := preload("real_size.gd")
+const Repeat := preload("repeat.gd")
 const PartFiles := preload("part_files.gd")
 const Exchange := preload("exchange.gd")
 const Questions := preload("questions.gd")
@@ -109,6 +110,8 @@ var feature_table := FeatureTable.new()
 var sketch_dims := SketchDims.new()
 var next_hole := NextHole.new()
 var real_size := RealSize.new()
+var _undo_held := Repeat.new()
+var _redo_held := Repeat.new()
 var errors := ErrorWatch.new()
 var part_files := PartFiles.new()
 var exchange := Exchange.new()
@@ -740,6 +743,11 @@ func action(id: String) -> void:
 			else:
 				toast("This command is for a sketch. Open a sketch first." if active == 0 else "Complete the sketch first.", true)
 
+## True if Undo or Redo ("undo" or "redo") has one more step.
+func _has_step(id: String) -> bool:
+	var m: Object = _mode()
+	return m.get("can_" + id) == true if m != null else state.get("can_" + id, false)
+
 ## In an added mode, Undo and Redo change the data of the mode, not the part.
 func _mode_action(m: Object, id: String) -> void:
 	if id == "undo" or id == "redo":
@@ -1318,9 +1326,11 @@ func frame(dt: float) -> void:
 	clay.update_display()
 	var two := view.update(main, off, dt)
 	_pose_hand_panel()
-	if off.low_down:
+	var back := _undo_held.due(off.low, dt)
+	var forward := _redo_held.due(off.high, dt)
+	if off.low_down or back and _has_step("undo"):
 		action("undo")
-	if off.high_down:
+	if off.high_down or forward and _has_step("redo"):
 		action("redo")
 	if off.click_down:
 		action("lock_view")
