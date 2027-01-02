@@ -2,7 +2,7 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.21.0 (2027-01-02)
 
 - The table of a scale or an import shows the size of the solid. Type one real size, and the app calculates the factor (#516). No person tested this in a headset.
 - One selected face also shows the full size of its solid along X, Y and Z (#514). No person tested this in a headset.
