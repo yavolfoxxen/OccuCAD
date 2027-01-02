@@ -50,6 +50,8 @@ func prompt() -> String:
 		h = part.own[part.tool].how("points", h + part.places.how())
 	elif part.own.has(part.tool):
 		h = part.own[part.tool].how(part.want(), h)
+	if part.want() == "from" and part.data.has("body"):
+		h += " To type distances or angles for %s, push A." % ui.part.solid_name(int(part.data["body"]))
 	if part.want() == "pull":
 		if part.tool != "hole":
 			h = "Pull to the length, or hold A and point to a flat face. Pull the trigger to accept. Push the thumbstick in to type a value."

@@ -55,6 +55,12 @@ func _begin(t: String, start := {}) -> void:
 			next()
 	elif part.tool in ["join", "subtract", "common"]:
 		_take_solids(part.selected_solids())
+	elif first == "from":   # Then "A" opens the table immediately.
+		var l: Array[int] = part.selected_solids()
+		if l.is_empty() and part.bodies.size() == 1:
+			l.assign(part.bodies.keys())
+		if l.size() == 1:
+			part.data["body"] = l[0]
 	elif part.tool in ["split", "scale"]:
 		var of: Array[int] = part.selected_solids()
 		if of.is_empty():
@@ -172,6 +178,11 @@ func next() -> void:
 			part.data["guide"] = 1
 		"base":
 			_take({"kind": "place", "geo": part._nearest_place()})
+		"from" when part.data.has("body"):
+			part.data["from"] = Vector3.ZERO
+			part.data["to"] = Vector3.ZERO
+			part.step += 1
+			_advance()
 		"to":   # The table then shows the distances and the angles.
 			part.data["to"] = part.data["from"]
 			_advance()

@@ -222,7 +222,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - A variable or a calculation is possible for the gap. To examine the result, use "Examine fit".
   - The second solid can also be a mesh. For clay, use "Make solid from clay" first. For a scan, make a surface and a mesh first. Then the gap has flat triangles.
 - **Position of a solid:** the pointer finds corners, the middle of an edge, and the centre of a face or of a round edge. A text shows which one. At all other places, the solid goes to the grid. The table of the solid in the history has the position X, Y and Z. You can type variables there.
-- **Move solid:** select a point of the solid, for example a corner. Then select the new position of this point. Orange lines show the solid at its new position. The table then opens. Type exact distances there, or angles to turn the solid about its centre. To use only the table, push A and do not select a new position. Holes and fillets that you add later stay on the solid.
+- **Move solid:** select a point of the solid, for example a corner. Then select the new position of this point. Orange lines show the solid at its new position. The table then opens. Type exact distances there, or angles to turn the solid about its centre. To use only the table, select a face of the solid before you start the tool, and push A. If the part has only one solid, you do not need to select it. "Turn by 90°" turns the solid about the X, Y or Z axis. If you move the same solid again immediately, the same row of the history changes. Holes and fillets that you add later stay on the solid.
 - **Put on solid:** this tool turns and moves a solid until it sits on a different solid. Select a flat face of the solid that moves. Then select a flat face of the other solid. The solid moves immediately. For a bolt or a hole, select two round faces or round edges, and the two axes agree. Then:
   - Move the thumbstick up or down to turn the solid over. Move it left or right to turn it by 90 degrees.
   - Push the thumbstick in to type a distance between the faces.
@@ -398,7 +398,8 @@ A sharp edge is not an error if the angle between its two faces is more than 30 
 1. Open the wheel. Select "Data", then "View", then "Section view". The app cuts the part through the middle and hides the near half.
 2. Move and turn the second hand to move the plane. Near an axis of the model, the plane goes to the axis.
 3. Pull the trigger of the first hand. The plane stops, and you can select the faces and edges that you see. Push B to remove the plane.
-4. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
+4. To cut through a hole, select its round face or edge before you start the tool. The plane then goes through its axis immediately. With two selected holes, it goes through the two axes.
+5. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
 
 In a sketch, a solid can hide the lines. Push "Cut at sketch" on the hand panel. The app hides the material between you and the sketch plane. Push the button again to see the full solid. The full solid also comes back when you complete the sketch.
 
@@ -810,7 +811,7 @@ The app can read `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.brp`, `.3mf`, `.st
 
 The import is a row in the history. Select the row to change the scale, the direction, the position or the operation (new solid, add or cut). If you know a real size, type it in "Size X, Y, Z", and the app calculates the scale. You can also use the solid with other tools, for example Fillet or Subtract.
 
-If the solid is far from the origin or has an incorrect direction, select the flat face that must be at the bottom. Push "Edit sizes", then "The selected face down". The middle of the solid is then on the Z axis, and this face is on the XY plane. Without a selected flat face, the button is "The lowest point down", and the solid does not turn.
+If the solid is far from the origin or has an incorrect direction, select the flat face that must be at the bottom. Push "Edit sizes", then "The selected face down". The middle of the solid is then on the Z axis, and this face is on the XY plane. Without a selected flat face, the button is "The lowest point down", and the solid does not turn. "Turn by 90°" turns the import about the X, Y or Z axis.
 
 - A file with triangles must have a closed surface and a maximum of 20,000 triangles. If not, repair it in the app. See below.
 - A DXF file adds its lines to the open sketch. If no sketch is open, it makes a new sketch. A message tells you if the app cannot read some curves.

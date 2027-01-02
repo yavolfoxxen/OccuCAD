@@ -80,6 +80,8 @@ func run() -> void:
 	await _delete_solid(v)
 	await _hidden_export(v)
 	await _export_again(v)
+	await _move_again(v)
+	await _section_hole(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -738,3 +740,73 @@ func _export_again(v: Node) -> void:
 		DirAccess.remove_absolute(p)
 	v.transfer.folder = was
 	v.part_files._file = ""
+
+
+## "Move solid" with a selected solid, two movements in one feature, and turns of 90 degrees.
+func _move_again(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var box := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "10", "y": "20", "z": "30"})["feature"])
+	await _ready_solids(v)
+	v.part.action("move_solid")
+	check("push A" in v.part.prompt(), "the instruction: %s" % v.part.prompt())
+	v.part.next()
+	var last := func() -> Dictionary: return v.state["features"][-1]
+	check(last.call()["type"] == "transform" and last.call()["dx"] == "0" and v._shown == int(last.call()["id"]) and v.table.visible, "the table opens: %s" % [last.call()])
+	await _ready_solids(v)
+	v.part.action("move_solid")
+	v.part._take({"kind": "at", "body": box, "p": Vector3(1, 2, 3)})
+	v.part._take({"kind": "at", "body": 0, "p": Vector3(6, 2, 0), "top": false})
+	check(v.state["features"].size() == 2 and last.call()["dx"] == "5" and last.call()["dz"] == "-3", "the same feature moves: %s" % [last.call()])
+	v.exec({"cmd": "feature.edit", "feature": last.call()["id"], "dx": "2*4"})
+	await _ready_solids(v)
+	v.part.action("move_solid")
+	v.part._take({"kind": "at", "body": box, "p": Vector3.ZERO})
+	v.part._take({"kind": "at", "body": 0, "p": Vector3(1, 0, 0), "top": false})
+	await _ready_solids(v)
+	check(last.call()["dx"] == "(2*4)+1" and absf(v.part.bodies[box]["mesh"].get_aabb().get_center().x - 9.0) < 0.01, "a calculation stays: %s" % [last.call()])
+	v._shown = int(last.call()["id"])
+	v._show_table("feature", false)
+	for q: Array in [[0, Vector3(10, 30, 20)], [1, Vector3(20, 30, 10)], [2, Vector3(30, 20, 10)]]:   # Each turn is about an axis of the room.
+		v._on_table("quarter:%d" % q[0])
+		await _ready_solids(v)
+		check((v.part.bodies[box]["mesh"].get_aabb().size - q[1]).length() < 0.01, "a turn: %s, %s" % [v.part.bodies[box]["mesh"].get_aabb().size, last.call()])
+	var b := Basis.IDENTITY
+	var f := {}
+	for i: int in [0, 1, 0, 2, 2, 1, 0, 1]:
+		f = v.QuarterTurn.turned(f, i)
+		var d := Vector3.ZERO
+		d[i] = 1.0
+		b = Basis(d, PI / 2) * b
+		var m := Basis(Vector3.BACK, deg_to_rad(float(f["rz"]))) * Basis(Vector3.UP, deg_to_rad(float(f["ry"]))) * Basis(Vector3.RIGHT, deg_to_rad(float(f["rx"])))
+		check(m.is_equal_approx(b), "the sequence of turns: %s" % [f])
+
+
+## The section view goes through the axis of a selected hole, or of two holes.
+func _section_hole(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var box := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "60", "y": "40", "z": "10"})["feature"])
+	for p: Array in [[-20, -7, 0], [13, 8, 0]]:
+		v.exec({"cmd": "feature.add", "type": "cylinder", "op": "cut", "radius": "3", "height": "10", "at": p})
+	await _ready_solids(v)
+	var holes: Array = []
+	for n in range(1, 9):
+		if str(v.exec({"cmd": "face_info", "body": box, "face": n}).get("kind", "")) == "cylinder":
+			holes.append({"kind": "face", "body": box, "n": n, "p": Vector3.ZERO})
+	check(holes.size() == 2, "two holes")
+	var spots := [Vector3(-20, -7, 0), Vector3(13, 8, 0)]
+	for i in 2:
+		v.part.sel.assign([holes[i]])
+		v.action("section")
+		var near: float = minf(absf((spots[0] - v.section.at).dot(v.section.normal)), absf((spots[1] - v.section.at).dot(v.section.normal)))
+		check(v.section.on and not v.section.moving and near < 1e-4 and absf(v.section.normal.z) < 1e-4, "through the axis: %s, %s" % [v.section.at, v.section.normal])
+		v.action("section")
+		check(not v.section.on, "the same tool removes the plane")
+	v.part.sel.assign(holes)
+	v.action("section")
+	check(spots.all(func(p: Vector3) -> bool: return absf((p - v.section.at).dot(v.section.normal)) < 1e-4) and not v.section.moving, "through two axes: %s, %s" % [v.section.at, v.section.normal])
+	v.action("section")
+	v.part.sel.assign([{"kind": "face", "body": box, "n": 1, "p": Vector3.ZERO}])
+	v.action("section")
+	check(v.section.on and v.section.moving, "without a round element, the hand moves the plane")
+	v.section.stop()
+	check(not v.section.through([[Vector3.ZERO, Vector3.RIGHT], [Vector3.ONE, Vector3.UP]], Vector3.BACK), "two axes that are not parallel")

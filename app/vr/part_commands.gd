@@ -133,6 +133,9 @@ func _finish() -> void:
 			for i in 3:
 				d["dx dy dz".get_slice(" ", i)] = U.num(by[i], 5)
 				d["rx ry rz".get_slice(" ", i)] = "0"
+			var last: Dictionary = ui._feature(part.last_feature())
+			if t == "move_solid" and last.get("type", "") == "transform" and int(last.get("body", 0)) == int(d["body"]) and str(last.get("error", "")) == "":
+				d = _move_more(last, by)
 		"split":   # With a plane, the user then pulls the arrow of the feature.
 			d["type"] = t
 			d["keep"] = op_
@@ -153,7 +156,9 @@ func _finish() -> void:
 				d["radius2"] = typed
 		_ when not part.own.has(t):
 			d["type"] = t
-	var r: Dictionary = part.own[t].send(d) if part.own.has(t) else ui.exec(d)
+	var r: Dictionary = part.own[t].send(d) if part.own.has(t) else ui.exec(d) if d["cmd"] != "feature.edit" or d.size() > 2 else {"ok": true}
+	if d["cmd"] == "feature.edit":
+		r["feature"] = d["feature"]
 	if r.get("ok", false) and (t == "move_faces" or t == "split" and not d.has("sketch") or t == "lid" and ui._feature(int(r["feature"])).has("distance")):
 		part._pulled = int(r["feature"])
 		ui.tick(0.6)
@@ -163,6 +168,16 @@ func _finish() -> void:
 		if t == "subtract" and d["clearance"].to_float() != 0.0 or t in ["move_solid", "copy_solid", "rib", "scale", "gear", "bolt", "sweep", "sweep_cut", "fill_pattern", "wrap", "lid", "printed_hinge", "grid_box", "screw_post"] or t == "chamfer" and (d.has("radius2") or d.has("angle")):   # Here the user types exact distances and turns the solid.
 			ui._shown = int(r["feature"])
 			ui._show_table("feature")
+
+## The user moves the same solid again: the last feature gets the sum.
+static func _move_more(last: Dictionary, by: Vector3) -> Dictionary:
+	var out := {"cmd": "feature.edit", "feature": int(last["id"])}
+	for i in 3:
+		var k := "dx dy dz".get_slice(" ", i)
+		var was := str(last.get(k, "0"))
+		if absf(by[i]) > 1e-5:
+			out[k] = U.num(was.to_float() + by[i], 5) if was.is_valid_float() else "(%s)%s%s" % [was, "+" if by[i] > 0.0 else "-", U.num(absf(by[i]), 5)]
+	return out
 
 ## The radius of these faces, if all are round and have the same radius. If not, 0.
 func _one_radius(body: int, faces: Array) -> float:

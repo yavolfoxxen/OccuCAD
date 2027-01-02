@@ -96,9 +96,10 @@ func feature_rows() -> Array:
 		for i in 3:
 			where.append([{"text": "Position %s" % "XYZ"[i], "w": 0.5}, {"id": "place:%d" % i, "text": U.size_text(_place(f, i)), "w": 0.5}])
 	if f.get("type") == "import":   # The position is more important than the scale.
-		rows = rows.slice(0, sizes_at) + where + [ui.exchange.zero_row(ui._shown)] + rows.slice(sizes_at)
+		rows = rows.slice(0, sizes_at) + where + [ui.exchange.zero_row(ui._shown)] + ui.quarter_turn.rows(f) + rows.slice(sizes_at)
 	else:
 		rows.append_array(where)
+		rows.append_array(ui.quarter_turn.rows(f))
 	if f.get("type") == "mesh":
 		rows.append([{"text": "Faces", "w": 0.5}, {"text": str(int(f.get("face_count", 0))), "w": 0.5}])
 		rows.append([{"text": "Smooth level", "w": 0.5}, {"id": "mesh_level", "text": str(int(f.get("smooth", 0))) if int(f.get("smooth", 0)) > 0 else "Not smooth", "w": 0.5}])
