@@ -62,6 +62,13 @@
     "bend"
    ]
   },
+  "clay_blend": {
+   "about": "Makes the border between two colors soft.",
+   "phrases": [
+    "soften colors",
+    "blend colors"
+   ]
+  },
   "clay_build": {
    "about": "Adds layers that follow the surface, or carves them away.",
    "phrases": [
@@ -154,6 +161,15 @@
     "make thicker"
    ]
   },
+  "clay_ink": {
+   "about": "Selects the color for Paint and for new clay.",
+   "phrases": [
+    "select a color",
+    "select color",
+    "choose a color",
+    "palette"
+   ]
+  },
   "clay_inside": {
    "about": "Cuts the view, so that you see the wall and the empty space.",
    "phrases": [
@@ -244,6 +260,21 @@
     "smear"
    ]
   },
+  "clay_paint": {
+   "about": "Adds a color to the surface, or removes it.",
+   "phrases": [
+    "paint",
+    "paint clay",
+    "paint brush"
+   ]
+  },
+  "clay_paint_all": {
+   "about": "Gives the color to all clay without the mask.",
+   "phrases": [
+    "paint all",
+    "paint everything"
+   ]
+  },
   "clay_part": {
    "about": "Shows or hides the solids of the part.",
    "phrases": [
@@ -257,6 +288,14 @@
    "phrases": [
     "pattern of the texture",
     "pattern"
+   ]
+  },
+  "clay_pick": {
+   "about": "Takes the color from a point of the clay.",
+   "phrases": [
+    "pick a color",
+    "pick color",
+    "take this color"
    ]
   },
   "clay_pinch": {
@@ -390,6 +429,27 @@
     "twist all"
    ]
   },
+  "say_black": {
+   "about": "Selects black for the brush Paint.",
+   "phrases": [
+    "paint black",
+    "black paint"
+   ]
+  },
+  "say_blue": {
+   "about": "Selects blue for the brush Paint.",
+   "phrases": [
+    "paint blue",
+    "blue paint"
+   ]
+  },
+  "say_brown": {
+   "about": "Selects brown for the brush Paint.",
+   "phrases": [
+    "paint brown",
+    "brown paint"
+   ]
+  },
   "say_brush": {
    "about": "",
    "phrases": [
@@ -398,7 +458,7 @@
    ]
   },
   "say_carve": {
-   "about": "",
+   "about": "Removes layers that follow the surface.",
    "phrases": [
     "carve clay",
     "carve"
@@ -418,10 +478,17 @@
    ]
   },
   "say_fill": {
-   "about": "",
+   "about": "Fills the hollows of an area.",
    "phrases": [
     "fill hollows",
     "fill the hollows"
+   ]
+  },
+  "say_green": {
+   "about": "Selects green for the brush Paint.",
+   "phrases": [
+    "paint green",
+    "green paint"
    ]
   },
   "say_larger": {
@@ -442,6 +509,41 @@
     "start over"
    ]
   },
+  "say_no_paint": {
+   "about": "The brush removes the paint.",
+   "phrases": [
+    "remove paint",
+    "remove color"
+   ]
+  },
+  "say_orange": {
+   "about": "Selects orange for the brush Paint.",
+   "phrases": [
+    "paint orange",
+    "orange paint"
+   ]
+  },
+  "say_pink": {
+   "about": "Selects pink for the brush Paint.",
+   "phrases": [
+    "paint pink",
+    "pink paint"
+   ]
+  },
+  "say_purple": {
+   "about": "Selects purple for the brush Paint.",
+   "phrases": [
+    "paint purple",
+    "purple paint"
+   ]
+  },
+  "say_red": {
+   "about": "Selects red for the brush Paint.",
+   "phrases": [
+    "paint red",
+    "red paint"
+   ]
+  },
   "say_remove": {
    "about": "The brush removes clay.",
    "phrases": [
@@ -451,7 +553,7 @@
    ]
   },
   "say_sharpen": {
-   "about": "",
+   "about": "Makes the details stronger.",
    "phrases": [
     "sharpen details",
     "sharpen"
@@ -462,6 +564,20 @@
    "phrases": [
     "smaller brush",
     "smaller"
+   ]
+  },
+  "say_white": {
+   "about": "Selects white for the brush Paint.",
+   "phrases": [
+    "paint white",
+    "white paint"
+   ]
+  },
+  "say_yellow": {
+   "about": "Selects yellow for the brush Paint.",
+   "phrases": [
+    "paint yellow",
+    "yellow paint"
    ]
   }
  },
