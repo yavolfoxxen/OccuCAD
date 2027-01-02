@@ -13,6 +13,9 @@ const ScanEditor := preload("res://cloud/scan_editor.gd")
 const ViewCube := preload("view_cube.gd")
 const VoiceFields := preload("voice_fields.gd")
 
+const ELSEWHERE := "elsewhere"   # A command that does not operate in this mode
+const SCULPTURE := {"delete sculpture": "clay_kill", "delete the sculpture": "clay_kill", "delete clay": "clay_kill", "edit sculpture": "clay_edit", "change sculpture": "clay_edit", "open sculpture": "clay_edit", "edit clay": "clay_edit"}
+
 var ui: Node3D
 var _listening := false    # The microphone is on.
 var _talk := false         # The user holds the voice trigger.
@@ -99,6 +102,12 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 		"":
 			ui.toast("No command agrees with \"%s\". \"Help\", then \"Tools\" shows the names." % text, true)
 			return
+		ELSEWHERE:
+			ui.toast("\"%s\" does not operate here. Say \"%s\" first." % [text, (ui.added_mode().LIST[ui.added_mode().END]["label"] as String).to_lower()], true)
+			return
+		"clay_kill", "clay_edit":
+			_sculpture(id)
+			return
 		"var.set":   # The module can hear a wrong value. Thus the user must accept it.
 			ui.offer("Set %s? Say \"okay\", or push OK." % name_, expr, func(e: String) -> void:
 				if ui.exec({"cmd": "var.set", "name": name_, "expr": e}).get("ok", false):
@@ -154,16 +163,31 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 	if ui._toast_t <= 0.0:
 		ui.toast("\"%s\"" % text)
 
+## "delete sculpture" and "edit sculpture" in the part. With more than one, the user selects it in the history.
+func _sculpture(id: String) -> void:
+	var all: Array = ui.state.get("sculptures", [])
+	if all.is_empty():
+		ui.toast("There is no sculpture in the part.", true)
+	elif all.size() > 1:
+		ui._show_table("history")
+		ui.toast("Select the sculpture in this list.")
+	elif id == "clay_edit":
+		ui.links._on_clay_row(id, int(all[0]["id"]))
+	elif ui.exec({"cmd": "sculpture.delete", "sculpture": all[0]["id"]}).get("ok", false):
+		ui.toast("The sculpture is deleted. Push X to undo.")
+
 func _phrases() -> Dictionary:
 	var out := Actions.phrases(ui.active != 0)
-	if ui.added_mode() != null:   # The words of the mode have priority. Commands for the part are not necessary.
+	if ui.added_mode() != null:   # The words of the mode have priority. The app knows the other words also, so that it can tell where they operate.
 		for k: String in out.keys():
 			if not out[k] in ui._also() and not out[k] in ["undo", "redo", "ok", "cancel", "unlock_view"] and not ViewCube.SIDES.has(out[k]):
-				out.erase(k)
+				out[k] = ELSEWHERE
 		out.merge(ui.added_mode().phrases(), true)
-	elif ui.scan.colored() and ui.active == 0:
-		var words := ScanEditor.phrases()
-		for k: String in words:
-			if words[k] == "scan_mark":
-				out[k] = "scan_mark"
+	elif ui.active == 0:
+		out.merge(SCULPTURE, true)
+		if ui.scan.colored():
+			var words := ScanEditor.phrases()
+			for k: String in words:
+				if words[k] == "scan_mark":
+					out[k] = "scan_mark"
 	return out

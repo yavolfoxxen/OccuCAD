@@ -13,6 +13,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Save" of a part with a sculpture or a picture does not stop the picture of the headset (#571). No person tested this in a headset.
 - The first solid and the first save do not stop the picture, because the app prepares them at the start (#571). No person tested this in a headset.
 - The texts at X and Y tell which step Undo or Redo changes. If there is no step for Y, the app tells that X is Undo (#571). No person tested this in a headset.
+## Not released
+
+- Voice in a sculpture: "delete sculpture", "new sculpture", "remove clay", "larger brush" and other new words. If you say a tool of the part, the app tells you to close the sculpture first. Before, it told only that the words are not clear. No person tested this in a headset.
 
 ## 0.24.0 (2027-01-02)
 

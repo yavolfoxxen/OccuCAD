@@ -365,6 +365,17 @@ These tools are on the wheel while you sculpt. To start, select "Sculpture" in t
 | Shape of the tip | Selects the tip of "Clay": ball, cube, cylinder or your own stamp. "My shape" makes a stamp from a solid. Pull the trigger one time for each stamp. The list keeps the last five stamps. | Brush > Shape of the tip | "shape of the tip", "tip", "change tip", "stamp", "my shape" |
 | Clear mask | Removes the full mask. | Brush > Clear mask | "clear mask", "remove mask" |
 
+These functions are not on the wheel. Say them while you sculpt:
+
+- "remove clay", "remove" or "erase": the brush removes clay.
+- "larger brush" or "smaller brush" (also "larger", "bigger", "smaller"): changes the size of the brush.
+- "size of the brush" or "brush size": type or say the radius.
+- "delete sculpture", "delete", "delete clay", "delete all" or "clear all": deletes this sculpture. Undo gives it back.
+- "new sculpture", "new clay", "start again" or "start over": keeps this sculpture in the part and starts a new one.
+- "close sculpture" or "leave sculpture": the same as "Finish sculpture".
+
+In the part, say "delete sculpture" or "edit sculpture".
+
 ## Tools for a mesh
 
 These tools are on the wheel while you edit a mesh. To start, select "Mesh" in the part. Pull the trigger to select a point, an edge or a face. Pull and hold the trigger to move the selection. Move the thumbstick left or right to change between points, edges and faces. While you move the selection, the same thumbstick movement permits only one direction. Push the thumbstick in to type the value. X and Y are undo and redo of the part.
