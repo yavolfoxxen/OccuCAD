@@ -717,7 +717,7 @@ func _joint_of_selection(v: Node) -> void:
 	var a := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "10", "y": "10", "z": "10"})["feature"])
 	var b := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "10", "y": "10", "z": "10", "at": [0, 0, 10]})["feature"])
 	await _ready_solids(v)
-	v.part.picks.assign([{"kind": "face", "body": b, "n": 1, "p": Vector3.ZERO}])
+	v.part.sel.assign([{"kind": "face", "body": b, "n": 1, "p": Vector3.ZERO}])
 	v.action("joint")
 	var all: Array = v.state["joints"]
 	check(v.joint.active and all.size() == 1 and int(all[0]["body"]) == b and int(all[0]["to"]) == a and v._table_kind == "joint", "a joint from the selection: %s" % [all])

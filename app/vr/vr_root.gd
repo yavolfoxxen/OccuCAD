@@ -626,7 +626,7 @@ func action(id: String) -> void:
 			elif weight.solids().is_empty():
 				toast("Make a solid first. The joints show only visible solids.", true)
 			else:
-				var picked: Dictionary = part.picks[0] if part.tool == "select" and part.picks.size() == 1 else {}
+				var picked: Dictionary = part.sel[0] if part.sel.size() == 1 else {}
 				part.cancel()
 				joint.start(picked)
 		"fit_check":
