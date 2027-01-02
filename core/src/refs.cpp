@@ -148,7 +148,7 @@ EdgeSig faceSig(const TopoDS_Shape& s, int i) { return itemSigs(s, {i}, true)[0]
 bool findItems(const TopoDS_Shape& s, std::vector<EdgeSig>& e, bool face) {
     try {
         const auto kept = bodyOf(s, face); const Body& b = *kept; std::vector<EdgeSig> r;
-        for (auto& k : e) { const bool same = k.index >= 1 && k.index <= b.count() && k.count == b.count() && !b.skip(k.index) && identical(b.at(k.index), k); int i = same ? k.index : Track::find(s, k, face); if (!i) i = find(b, k); if (!i) return false; r.push_back(b.at(i)); }
+        for (auto& k : e) { const bool same = k.index >= 1 && k.index <= b.count() && k.count == b.count() && !b.skip(k.index) && identical(b.at(k.index), k); int i = same ? k.index : Track::find(s, k, face); if (!i && (i = find(b, k))) Track::find(s, k, face, i); if (!i) return false; r.push_back(b.at(i)); }
         e = r; return true;
     } catch (const Standard_Failure&) { return false; }
 }

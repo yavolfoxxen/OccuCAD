@@ -123,6 +123,21 @@ struct Track::Map { Net a, b; std::vector<int> to, from; Map(const TopoDS_Shape&
             for (auto& q : l) if (!to[(size_t)q.i] && !from[(size_t)q.j] && q.now > least && q.now >= x[(size_t)q.i][0] && q.now >= y[(size_t)q.j][0] && q.now > x[(size_t)q.i][1] + gap && q.now > y[(size_t)q.j][1] + gap) { to[(size_t)q.i] = q.j; from[(size_t)q.j] = q.i; more = true; }
             if (!more) { least -= 0.15; gap = 0.05; }   // Many features changed: a face with few equal neighbors must be clearly better than all others.
         }
+        // Two faces can have each other's partner, for example if a small block now has the old height of the plate. The neighbors show this.
+        auto agree = [&](size_t i, int j) { int c = 0; for (auto& u : a.links[i]) if (const int t = to[(size_t)u.face]) c += std::any_of(b.links[(size_t)j].begin(), b.links[(size_t)j].end(), [&](auto& v) { return v.face == t && v.kind == u.kind; }); return c; };
+        std::vector<size_t> odd; for (size_t i = 1; i < n; ++i) if (to[i] && !identical(a.face[i], b.face[(size_t)to[i]]) && agree(i, to[i]) < (int)a.links[i].size()) odd.push_back(i);
+        for (const size_t i : odd) for (size_t k = 1; k < n; ++k) if (k != i && to[k]) {
+            const int j = to[i], h = to[k]; if (a.back[i] != a.back[k] || identical(a.face[k], b.face[(size_t)h]) || !alike(a.face[i], b.face[(size_t)h], 0.9) || !alike(a.face[k], b.face[(size_t)j], 0.9)) continue;
+            if (agree(i, h) > agree(i, j) && agree(k, j) >= agree(k, h)) { to[i] = h; to[k] = j; from[(size_t)h] = (int)i; from[(size_t)j] = (int)k; }
+        }
+        for (const size_t i : odd) {   // The same if the other face has no partner yet: all neighbors must agree there
+            const int j = to[i], all = (int)a.links[i].size(); if (agree(i, j) + 2 > all) continue; int h = 0, c = 0;
+            for (size_t q = 1; q < m; ++q) if (!from[q] && a.back[i] == b.back[q] && alike(a.face[i], b.face[q], 0.9) && agree(i, (int)q) == all) { h = (int)q; ++c; }
+            if (c != 1) continue;
+            to[i] = h; from[(size_t)h] = (int)i; from[(size_t)j] = 0; size_t k = 0; c = 0;
+            for (size_t q = 1; q < n; ++q) if (!to[q] && !a.links[q].empty() && a.back[q] == b.back[(size_t)j] && alike(a.face[q], b.face[(size_t)j], 0.9) && agree(q, j) == (int)a.links[q].size()) { k = q; ++c; }
+            if (c == 1) { to[k] = j; from[(size_t)j] = (int)k; }
+        }
         // A face that moved only along X, Y or Z, for example the top of a pad after a change of the height. It must be the only possible one.
         auto moved = [&](size_t i, size_t j) {
             const EdgeSig &p = a.face[i], &q = b.face[j]; if (a.back[i] != b.back[j] || !alike(p, q, 0.9) || ratio(p.length, q.length) < 0.3) return false;
@@ -188,7 +203,7 @@ int Track::find(size_t at, int body, int item, const TopoDS_Shape& s, bool face)
     const TopoDS_Shape& a = past_[at].bodies.at(body); auto& m = maps_[{a.TShape().get(), s.TShape().get()}]; if (!m) m = std::make_shared<Map>(a, s);
     return face ? m->to[(size_t)item] : m->edgeOf(item);
 }
-int Track::find(const TopoDS_Shape& s, const EdgeSig& e, bool face) {
+int Track::find(const TopoDS_Shape& s, const EdgeSig& e, bool face, int found) {
     if (!now_ || e.index < 1) return 0;
     try {
         for (size_t at = 0; at < now_->past_.size(); ++at) for (auto& [id, old] : now_->past_[at].bodies) {
@@ -196,6 +211,7 @@ int Track::find(const TopoDS_Shape& s, const EdgeSig& e, bool face) {
             if (!count[0]) { TopTools_IndexedMapOfShape f, g; TopExp::MapShapes(old, TopAbs_FACE, f); TopExp::MapShapes(old, TopAbs_EDGE, g); count = {f.Extent(), g.Extent()}; }
             if (e.count != count[face ? 0 : 1] || e.other != count[face ? 1 : 0] || e.index > e.count) continue;
             const EdgeSig k = itemSigs(old, {e.index}, face)[0]; if (k.kind != e.kind || len(sub(k.mid, e.mid)) > 1e-4 || std::fabs(k.length - e.length) > 1e-3 * (1 + e.length)) continue;
+            if (found) { now_->links_.push_back({id, found, face, e.index, (int)at + 1}); return found; }
             if (old.IsSame(s)) return e.index;
             if (const int i = now_->find(at, id, e.index, s, face)) { now_->links_.push_back({id, i, face, e.index, (int)at + 1}); return i; }
         }
