@@ -48,7 +48,7 @@ Sketch commands are immediate.
 Geometry -1 is the X axis. Its start is the origin. Geometry -2 is the Y axis.
 
 `expr` is a text such as `"12.5"`, `"width/2 + 3 mm"`, `"1 in"` or `"30"`. It can use variables.
-The units are `mm`, `cm`, `m`, `in` and `deg`. Put a unit only after a number or a fraction: `3/8 in` is 9.525, and `1 1/2 in` is 38.1. A variable cannot have the name of a function or a constant. The functions are `sin`, `cos`, `tan` (degrees), `sqrt` and `abs`. The constant is `pi`. The operators are `+ - * / ^` and parentheses.
+The units are `mm`, `cm`, `m`, `in` and `deg`. Put a unit only after a number or a fraction: `3/8 in` is 9.525, and `1 1/2 in` is 38.1. A variable cannot have the name of a function or a constant. The functions are `sin`, `cos`, `tan` (degrees), `sqrt`, `abs`, `floor`, `ceil`, `round`, `min` and `max`. `min` and `max` have two or more values with a comma: `max(w / 4, 5)`. A variable can have the name of one of the last five, because a function always has a `(`. The constant is `pi`. The operators are `+ - * / ^` and parentheses.
 
 Add `"live": true` to a command that repeats while the user moves a hand. The core then keeps one undo step for the full movement.
 The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `sketch.open` and `sketch.close` are not, and they keep the Redo steps.

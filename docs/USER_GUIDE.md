@@ -613,6 +613,8 @@ Each size can be a number or an expression.
 | Units | `12`, `12 mm`, `1.2 cm`, `0.5 m`, `1 in`, `30 deg` |
 | Calculation | `+`, `-`, `*`, `/`, `^` and `( )` |
 | Functions | `sin(30)`, `cos(30)`, `tan(30)`, `sqrt(2)`, `abs(-5)`. Angles are in degrees. |
+| Whole numbers | `floor(4.7)` is 4, `ceil(4.2)` is 5, `round(4.6)` is 5. For example, `floor(width / 20)` as the number of copies. |
+| Limits | `max(width / 4, 5)` is never less than 5. `min(height, 30)` is never more than 30. |
 | Constant | `pi` |
 | Variables | `width / 2 + 3 mm` |
 

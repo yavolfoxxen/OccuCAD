@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "expr.h"
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
@@ -7,6 +8,8 @@
 namespace vrcad {
 namespace {
 const std::set<std::string> kFunctions = {"sin", "cos", "tan", "sqrt", "abs"};
+// Functions of file version 14. A variable in an older file can have one of these names. Thus only a name before a "(" is the function.
+const std::set<std::string> kNewFunctions = {"floor", "ceil", "round", "min", "max"};
 constexpr double kPi = 3.14159265358979323846;
 using Lookup = std::function<bool(const std::string&, double&, std::string&)>;
 struct Parser {
@@ -87,10 +90,17 @@ struct Parser {
             std::string n = s.substr(b, i - b);
             if (eat('(')) {
                 divisor = false; double a; if (!sum(a)) return false;
+                if (n == "min" || n == "max") {
+                    int count = 1; while (eat(',')) { double b; if (!sum(b)) return false; a = n == "min" ? std::min(a, b) : std::max(a, b); ++count; }
+                    if (count < 2) return fail("Write two or more values with a comma, for example " + n + "(5, 8)");
+                }
                 if (!eat(')')) return fail("A ) is missing");
                 if (n == "sin") v = std::sin(a * kPi / 180); else if (n == "cos") v = std::cos(a * kPi / 180);
                 else if (n == "tan") v = std::tan(a * kPi / 180); else if (n == "sqrt") v = std::sqrt(a);
                 else if (n == "abs") v = std::fabs(a);
+                // The sum of 0.1 and 0.2 is not exactly 0.3. Such a small error must not change the result.
+                else if (n == "floor") v = std::floor(a + 1e-9); else if (n == "ceil") v = std::ceil(a - 1e-9); else if (n == "round") v = std::round(a + (a < 0 ? -1e-9 : 1e-9));
+                else if (n == "min" || n == "max") v = a;
                 else return fail("Unknown function: " + n);
                 return true;
             }
@@ -108,6 +118,16 @@ bool evalWith(const std::string& t, const Lookup& l, double& out, std::string& e
     if (!std::isfinite(out)) return p.fail("The result is not a number");
     return true;
 }
+}
+bool newFunction(const std::string& t) {
+    for (size_t i = 0; i < t.size();) {
+        if (!(std::isalnum((unsigned char)t[i]) || t[i] == '_')) { ++i; continue; }
+        size_t k = i; while (k < t.size() && (std::isalnum((unsigned char)t[k]) || t[k] == '_')) ++k;
+        size_t q = k; while (q < t.size() && std::isspace((unsigned char)t[q])) ++q;
+        if (q < t.size() && t[q] == '(' && kNewFunctions.count(t.substr(i, k - i))) return true;
+        i = k;
+    }
+    return false;
 }
 bool validName(const std::string& n) {
     if (n.empty() || !(std::isalpha((unsigned char)n[0]) || n[0] == '_')) return false;

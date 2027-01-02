@@ -71,6 +71,7 @@ func run() -> void:
 	await _real_size(v)
 	await _center_shapes(v)
 	await _delete_sketch(v)
+	_functions(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -487,3 +488,15 @@ func _delete_sketch(v: Node) -> void:
 	v.part.sel.assign([{"kind": "sketch", "id": id}])
 	v.part.action("delete")
 	check(v.state["features"].is_empty(), "the second push deletes the sketch and its feature")
+
+
+## The number pad does not take a function for a new variable. A variable can have the name of a function.
+func _functions(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "var.set", "name": "width", "expr": "47"})
+	v.ask("Number of copies", "3", func(_e: String) -> void: pass, "")
+	for q: Array in [["floor(width / 20)", "", 2.0], ["max (width, 50)", "", 50.0], ["max * 2", "max", null], ["sin(30) + wall", "wall", null]]:
+		v.keypad.enter(q[0], true)
+		check(", ".join(v.keypad.unknown()) == q[1], "the unknown names in %s: %s" % [q[0], v.keypad.unknown()])
+		check(v.keypad._ok == (q[2] != null) and (q[2] == null or v.keypad._info.contains(str(int(q[2])))), "the value of %s: %s" % [q[0], v.keypad._info])
+	v.keypad.cancel()
