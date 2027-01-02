@@ -2,7 +2,9 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.26.0 (2027-01-02)
+
+This version also has the changes of 0.25.0, which was not given to a user.
 
 - "Save" of a part with a sculpture or a picture does not stop the picture of the headset (#571). No person tested this in a headset.
 - The first solid and the first save do not stop the picture, because the app prepares them at the start (#571). No person tested this in a headset.
