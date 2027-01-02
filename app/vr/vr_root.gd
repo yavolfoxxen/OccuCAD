@@ -43,6 +43,7 @@ const PlateEditor := preload("plate_editor.gd")
 const JointEditor := preload("joint_editor.gd")
 const ApartEditor := preload("apart_editor.gd")
 const ThinWalls := preload("thin_walls.gd")
+const StrengthTool := preload("res://strength/strength_tool.gd")
 const FrameTimes := preload("frame_times.gd")
 const Shaders := preload("shaders.gd")
 const AppLog := preload("res://app_log.gd")
@@ -110,6 +111,7 @@ var joint := JointEditor.new()   # Hinges and slides. It is an added mode.
 var apart := ApartEditor.new()   # Solids apart. It is an added mode.
 var plate := PlateEditor.new()   # The print plate. It is an added mode.
 var thin := ThinWalls.new()
+var strength := StrengthTool.new()
 var magnifier := Magnifier.new()
 var wheel := Wheel.new()
 var keypad := Keypad.new()
@@ -187,9 +189,10 @@ var _tables := {
 	"fits": fits.fit_rows,
 	"thin": thin.thin_rows,
 	"snaps": sketch.snaps.rows,
+	"strength": strength.rows,
 }
 # The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
-var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, network.share, questions, links, solid_table, history_table, fits, thin, sketch.snaps]
+var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, network.share, questions, links, solid_table, history_table, fits, thin, sketch.snaps, strength]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -294,6 +297,8 @@ func _build() -> void:
 	add_mode(apart)
 	thin.ui = self
 	thin.setup()
+	strength.ui = self
+	strength.setup()
 	magnifier.ui = self
 	magnifier.setup()
 	_cam = $XROrigin3D/XRCamera3D
@@ -700,6 +705,16 @@ func action(id: String) -> void:
 				part.cancel()
 				thin.start(l)
 				_show_table("thin")
+		"strength":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			elif strength.solids().is_empty():
+				toast("Make a solid first, or show a hidden one.", true)
+			elif strength.find_body() == 0:
+				toast("Select a face of the solid first.", true)
+			else:
+				strength.start()
+				_show_table("strength")
 		"import":
 			_show_table("imports")
 		"save":
@@ -1516,6 +1531,7 @@ func frame(dt: float) -> void:
 	weight.update()
 	fits.update()
 	thin.update()
+	strength.update()
 	network.update()
 	magnifier.update(_focus() if over == null and not wheel.visible and (main.valid or simulated) else null)
 	if not main.trigger_held:

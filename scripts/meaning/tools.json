@@ -325,11 +325,28 @@
     "limits"
    ]
   },
+  "joint_play": {
+   "about": "Moves the selected joint between its limits. Push again to stop.",
+   "phrases": [
+    "play",
+    "play joint",
+    "animate",
+    "stop playing"
+   ]
+  },
   "joint_slide": {
    "about": "A solid moves along an axis, an edge or at a right angle to a face.",
    "phrases": [
     "slide",
     "slider"
+   ]
+  },
+  "joint_stop": {
+   "about": "A solid stops where it touches a different one.",
+   "phrases": [
+    "stop at contact",
+    "contact",
+    "detect contact"
    ]
   },
   "joint_value": {
@@ -871,6 +888,16 @@
     "inclined sketch"
    ]
   },
+  "apart": {
+   "about": "Moves all solids apart, so that you see how they go together.",
+   "phrases": [
+    "apart",
+    "explode",
+    "exploded view",
+    "take apart",
+    "move solids apart"
+   ]
+  },
   "arc3": {
    "about": "Draws an arc through three points.",
    "phrases": [
@@ -1298,6 +1325,14 @@
     "show final part",
     "show the final part",
     "combine everything"
+   ]
+  },
+  "find_feature": {
+   "about": "Shows the features with a word in their name or type.",
+   "phrases": [
+    "find feature",
+    "search the history",
+    "search feature"
    ]
   },
   "finish_sketch": {
@@ -1993,6 +2028,37 @@
     "cut view"
    ]
   },
+  "section_flat": {
+   "about": "Turns the model, so that you look straight at the cut.",
+   "phrases": [
+    "look at cut",
+    "look at the cut",
+    "face the cut"
+   ]
+  },
+  "section_move": {
+   "about": "Moves the cut again with the second hand.",
+   "phrases": [
+    "move cut",
+    "move the cut"
+   ]
+  },
+  "section_type": {
+   "about": "Changes the cut: one plane, a corner, or a box.",
+   "phrases": [
+    "type of cut",
+    "kind of cut",
+    "quarter cut",
+    "corner cut"
+   ]
+  },
+  "section_whole": {
+   "about": "The section view does not cut the selected solids, or it cuts them again.",
+   "phrases": [
+    "do not cut",
+    "keep whole"
+   ]
+  },
   "select": {
    "about": "Selects items.",
    "phrases": [
@@ -2201,6 +2267,16 @@
     "add a corner"
    ]
   },
+  "strength": {
+   "about": "Calculates the stress and the movement from a force. It can be slow.",
+   "phrases": [
+    "strength",
+    "stress",
+    "check strength",
+    "strength calculation",
+    "will it break"
+   ]
+  },
   "subtract": {
    "about": "Cuts the second solid out of the first one, with or without a gap.",
    "phrases": [
@@ -2222,6 +2298,35 @@
     "support",
     "overhang",
     "show overhangs"
+   ]
+  },
+  "surface_angle": {
+   "about": "Sets the angle to the direction. Faces with a smaller angle are red.",
+   "phrases": [
+    "smallest angle"
+   ]
+  },
+  "surface_check": {
+   "about": "Shows with stripes or colors if a surface is smooth.",
+   "phrases": [
+    "examine surface",
+    "zebra",
+    "zebra stripes",
+    "stripes",
+    "examine the surface"
+   ]
+  },
+  "surface_type": {
+   "about": "Changes between stripes, curvature and angle.",
+   "phrases": [
+    "type of colors",
+    "curvature"
+   ]
+  },
+  "surface_way": {
+   "about": "The selected flat face gives the direction for the angle.",
+   "phrases": [
+    "set direction"
    ]
   },
   "sweep": {

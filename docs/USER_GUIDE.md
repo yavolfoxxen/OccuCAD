@@ -142,7 +142,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces, Screw post |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
-| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Construction. In "Construction": Construction plane, Construction axis, Construction point, Sketch on shape, Construction solid, Show construction. In "View": Section view, Measure, Examine, Magnifier, Fit view, True size, Real room, In front of me. In "Examine": Apart, Examine surface. |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Construction. In "Construction": Construction plane, Construction axis, Construction point, Sketch on shape, Construction solid, Show construction. In "View": Section view, Measure, Examine, Magnifier, Fit view, True size, Real room, In front of me. In "Examine": Apart, Examine surface, Strength. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
 - **Construction objects:** planes, axes, points and solids to build on. They are not part of the product, and no file for a printer has them. They follow the part when a size changes.
@@ -424,6 +424,27 @@ Use this before you print. A 3D printer cannot make a wall that is thinner than 
 6. Push "Complete" to remove the colors.
 
 A sharp edge is not an error if the angle between its two faces is more than 30 degrees. Push "Stop" to stop a long calculation. If you change the part, the app examines it again. To open the list again, push "Find thin walls" on the hand panel.
+
+## Calculate the strength
+
+This tool shows if a part can hold a force, and how much it bends.
+
+**The calculation can be slow.** It starts only when you push "Start". You can continue to work, and you can push "Stop". A large or thin part needs the most time.
+
+1. Select a face of the solid. Open the wheel. Select "Data", "View", "Examine", then "Strength". You can also say "strength".
+2. Select the faces that cannot move, for example the faces at the screws. Push "Hold". They become blue.
+3. Select the faces where a force pushes or pulls. Push "Force" and type the size in newtons. 10 N is approximately the weight of 1 kg. An arrow shows the direction. Push the direction in the table to change it.
+4. Push the name of the material to select a different one. If you have the data sheet of your material, type its strength and stiffness.
+5. Push "Start". The first colors are not exact. Each subsequent step is more exact. Push "Quick" to change to "Fine". This gives a more exact result, but it needs much more time and memory.
+6. Read the result. "The part can hold approximately 3 times this force" is good. Less than 2 times is not much.
+7. Push "Largest stress" or "Largest movement" to see the place. Push "Show the movement larger" to see how the part bends.
+8. Push "Complete" to remove the colors.
+
+If you change the size of a force or the strength, the result changes immediately. For a different face or direction, push "Start" again. To open the table again, push "Strength" on the hand panel.
+
+A printed part is weaker between its layers. Set the "Print side" of the solid first. Then the calculation also examines the pull between the layers.
+
+**The result is an estimate. Do not use it as a proof that a part is safe.** The calculation uses a full solid, without the empty spaces of a print. It does not include impact, heat, or many repeated forces. A sharp inner corner always gives a high stress: add a fillet there.
 
 ## See the inside of a solid
 

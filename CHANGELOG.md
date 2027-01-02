@@ -18,8 +18,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Examine surface" in "View", "Examine" shows stripes, the curvature or the angle to a direction on solids, meshes and sculptures (#638). No person tested this in a headset.
 - "Section view" can also cut a corner with two or three planes, or show only the inside of a box. Move the thumbstick left or right while you move the cut. "Do not cut" shows selected solids complete, for example screws. "Look at cut" turns the model to you (#637). No person tested this in a headset.
 - "Apart" in "View", "Examine" moves all solids apart, so that you see how they go together. The app finds the directions from the joints, the pins and the contacts. You can pull a solid to change its direction. The part does not change (#635). No person tested this in a headset.
-- "Measure" in "View": set two ends to see the distance, also along X, Y and Z. An end can be a corner, the middle of an edge, a centre, a point of a surface, an edge or a face. Three points give an angle (#633). No person tested this in a headset.
-- If you select three or more edges or faces, the hand panel shows their full length or area (#633). No person tested this in a headset.
+- "Strength" (Data > View > Examine): calculates the stress and the movement of a solid. Select the faces that cannot move and the faces with a force, then push "Start". Colors show the stress, and the table tells how many times this force the part can hold. The calculation can be slow, so it starts only with the button, and you can stop it. The result is an estimate. No person tested this in a headset.
 
 ## 0.28.0 (2027-01-02)
 

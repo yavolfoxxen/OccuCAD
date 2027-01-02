@@ -131,6 +131,7 @@ const LIST := {
 	"scale": {"label": "Scale", "icon": [["l", 0.8,4.4, 3.6,4.4, 3.6,7.2, 0.8,7.2, 0.8,4.4], ["l", 0.8,3, 0.8,0.8, 7.2,0.8, 7.2,7.2, 5,7.2], ["l", 3.8,4.2, 6,2], ["l", 4.6,2, 6,2, 6,3.4]]},
 	"weight": {"label": "Weight", "icon": [["c", 4,4,3], ["l", 4,0.8, 4,7.2], ["l", 0.8,4, 7.2,4], ["a", 4,4,1.5, 0,90], ["a", 4,4,1.5, 180,270]]},
 	"fit_check": {"label": "Examine fit", "icon": [["l", 0.8,2.4, 4.8,2.4, 4.8,7.2, 0.8,7.2, 0.8,2.4], ["l", 3.2,0.8, 7.2,0.8, 7.2,5.6, 3.2,5.6, 3.2,0.8], ["l", 3.2,4, 4.8,2.4], ["l", 3.2,5.6, 4.8,4]]},
+	"strength": {"label": "Strength", "icon": [["l", 1,1, 1,7], ["l", 1,3, 7,4.2, 7,5.8, 1,5], ["l", 6.4,0.6, 6.4,3.4], ["l", 5.4,2.4, 6.4,3.4, 7.4,2.4]]},
 	"thin_walls": {"label": "Find thin walls", "icon": [["l", 1,0.8, 1,7.2], ["l", 2.4,0.8, 2.4,7.2], ["l", 1,0.8, 2.4,0.8], ["l", 1,7.2, 2.4,7.2], ["l", 7.4,4, 3.2,4], ["l", 4.6,2.8, 3.2,4, 4.6,5.2]]},
 	"place": {"label": "Put on solid", "icon": [["l", 0.8,7.2, 7.2,7.2, 7.2,5.2, 0.8,5.2, 0.8,7.2], ["l", 2.4,3.4, 5.6,3.4, 5.6,0.8, 2.4,0.8, 2.4,3.4], ["l", 4,3.4, 4,5.2]]},
 	"move_solid": {"label": "Move solid", "icon": [["l", 4,0.8, 4,7.2], ["l", 0.8,4, 7.2,4], ["l", 3,1.8, 4,0.8, 5,1.8], ["l", 6.2,3, 7.2,4, 6.2,5]]},
@@ -247,7 +248,7 @@ const WHEEL_PART := [
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "lid", "move_faces", "printed_hinge", "remove_faces", "screw_post"]], "draft"]],
 	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", "joint"]], "solids", "common", ["Print", "print_side", ["print_side", "final_part", "weight", "print_plate", "supports", "pins", "fit_check", "thin_walls"]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "points3d", "linear3d", "copy_solid"]],
-	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "measure_part", "magnifier", "fit_view", "in_front", "true_size", "real_room", ["Examine", "apart", ["apart", "surface_check", "", ""]]]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", ["Construction", "model_plane", ["datum_plane", "datum_axis", "datum_point", "model_plane", "datum_solid", "show_datums"]]]], "edit_sketch", "delete", "help"]],
+	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "measure_part", "magnifier", "fit_view", "in_front", "true_size", "real_room", ["Examine", "apart", ["apart", "surface_check", "strength", ""]]]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", ["Construction", "model_plane", ["datum_plane", "datum_axis", "datum_point", "model_plane", "datum_solid", "show_datums"]]]], "edit_sketch", "delete", "help"]],
 ]
 
 ## The tools of the added modes. Each mode has its own list, with "label", "icon" and "hint" for each tool.
@@ -442,6 +443,10 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"interference": "fit_check",
 	"check walls": "thin_walls",
 	"too thin": "thin_walls",
+	"stress": "strength",
+	"check strength": "strength",
+	"strength calculation": "strength",
+	"will it break": "strength",
 	"put on": "place",
 	"put on a solid": "place",
 	"place solid": "place",

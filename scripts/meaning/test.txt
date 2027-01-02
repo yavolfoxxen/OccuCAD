@@ -25,6 +25,7 @@ undo: go back; undo the last thing; oops that was wrong
 redo: bring back what i just took back
 fit_view: show me everything; i can not see the whole part
 files: where are my files; open the other file; export for printing
+strength: can this hook hold my bag; how much load before it snaps
 thin_walls: how thick are the walls; is any wall too weak to print
 pipe: make a tube through these points; run a wire from here to there
 lid: put a cover on the box; something to close the box
@@ -64,6 +65,10 @@ measure_part: what is the distance from here to there; tell me the angle between
 model_lines: let me use the part edges in the drawing
 snap_grid: make points jump to the grid
 snap_types: select which snaps are on
+apart: spread all the parts so i can see how they fit
+find_feature: search my steps for a hole
+section_type: cut out a corner so i see inside
+surface_check: check if the surface has bumps
 [clay]
 say_larger: make the brush bigger; the brush is too small
 clay_smooth: make it smoother; take the bumps off
@@ -166,6 +171,8 @@ joint_value: set it to thirty degrees
 joint_list: which connections do i have
 joint_home: everything back where it was
 joint_done: i am finished testing the motion
+joint_play: make the hinge move on its own
+joint_stop: stop when the pieces touch
 [plate]
 plate_arrange: find a good place for all parts
 plate_copies: i need five pieces of this

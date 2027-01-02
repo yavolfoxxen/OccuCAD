@@ -1,0 +1,9 @@
+[configuration]
+
+entry_symbol = "occustrength_init"
+compatibility_minimum = "4.8"
+
+[libraries]
+
+linux.x86_64 = "res://strength/bin/liboccustrength.linux.x86_64.so"
+android.arm64 = "res://strength/bin/liboccustrength.android.arm64.so"
