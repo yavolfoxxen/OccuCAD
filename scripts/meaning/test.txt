@@ -19,6 +19,7 @@ undo: go back; undo the last thing; oops that was wrong
 redo: bring back what i just took back
 fit_view: show me everything; i can not see the whole part
 files: where are my files; open the other file; export for printing
+strength: can this hook hold my bag; how much load before it snaps
 thin_walls: how thick are the walls; is any wall too weak to print
 pipe: make a tube through these points; run a wire from here to there
 lid: put a cover on the box; something to close the box

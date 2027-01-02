@@ -143,6 +143,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"support_limit": "Changes the angle for the support.",
 	"weight": "Shows the weight and the centre of gravity.",
 	"fit_check": "Finds places where two solids overlap or are too near.",
+	"strength": "Calculates the stress and the movement from a force. It can be slow.",
 	"thin_walls": "Shows walls that are too thin for a 3D printer.",
 	"mirror3d": "Copies to the other side of a plane.",
 	"polar3d": "Copies around an axis, for example holes in a circle.",

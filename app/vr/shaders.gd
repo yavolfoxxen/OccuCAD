@@ -94,6 +94,9 @@ static func warm() -> Node3D:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://sculpt/%s.gdshader" % f)
 		all.append(m)
+	var stress := ShaderMaterial.new()   # The colors of the strength calculation
+	stress.shader = load("res://strength/stress.gdshader")
+	all.append(stress)
 	var brush := StandardMaterial3D.new()
 	brush.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	brush.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- "Strength" (Data > View > Examine): calculates the stress and the movement of a solid. Select the faces that cannot move and the faces with a force, then push "Start". Colors show the stress, and the table tells how many times this force the part can hold. The calculation can be slow, so it starts only with the button, and you can stop it. The result is an estimate. No person tested this in a headset.
+
 ## 0.28.0 (2027-01-02)
 
 - "This headset" in the table "From network": the headset can be a server with a page for a browser and with SFTP. The switches are off until you set your own user name and password, which replace the code of 6 digits. With SFTP, you can also copy parts to the PC. No person tested this in a headset.

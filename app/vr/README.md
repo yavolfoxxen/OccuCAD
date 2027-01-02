@@ -164,6 +164,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `lid_tool.gd` | The rows of a lid with screws in the table, and the next type after a push |
 | `plate_editor.gd` | "Print plate", an added mode: the plate of the printer, the places of the solids, and what does not fit |
 | `joint_editor.gd` | "Joint", an added mode: hinges and slides, the movement with the hand, and the red parts |
+| `../strength/strength_tool.gd` | "Strength": the held faces, the forces, the colors and the table |
 | `thin_walls.gd` | "Find thin walls": the colors and the list of the smallest walls |
 | `supports.gd` | The colors of the faces that need support on a 3D printer |
 | `room.gd` | The real room behind the model (passthrough) |

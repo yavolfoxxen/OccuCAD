@@ -1906,6 +1906,16 @@
     "add a corner"
    ]
   },
+  "strength": {
+   "about": "Calculates the stress and the movement from a force. It can be slow.",
+   "phrases": [
+    "strength",
+    "stress",
+    "check strength",
+    "strength calculation",
+    "will it break"
+   ]
+  },
   "subtract": {
    "about": "Cuts the second solid out of the first one, with or without a gap.",
    "phrases": [

@@ -95,6 +95,8 @@ These parts go into our library `liboccucloud.so` as static code.
 
 The photo library (`photo/`) is our own code. It uses published methods. Edges: Canny (1986) and Devernay (1995). Circles: Pratt (1987). Perspective: Heckbert (1989). A part in a frame: Rother, Kolmogorov and Blake ("GrabCut", 2004). The shortest border: Chambolle and Pock (2011). It does not use OpenCV.
 
+The strength library (`strength/`) is our own code. It uses published methods. Cells of a grid that are not full: Parvizian, Düster and Rank ("finite cell method", 2007). Bend of a cell: Wilson and Taylor (1973), Simo and Rifai (1990). Multigrid: Brandt (1977).
+
 The readers for USD text, COLMAP, PLY, XYZ, PCD, LAS and Meshroom scenes are our own code. A file format is not a source project. If a person copies code from COLMAP, AliceVision or OpenUSD, add that project here first.
 
 **Changed files.** Pull request 218 adds `scripts/patches/alembic-damaged-file.patch` and `laz-perf-damaged-file.patch`. Each changed file of laz-perf must have a notice that we changed it (Apache-2.0, section 4(b)). Use the same text as in the OpenCASCADE patches.

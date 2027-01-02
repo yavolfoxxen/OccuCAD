@@ -44,6 +44,8 @@ func can(t: String) -> bool:
 			return part.bodies.size() > 1
 		"thin_walls":
 			return ui.thin.on or not ui.thin.solids().is_empty() or not ui.thin.clays().is_empty()
+		"strength":
+			return not ui.strength.solids().is_empty()
 		"pins":
 			return part.pins.split_of(part.selected_solids(), part._pulled) != 0
 		"edit_mesh", "insert_part":
@@ -91,6 +93,8 @@ func suggestions() -> Array[String]:
 		out.append("fit_check")
 	if part.tool == "select" and ui.thin.on and part.sel.is_empty():
 		out.append("thin_walls")
+	if part.tool == "select" and ui.strength.on and not ui.table.visible:   # To the results. Here, the selection is for its faces.
+		out.append("strength")
 	if part.tool == "select" and part.sel.is_empty() and ui._feature(part._pulled).get("type") == "split" and can("pins"):
 		out.append("pins")
 	if part.want() == "edge?":
