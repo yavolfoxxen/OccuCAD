@@ -88,6 +88,9 @@ Dictionary OccuVoiceEngine::take_result() {
     d["sizes"] = sizes;
     d["ms"] = a.ms;
     d["loss"] = a.loss;
+    Dictionary near;
+    for (const auto& n : a.near) near[str(n.first)] = n.second;
+    d["near"] = near;
     return d;
 }
 void OccuVoiceEngine::run(String folder, int threads) {
@@ -95,6 +98,7 @@ void OccuVoiceEngine::run(String folder, int threads) {
     // A low priority keeps the frame rate of the headset. The threads of the model get the same priority.
     setpriority(PRIO_PROCESS, id_t(syscall(SYS_gettid)), 10);
 #endif
+    folder_ = folder;
     Recognizer r;
     std::string error;
     Commands defaults;
@@ -128,7 +132,7 @@ void OccuVoiceEngine::run(String folder, int threads) {
         } catch (const std::exception& e) {
             std::lock_guard<std::mutex> l(lock_);
             error_ = e.what();
-            if (j.id >= 0) answers_.push_back({j.id, true, {}, 0, -1, {}});
+            if (j.id >= 0) answers_.push_back({j.id, true, {}, 0, -1, {}, {}});
             else lists_ready_ = true;   // Do not try again without an end.
         }
     }
@@ -164,12 +168,22 @@ void OccuVoiceEngine::prepare(Recognizer& r) {
         if (!grammars_[int(m)] || old_[int(m)]) { list(r, m); return; }
     lists_ready_ = true;
 }
+// The tools with a meaning near to these words. Without the model, the result is empty, and the interface compares the words.
+std::map<std::string, float> OccuVoiceEngine::nearest(const std::string& words) {
+    if (!meaning_) {
+        meaning_ = std::make_unique<Meaning>();
+        meaning_->load(readFile(folder_ + String("/meaning.bin")), readFile(folder_ + String("/meaning.txt")));
+    }
+    return meaning_->find(words);
+}
 void OccuVoiceEngine::answer(Recognizer& r, Job j) {
     const auto t = std::chrono::steady_clock::now();
     readWords();
     const std::vector<float> speech = prepareSpeech(resampleTo16k(j.samples, j.rate));
     const Heard h = speech.empty() ? Heard{} : r.hear(speech, &list(r, j.mode));   // Without speech, no list is necessary.
-    Answer a{j.id, j.last, understand(j.mode, h, used_variables_, used_commands_), 0, h.words.empty() ? -1 : h.loss, h.free};
+    Answer a{j.id, j.last, understand(j.mode, h, used_variables_, used_commands_), 0, h.words.empty() ? -1 : h.loss, h.free, {}};
+    const bool command = j.mode == Mode::Command || j.mode == Mode::Size || j.mode == Mode::Shape;
+    if (j.last && !a.u.ok && command && !h.free.empty()) a.near = nearest(h.free);
     a.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
     std::lock_guard<std::mutex> l(lock_);
     answers_.push_back(std::move(a));

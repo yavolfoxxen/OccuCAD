@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # "Did you mean...?" The app does not know the spoken phrase, so this file looks for the tools with the nearest meaning.
-# It compares the words with the names, the spoken phrases and the descriptions of the tools. It uses no language model.
+# The voice library compares the meaning with a small word model (scripts/meaning). For tools that the model does not know, this file compares
+# the words with the names, the spoken phrases and the descriptions of the tools.
 # A guess never starts a tool: the user must accept it. A pull of the voice trigger removes the guess and listens again.
 extends RefCounted
 
@@ -12,6 +13,10 @@ const MOST := 3            # Guesses on the panel
 const LEAST := 0.5         # Smallest score of a guess
 const NEAR := 0.6          # A guess must have this part of the score of the first guess.
 const UNKNOWN := 1.5       # The weight of a word that no tool has. A rare word of a tool has approximately 5.
+const ALIKE := 0.6         # Smallest similarity of the meaning (scripts/meaning/README.md)
+const LETTERS := 0.8        # Words with this part of equal letters are as good as the same meaning, for example "chamfor" for "chamfer".
+const ALIKE_NEAR := 0.7    # A guess must have this part of the similarity of the first guess.
+const KNOWN := 0.5         # The model must know this part of the tools. If not, as for the mesh tools, the words decide.
 const TIME := 10.0         # The panel closes after this time, in seconds.
 const HINT := 0.6          # The value of a word that is only in the description
 const TITLE := "Did you mean...?"
@@ -66,18 +71,42 @@ func _prepare(list: Dictionary) -> void:
 		for w: String in _sets[id]:
 			_common[w] = int(_common.get(w, 0)) + 1
 
-## The commands with the nearest meaning, the best one first. list: phrase -> command
-func find(heard: String, list: Dictionary) -> Array:
-	_prepare(list)
-	var said := _words(heard)
+## The commands with the nearest meaning, the best one first. list: phrase -> command. near: command -> similarity, from the voice library
+func find(heard: String, list: Dictionary, near: Dictionary = {}) -> Array:
+	var all := {}
+	for p: String in list:
+		all[list[p]] = true
+	if near.is_empty() or all.keys().filter(func(i: String) -> bool: return near.has(i)).size() < all.size() * KNOWN:
+		return _by_words(heard, list)
+	var value := {}
+	for id: String in all:
+		value[id] = near.get(id, 0.0)
+	var letters := _letters(heard, list)
+	for id: String in letters:
+		if letters[id] >= LETTERS:
+			value[id] = maxf(value[id], letters[id])
+	var out := value.keys().filter(func(i: String) -> bool: return value[i] >= ALIKE)
+	if out.is_empty():
+		return _by_words(heard, list).filter(func(i: String) -> bool: return not near.has(i))   # A tool without sentences
+	out.sort_custom(func(x: String, y: String) -> bool: return value[x] > value[y])
+	return out.filter(func(i: String) -> bool: return value[i] >= value[out[0]] * ALIKE_NEAR).slice(0, MOST)
+
+## The part of equal letters in the nearest phrase of each command
+static func _letters(heard: String, list: Dictionary) -> Dictionary:
+	var out := {}
 	var flat := heard.replace(" ", "")
-	var score := {}
-	for p: String in list:   # Almost the same letters
+	for p: String in list:
 		var name := p.replace(" ", "")
 		if absi(flat.length() - name.length()) > maxi(flat.length(), name.length()) * (1.0 - LEAST):
 			continue
 		var s := 1.0 - Training.difference(flat, name) / float(maxi(maxi(flat.length(), name.length()), 1))
-		score[list[p]] = maxf(score.get(list[p], 0.0), s)
+		out[list[p]] = maxf(out.get(list[p], 0.0), s)
+	return out
+
+func _by_words(heard: String, list: Dictionary) -> Array:
+	_prepare(list)
+	var said := _words(heard)
+	var score := _letters(heard, list)
 	var total := 0.0
 	var value := {}
 	for w: String in said:   # A word that only few tools have tells more.
@@ -95,10 +124,10 @@ func find(heard: String, list: Dictionary) -> Array:
 	return out.filter(func(i: String) -> bool: return score[i] >= score[out[0]] * NEAR).slice(0, MOST)
 
 ## Shows the guesses for the words that the app refused. Gives false if there is no guess.
-func offer(heard: String, list: Dictionary) -> bool:
+func offer(heard: String, list: Dictionary, near: Dictionary = {}) -> bool:
 	close()
 	_heard = heard
-	ids = find(heard, list)
+	ids = find(heard, list, near)
 	if ids.is_empty():
 		return false
 	if ui.table.visible:   # The user needs this table, so it stays.

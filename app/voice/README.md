@@ -10,7 +10,8 @@ This module changes speech to numbers, variable names and commands. All the work
 4. A grammar permits only phrases that the app can use (`src/grammar.cpp`). Thus "for" cannot replace "four".
 5. The library compares the permitted phrase with the free phrase. If the difference is large, the module refuses the phrase.
 6. For a command, the grammar permits a short sound after the last word (`Grammar::noise()`). The model frequently hears "sweeper" for "sweep".
-7. `src/phrases.cpp` changes the words to text for the CAD core.
+7. If the module refuses a command, `src/meaning.cpp` gives the similarity of each tool to the free words (`near`). The interface then asks "Did you mean...?". `scripts/meaning/README.md` tells how to make the files `model/meaning.bin` and `model/meaning.txt`.
+8. `src/phrases.cpp` changes the words to text for the CAD core.
 
 The library uses one worker thread. ONNX Runtime uses two threads for the model (`threads`). All of them have a low priority, so that the headset keeps its frame rate.
 
@@ -106,6 +107,7 @@ The export must include `*.onnx` and `voice/model/*.txt`. The app must have the 
 ## Tests
 
 - `test_phrases` examines the text rules without sound.
+- `test_meaning model ../../scripts/meaning/test.txt` counts the correct tools for the test sentences.
 - `app/tests/voice_fields_test.gd` examines which number of the app a spoken number changes. It uses no sound.
 - `test_audio <model> <mode> <variables> <wav>...` shows the result for WAV files (mono, 16 bit).
 - `test/voice_test.gd` sends WAV files through the full Godot module.

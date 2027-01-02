@@ -35,6 +35,8 @@ const TEXT_NOT_CLEAR := "\"%s\" is not clear. Say it again."
 
 ## What the model heard in the last sound without the list of words, for the voice training. Do not write it to the log.
 var heard := ""
+## Command -> similarity of its meaning to the refused words, 0 to 1. Empty without the meaning model.
+var near := {}
 
 var _engine: RefCounted
 var _mic := Microphone.new()
@@ -147,6 +149,7 @@ func set_commands(phrases: Dictionary) -> void:
 func _begin(mode: String, rate: int, use_microphone: bool) -> void:
 	_mode = mode
 	heard = ""
+	near = {}
 	_rate = rate
 	_use_microphone = use_microphone
 	_id += 1
@@ -273,6 +276,7 @@ func _read_results() -> void:
 		_busy = false
 		_after = 2.0
 		heard = r.get("heard", r.words)
+		near = r.get("near", {})
 		if not r.ok:   # Only the number of words, because the words are private.
 			_note("Voice: refused with %d words" % r.words.split(" ", false).size())
 			if r.loss >= 0.0:
