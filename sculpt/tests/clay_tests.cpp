@@ -214,6 +214,68 @@ static void levels() {
     const double v = volume(c); Stroke paint; paint.tool = Tool::Mask; stroke(c, paint, {3, 2, 130}, {3, 2, 130}, 30, 1, 1); c.changed(); c.resample(2); c.changed(); close(volume(c), v, 0.003, "two times the step"); c.undo(); c.changed(); close(volume(c), v, 1e-6, "undo of two times the step"); c.halve(); c.changed(); close(volume(c), v, 0.003, "each second value"); check(closed(c.mesh()), "each second value closed"); check(c.step == 2 && !c.canUndo() && !c.mask.empty(), "the grid and the mask"); close(double(c.triangles()), double(n[0]) / 4, 0.03, "a quarter of the triangles");
     { double w = 0; for (int i = 0; i < 2000; ++i) { const float a = float(i) * 2.39996f, z = 1 - 2 * (float(i) + 0.5f) / 2000, h = std::sqrt(1 - z * z), q = float(i % 7 - 3) * 1.9f; const V3 p{o.x + h * std::cos(a) * (130 + q), o.y + h * std::sin(a) * (130 + q), o.z + z * (130 + q)}; if (p.x < 70 && (p - V3{15, 2, 131}).length() > 50) w = std::max(w, std::fabs(double(c.touch(p)) - q)); } check(w < 0.35, "distances after that", w, 0); }
 }
+// The brushes that follow the surface, and the places around an axis
+static double rough(const Clay& c, V3 dir, float cosine) { double lo = 1e9, hi = 0; for (V3 p : c.mesh().pos) if (p.dot(dir) > cosine * p.length()) { lo = std::min(lo, double(p.length())); hi = std::max(hi, double(p.length())); } return hi - lo; }
+static void brushes() {
+    Clay c(4); c.step = 1; c.ball({}, 40); const double v = volume(c); Stroke s; const V3 x{1, 0, 0}; c.changed();
+    s.tool = Tool::Build; stroke(c, s, {40, 0, 0}, {40, 0, 0}, 14, 1, 30); const double r1 = largest(c); check(r1 > 41.5 && r1 < 47, "build up", r1, 43); for (int i = 0; i < 6; ++i) stroke(c, s, {float(r1) + 1, -12, 0}, {float(r1) + 1, 12, 0}, 14, 1, 30); check(largest(c) > r1 + 0.8, "a second layer", largest(c), r1); check(closed(c.mesh()), "build up closed"); c.clear(); c.ball({}, 40);
+    s.reverse = true; stroke(c, s, {40, 0, 0}, {40, 0, 0}, 14, 1, 30); check(c.touch({38.5f, 0, 0}) > 0.5f && closed(c.mesh()), "carve", c.touch({38.5f, 0, 0})); c.undo(); s.reverse = false;
+    c.ball({40, 0, 0}, 5); c.forget(); const double bump = volume(c), top = largest(c); s.tool = Tool::Scrape; stroke(c, s, {42, 0, 0}, {42, 0, 0}, 12, 1, 60); check(largest(c) < top - 3 && volume(c) < bump && closed(c.mesh()), "scrape", largest(c), 41); { double most = 0; const Mesh m = c.mesh(); for (V3 p : m.pos) most = std::max(most, std::fabs(double(p.x))); check(most > 37, "scrape stops at the plane", most, 39); } c.clear(); c.ball({}, 40);
+    { Stroke hole; hole.reverse = true; stroke(c, hole, {41, 0, 0}, {41, 0, 0}, 5, 1, 1); c.forget(); const double less = volume(c); s.reverse = true; stroke(c, s, {40, 0, 0}, {40, 0, 0}, 14, 1, 90); check(volume(c) > less + 0.4 * (v - less) && largest(c) < 41.5 && closed(c.mesh()), "fill", volume(c) - less, v - less); stroke(c, s, {40, 0, 0}, {40, 0, 0}, 14, 1, 200); check(largest(c) < 42, "fill does not grow", largest(c), 40); } c.clear(); c.ball({}, 40); s.reverse = false;
+    { c.ball({40, 0, 0}, 6); c.smoothAll(6); c.forget(); const double was = largest(c); s.tool = Tool::Smooth; s.reverse = true; stroke(c, s, {42, 0, 0}, {42, 0, 0}, 16, 1, 30); check(largest(c) > was + 0.5, "sharpen", largest(c), was); stroke(c, s, {42, 0, 0}, {42, 0, 0}, 16, 1, 600); check(largest(c) < was + 7 && closed(c.mesh()), "sharpen has a limit", largest(c), was); { const double q = volume(c); check(c.removeLoose() == 0, "sharpen keeps one piece", volume(c), q); } c.clear(); c.ball({}, 40); s.reverse = false; }
+    { c.ball({40, 0, 0}, 6); c.forget(); const double all = volume(c); const auto middle = [&] { double y = 0, n = 0; const Mesh m = c.mesh(); for (V3 p : m.pos) if (p.x > 42) { y += p.y; ++n; } return n > 0 ? y / n : 0; }; s.tool = Tool::Nudge; stroke(c, s, {42, -10, 0}, {42, 14, 0}, 12, 1, 40); check(middle() > 2, "nudge", middle(), 5); close(volume(c), all, 0.01, "nudge volume"); check(closed(c.mesh()), "nudge closed"); c.clear(); c.ball({}, 40); }
+    s.tool = Tool::Texture; s.grain = 8;
+    for (int i = 0; i < 5; ++i) for (bool back : {false, true}) {
+        s.pattern = Pattern(i); s.reverse = back; stroke(c, s, {40, 0, 0}, {40, 0, 0}, 20, 1, 100); const double one = volume(c), high = largest(c), e = rough(c, x, 0.97f); check(closed(c.mesh()), "texture closed", i); check(back ? one < v : one > v, "texture", one, v); check(back || (high > 41 && high < 40 + 8 * 0.35 + 0.5), "height of the texture", high, 42.8); check(i ? e > 1 : e < 0.5, "the pattern", e, i); c.undo();
+        stroke(c, s, {40, 0, 0}, {40, 0, 0}, 20, 1, 300); close(volume(c), one, 0.002, "the texture has a limit"); c.undo();
+    }
+    s.reverse = false;
+    // The places around an axis
+    const auto turned = [](V3 p, int i, int n, V3 m) { const float a = 6.2831853f * float(i) / float(n); p = p - m; return V3{std::cos(a) * p.x - std::sin(a) * p.y, std::sin(a) * p.x + std::cos(a) * p.y, p.z} + m; };
+    const V3 m{3, 2, 0}; c.clear(); c.ball(m, 40); c.forget(); const double w = volume(c);
+    for (int k = 0; k < 13; ++k) for (int n : {3, 8}) for (bool mirror : {false, true}) {
+        if (Tool(k) == Tool::Mask) continue;
+        Stroke a; a.tool = Tool(k); a.around = n; a.axis_x = m.x; a.axis_y = m.y; a.mirror = mirror; a.mirror_x = m.x; a.grain = 8; stroke(c, a, m + V3{38, 2, 8}, m + V3{38, 11, 12}, 9, 1, 30);
+        double worst = 0; const Mesh q = c.mesh(); for (size_t i = 0; i < q.pos.size(); i += 7) { worst = std::max(worst, std::fabs(double(c.touch(turned(q.pos[i], 1, n, m))))); if (mirror) worst = std::max(worst, std::fabs(double(c.touch({2 * m.x - q.pos[i].x, q.pos[i].y, q.pos[i].z})))); }
+        check(worst < 0.35, "around an axis", worst, k); check(closed(q), "around an axis closed", k); check(k == 1 || k == 7 || k == 9 || k == 10 || std::fabs(volume(c) - w) > 0.5, "each tool changes the clay", volume(c), k); c.undo();
+    }
+    { Stroke a; a.around = 6; a.axis_x = m.x; a.axis_y = m.y; stroke(c, a, m + V3{70, 0, 0}, m + V3{70, 0, 0}, 6, 1, 1); close(volume(c) - w, 6 * 4. / 3 * kPi * 216, 0.04, "six balls"); c.undo(); a.tool = Tool::Mask; stroke(c, a, m + V3{40, 0, 0}, m + V3{40, 0, 0}, 8, 1, 1); c.invertMask(); c.clearMask(); }
+    {   // Many places near the axis, and a large brush: the time
+        Stroke a; a.around = 16; a.axis_x = m.x; a.axis_y = m.y; for (Tool t : {Tool::Build, Tool::Move, Tool::Inflate}) { a.tool = t; const auto at = std::chrono::steady_clock::now(); stroke(c, a, m + V3{38, 2, 8}, m + V3{38, 11, 12}, 20, 1, 20); std::printf("16 places, tool %d: %.0f ms for a movement\n", int(t), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - at).count() / 20); c.undo(); }
+    }
+}
+static double parts(Clay& c) { const double n = double(c.removeLoose()); if (n > 0) c.undo(); return n + 1; }
+static void large() {
+    const V3 z{0, 0, 1}; Clay c(4); c.step = 1; c.solid(box({-10, -10, -40}, {10, 10, 40}), Join::Add); c.forget(); const double v = volume(c); V3 lo, hi; const auto wide = [&] { c.bounds(lo, hi); return hi - lo; };
+    for (int axis = 0; axis < 3; ++axis) {
+        Clay q(4); q.step = 1; const V3 h = axis == 0 ? V3{40, 10, 10} : axis == 1 ? V3{10, 40, 10} : V3{10, 10, 40}; q.solid(box(h * -1.f, h), Join::Add); const auto size = [&] { q.bounds(lo, hi); return hi - lo; }; const auto along = [&](V3 p) { return axis == 0 ? p.x : axis == 1 ? p.y : p.z; };
+        q.deform(Deform::Stretch, axis, 1.5f); close(volume(q), v * 1.5, 0.01, "stretch"); close(along(size()), 120, 0.02, "stretch length"); check(closed(q.mesh()), "stretch closed"); q.undo(); close(volume(q), v, 1e-6, "one step");
+        q.deform(Deform::Stretch, axis, 0.3f); close(volume(q), v * 0.3, 0.03, "a shorter body"); q.undo();
+        q.deform(Deform::Taper, axis, 0.5f); close(volume(q), v * (1 + 0.5 + 0.25) / 3, 0.015, "taper"); check(closed(q.mesh()), "taper closed"); q.undo();
+        q.deform(Deform::Twist, axis, 90); close(volume(q), v, 0.015, "twist all"); check(closed(q.mesh()), "twist all closed"); close(along(size()), 80, 0.02, "twist all length"); q.undo();
+        for (float a : {90.f, -90.f, 300.f}) { q.deform(Deform::Bend, axis, a); close(volume(q), v, 0.02, "bend"); check(closed(q.mesh()) && parts(q) == 1, "bend closed"); q.undo(); }
+        bool bad = false; try { q.deform(Deform::Bend, axis, 350); q.deform(Deform::Bend, axis, 340); } catch (const Error&) { bad = true; } check(bad, "too much bending"); while (q.canUndo()) q.undo();
+    }
+    c.deform(Deform::Bend, 2, 90); const V3 bent = wide(); check(bent.z > 84 && bent.z < 88 && hi.x > 20, "the size after the bending", hi.z - lo.z, hi.x); { double e = 0; for (int i = 0; i < 300; ++i) { const float a = (float(i) / 299 - 0.5f) * 1.2f, r = 80 / 1.5708f; for (int k = -3; k <= 3; ++k) { const V3 p{r - (r + 10 + k) * std::cos(a), 0, (r + 10 + k) * std::sin(a)}; e = std::max(e, std::fabs(double(c.touch(p)) - k)); } } check(e < 0.5, "distances after the bending", e); } c.undo();
+    // The mask and the openings go with the clay.
+    Stroke paint; paint.tool = Tool::Mask; stroke(c, paint, {0, 0, -40}, {0, 0, -12}, 30, 1, 8); const double dark = double(c.mask.size()); c.deform(Deform::Stretch, 2, 1.5f); check(c.mask.size() > dark, "the mask after stretch", double(c.mask.size()), dark); c.undo();
+    // Pose: the lower part has the mask.
+    const auto fixed = [&](const Mesh& m) { double e = 0; for (V3 p : m.pos) if (p.z < -12) e = std::max(e, std::fabs(double(c.touch(p)))); return e; }; const Mesh was = c.mesh(); const double exact = fixed(was);
+    check(c.freePart().tri.size() > 1000 && c.freePart().tri.size() < was.tri.size() * 0.7, "the free part", double(c.freePart().tri.size()), double(was.tri.size()));
+    c.pose(M3(), {0, 0, 25}); check(fixed(was) < exact + 0.02, "the protected part stays", fixed(was)); close(wide().z, 105, 0.02, "pose: pull"); check(closed(c.mesh()) && parts(c) == 1, "pose closed"); close(c.touch({0, 0, 62}), -3, 0.2, "the distance below the new top"); c.undo();
+    const float s = std::sqrt(0.5f); const M3 tilt{{s, 0, -s}, {0, 1, 0}, {s, 0, s}}; c.pose(tilt, {}); check(hi.x - lo.x > 0 && wide().x > 35, "pose: turn", hi.x - lo.x); check(fixed(was) < exact + 0.02, "the protected part stays after a turn", fixed(was)); check(closed(c.mesh()) && parts(c) == 1, "pose: turn closed"); close(volume(c), v, 0.06, "pose: turn volume"); c.undo(); close(volume(c), v, 1e-6, "pose is one step");
+    c.pose(M3(), {0, 0, -25}); check(closed(c.mesh()) && parts(c) == 1, "parts that overlap"); check(c.touch({0, 0, -5}) < -3 && volume(c) < v * 0.9, "no empty space where parts overlap", c.touch({0, 0, -5}), volume(c)); c.undo();
+    { const M3 half{{-1, 0, 0}, {0, 1, 0}, {0, 0, -1}}; c.pose(half, {0, 0, 50}); check(closed(c.mesh()), "half a turn"); c.undo(); }
+    c.clearMask(); { bool bad = false; try { c.pose(M3(), {0, 0, 5}); } catch (const Error&) { bad = true; } check(bad, "pose without a mask"); }
+    // Divide
+    Clay o(4); c.forget(); c.divide({0, 0, 10}, {0, 0, 1}, o); close(volume(c), v * 5 / 8, 0.01, "divide: first part"); close(volume(c) + volume(o), v, 0.005, "divide: two parts"); check(closed(o.mesh()) && o.triangles() > 0, "divide closed"); o.bounds(lo, hi); close(lo.z, 10, 0.05, "divide: position"); c.undo(); close(volume(c), v, 1e-6, "divide is one step"); { bool bad = false; try { c.divide({0, 0, 90}, {0, 0, 1}, o); } catch (const Error&) { bad = true; } check(bad && !c.canUndo(), "divide without a contact"); }
+    // Shell
+    Clay b(4); b.step = 0.5f; b.ball({}, 20); stroke(b, paint, {0, 0, 20}, {0, 0, 20}, 15, 1, 1); b.shell(2, o); check(closed(o.mesh()) && parts(o) == 1, "shell closed"); { const double cap = volume(o); o.bounds(lo, hi); close(hi.z, 22, 0.015, "height of the shell"); close(hi.x - lo.x, 2 * 13.5, 0.15, "width of the shell"); check(cap > 900 && cap < 1900, "shell volume", cap, 1300); check(o.touch({0, 0, 20.5f}) < -0.3f && o.touch({0, 0, 19.5f}) > 0.3f, "the shell is on the surface", o.touch({0, 0, 19.5f})); } { bool bad = false; try { b.shell(0.5f, o); } catch (const Error&) { bad = true; } check(bad, "shell too thin"); }
+    // The mask: smaller, softer
+    const auto at = [&](V3 p) { const V3 g = b.grid(p); const int x = int(std::lround(g.x)), y = int(std::lround(g.y)), e = int(std::lround(g.z)); const auto i = b.mask.find(keyOf(x >> 4, y >> 4, e >> 4)); return i == b.mask.end() ? 0 : int(i->second->v[(e & 15) * 256 + (y & 15) * 16 + (x & 15)]); };
+    const auto on = [](float a) { return V3{20 * std::sin(a), 0, 20 * std::cos(a)}; }; const auto width = [&] { int n = 0; for (float a = 0; a < 1.5f; a += 0.01f) n += at(on(a)) > 128; return n; }; const auto soft = [&] { int n = 0; for (float a = 0; a < 1.5f; a += 0.01f) n += at(on(a)) > 20 && at(on(a)) < 235; return n; };
+    const int w = width(), e = soft(); b.growMask(-4); check(width() < w - 6 && at({0, 0, 20}) == 255, "smaller mask", width(), w); b.undo(); b.growMask(4); b.growMask(-4); check(std::abs(width() - w) < 5, "larger, then smaller", width(), w); b.undo(); b.undo(); b.softMask(30); check(soft() > e * 1.3 && std::abs(width() - w) < 12, "softer mask", soft(), e); b.undo(); check(width() == w, "undo of the mask");
+}
 // The limit of the memory acts during a stroke, and the stroke continues.
 static void memory() {
     Clay c(4); c.step = 1; c.ball({}, 60); c.changed(); const size_t most = c.surfaceBlocks() + 40; int calls = 0; bool coarser = false; Stroke s; c.begin(s); size_t top = 0;
@@ -272,7 +334,7 @@ static void combinations() {
 }
 int main(int n, char** a) {
     if (n > 1 && !std::strcmp(a[1], "bench")) { bench(); return 0; }
-    shapes(); position(); strokes(); limits(); distances(); files(); hollows(); masks(); levels(); memory(); combinations();
+    shapes(); position(); strokes(); limits(); distances(); files(); hollows(); masks(); levels(); brushes(); large(); memory(); combinations();
     std::printf("%d checks, %d faults\n", checks, failed);
     return failed != 0;
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Functions for the full clay: solids, cut, resolution, loose pieces.
-#include "clay.h"
+#include "change.h"
 #include "reader.h"
 #include <algorithm>
 #include <cstring>
@@ -31,40 +31,9 @@ float axis(V3 p, int a) { return a == 0 ? p.x : a == 1 ? p.y : p.z; }
 constexpr double kOffU = 1.7320508e-3, kOffV = 1.4142136e-3;
 }
 
-template <class F> void Clay::over(const std::vector<Key>& keys, const F& f) {
-    // Large jobs have pieces, so that the user can stop them. The blocks change only at the end.
-    std::vector<std::pair<bool, BlockPtr>> made(keys.size());
-    const size_t piece = 256;
-    for (size_t a = 0; a < keys.size(); a += piece) {
-        const size_t n = std::min(piece, keys.size() - a);
-        pool.run(int(n), [&](int i) { made[a + size_t(i)] = f(keys[a + size_t(i)]); });
-        progress = float(a + n) / float(keys.size());
-        if (stop) throw Error("The user stopped the command.");
-    }
-    for (size_t i = 0; i < keys.size(); ++i) if (made[i].first) put(keys[i], std::move(made[i].second));
-}
-
-template <class F> void Clay::change(const F& f) {
-    if (drawing_) end();
-    const auto count = [&] { size_t n = 0; for (auto& b : blocks) n += b.second != full(); return n; };
-    const size_t was = count();
-    startStep();
-    try {
-        f();
-        if (const size_t n = count(); n > kMostBlocks && n > was) throw Error("The clay is too large for this resolution. Select \"Less fine clay\".");
-    } catch (...) {
-        stepping_ = false;
-        for (auto& [k, b] : Blocks(std::move(now_.old))) put(k, b);
-        for (auto& [k, b] : Shades(std::move(now_.shades))) putShade(k, b);
-        step = now_.step; origin = now_.origin; hollow = now_.hollow; allChanged();
-        throw;
-    }
-    endStep();
-}
-
 // --- Solids ---
 
-Voxels::Voxels(const std::vector<V3>& t) {
+Voxels::Voxels(const std::vector<V3>& t, bool overlap) : overlap_(overlap) {
     lo = {1e30f, 1e30f, 1e30f}; hi = {-1e30f, -1e30f, -1e30f};
     for (size_t i = 0; i + 2 < t.size(); i += 3) {
         const V3 a = t[i], b = t[i + 1], c = t[i + 2];
@@ -106,11 +75,11 @@ Voxels::Voxels(const std::vector<V3>& t) {
                 const double w0 = side(1, 2), w1 = side(2, 0), w2 = side(0, 1);
                 if (!((w0 > 0 && w1 > 0 && w2 > 0) || (w0 < 0 && w1 < 0 && w2 < 0))) continue;
                 uint32_t& at = g.first[size_t(j - g.v0) * size_t(g.nu) + size_t(i - g.u0)];
-                if (round) g.hits[--at] = float((w0 * p[0][2] + w1 * p[1][2] + w2 * p[2][2]) / (w0 + w1 + w2)); else ++at;
+                if (round) g.hits[--at] = {float((w0 * p[0][2] + w1 * p[1][2] + w2 * p[2][2]) / (w0 + w1 + w2)), area > 0 ? 1 : -1}; else ++at;
             }
         }
         if (!round) { std::partial_sum(g.first.begin(), g.first.end(), g.first.begin()); g.hits.resize(g.first.back()); } }
-        for (size_t i = 0; i + 1 < g.first.size(); ++i) std::sort(g.hits.begin() + g.first[i], g.hits.begin() + g.first[i + 1]);
+        for (size_t i = 0; i + 1 < g.first.size(); ++i) std::sort(g.hits.begin() + g.first[i], g.hits.begin() + g.first[i + 1], [](const Hit& a, const Hit& b) { return a.at < b.at; });
     }
 }
 
@@ -122,10 +91,10 @@ void Voxels::block(Key key, float* out) const {
         for (int j = 0; j < kN; ++j) for (int i = 0; i < kN; ++i) {
             const int x = o[u] + i - g.u0, y = o[v] + j - g.v0;
             if (x < 0 || y < 0 || x >= g.nu || y >= g.nv) continue;
-            const size_t line = size_t(y) * size_t(g.nu) + size_t(x); const float *h = g.hits.data() + g.first[line], *end = g.hits.data() + g.first[line + 1];
+            const size_t line = size_t(y) * size_t(g.nu) + size_t(x); const Hit *h = g.hits.data() + g.first[line], *end = g.hits.data() + g.first[line + 1];
             if (h == end) continue;
-            size_t n = size_t(std::lower_bound(h, end, float(o[a])) - h); const size_t all = size_t(end - h);
-            for (int k = 0; k < kN; ++k) { while (n < all && h[n] < float(o[a] + k)) ++n; votes[i * stride[u] + j * stride[v] + k * stride[a]] += n & 1; }
+            size_t n = 0; const size_t all = size_t(end - h); int turns = 0;
+            for (int k = 0; k < kN; ++k) { while (n < all && h[n].at < float(o[a] + k)) turns += h[n++].way; votes[i * stride[u] + j * stride[v] + k * stride[a]] += overlap_ ? turns < 0 : n & 1; }
         }
     }
     float best[kN * kNN]; std::fill(std::begin(best), std::end(best), kBand * kBand);
@@ -139,10 +108,10 @@ void Voxels::block(Key key, float* out) const {
 }
 
 void Clay::solid(const std::vector<std::vector<V3>>& meshes, Join how, float gap, bool protect, bool masked) { change([&] { for (auto& m : meshes) put(m, how, gap, protect, masked); }); }
-void Clay::put(const std::vector<V3>& corners, Join how, float gap, bool protect, bool masked) {
+void Clay::put(const std::vector<V3>& corners, Join how, float gap, bool protect, bool masked, bool overlap) {
     std::vector<V3> t; t.reserve(corners.size());
     for (V3 p : corners) t.push_back(grid(p));
-    const Voxels v(t);
+    const Voxels v(t, overlap);
     const float more = std::clamp(gap / step, -2.5f, 2.5f);
     std::vector<Key> keys;
     if (how == Join::Common) for (auto& b : blocks) keys.push_back(b.first);
@@ -174,15 +143,16 @@ void Clay::put(const std::vector<V3>& corners, Join how, float gap, bool protect
     }
 }
 
-void Clay::cut(V3 point, V3 normal) {
+void Clay::cut(V3 point, V3 normal) { change([&] { cutAt(point, normal); }); }
+void Clay::cutAt(V3 point, V3 normal) {
     const V3 o = grid(point), n = normal * (1 / std::max(1e-9f, normal.length()));
     std::vector<Key> keys;
     for (auto& b : blocks) { const I3 c = cellOf(b.first); if ((V3{(c.x + 0.5f) * kN, (c.y + 0.5f) * kN, (c.z + 0.5f) * kN} - o).dot(n) > -(kN * 0.87f + kBand)) keys.push_back(b.first); }
-    change([&] { over(keys, [&](Key k) -> std::pair<bool, BlockPtr> {
+    over(keys, [&](Key k) -> std::pair<bool, BlockPtr> {
         const I3 c = cellOf(k); const BlockPtr& b = blocks.find(k)->second; float d[kN * kNN];
         for (int i = 0; i < kN * kNN; ++i) d[i] = std::max(b->v[i] * kBack, (V3{float(c.x * kN + i % kN), float(c.y * kN + i / kN % kN), float(c.z * kN + i / kNN)} - o).dot(n));
         return {true, packed(d)};
-    }); });
+    });
 }
 
 void Clay::repair(const std::vector<Key>& keys) {
@@ -264,6 +234,9 @@ void Clay::rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, floa
         return {true, packed(d)};
     });
     repair(edge);
+    carry(shades, edge, back);
+}
+void Clay::carry(const Shades& shades, const std::vector<Key>& edge, const std::function<V3(V3)>& back) {
     if (shades.empty()) return;
     for (Key k : edge) {
         const auto b = blocks.find(k); if (b == blocks.end() || b->second == full()) continue;

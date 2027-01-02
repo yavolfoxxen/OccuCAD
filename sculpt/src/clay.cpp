@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The field, the undo steps and the strokes.
-#include "clay.h"
+#include "box.h"
 #include "reader.h"
 #include <algorithm>
 #include <array>
@@ -8,24 +8,6 @@
 namespace occuclay {
 namespace {
 int16_t pack(float v) { return int16_t(std::lrint(std::clamp(v, -kBand, kBand) * kScale)); }
-float square(float x) { return x * x; }
-// The effect of a brush: 1 at its centre, 0 at its radius. q is the square of (distance / radius).
-float fall(float q) { return q >= 1 ? 0 : square(1 - q); }
-Box around(V3 lo, V3 hi, float more) {
-    Box b;
-    b.lo = {int(std::floor(lo.x - more)), int(std::floor(lo.y - more)), int(std::floor(lo.z - more))};
-    b.n = {int(std::ceil(hi.x + more)) + 1 - b.lo.x, int(std::ceil(hi.y + more)) + 1 - b.lo.y, int(std::ceil(hi.z + more)) + 1 - b.lo.z};
-    return b;
-}
-Box grown(const Box& b, int m) { return {{b.lo.x - m, b.lo.y - m, b.lo.z - m}, {b.n.x + 2 * m, b.n.y + 2 * m, b.n.z + 2 * m}}; }
-// The boxes of the two sides of a mirror. If they touch, one box contains both, so that the result stays symmetric.
-std::vector<Box> together(std::vector<Box> b) {
-    if (b.size() < 2) return b;
-    const I3 p = b[0].hi(), q = b[1].hi();
-    if (p.x < b[1].lo.x || q.x < b[0].lo.x || p.y < b[1].lo.y || q.y < b[0].lo.y || p.z < b[1].lo.z || q.z < b[0].lo.z) return b;
-    const I3 l{std::min(b[0].lo.x, b[1].lo.x), std::min(b[0].lo.y, b[1].lo.y), std::min(b[0].lo.z, b[1].lo.z)}, h{std::max(p.x, q.x), std::max(p.y, q.y), std::max(p.z, q.z)};
-    return {{l, {h.x - l.x, h.y - l.y, h.z - l.z}}};
-}
 // Union of two shapes with a round transition of size k
 float blend(float a, float b, float k) {
     if (k <= 0 || std::min(a, b) >= kBand) return std::min(a, b);   // Far from the two shapes, the air stays air and needs no block.
@@ -53,7 +35,7 @@ struct Sample {
         return sum;
     }
 };
-// Makes the values correct distances again. The surface does not move, and the outer layer of the box does not change.
+}
 void correct(const Box& b, Dense& d, Pool* pool) {
     const int nx = b.n.x, ny = b.n.y, nz = b.n.z, sy = nx, sz = nx * ny;
     thread_local Dense u, w;
@@ -101,7 +83,6 @@ void correct(const Box& b, Dense& d, Pool* pool) {
     }
     slices([&](int z) { for (int y = 1; y < ny - 1; ++y) { size_t i = size_t(z) * sz + size_t(y) * sy + 1; for (int x = 1; x < nx - 1; ++x, ++i) d[i] = d[i] < 0 ? -U[i] : U[i]; } });
 }
-// Three passes of 1-2-1, for each axis. The outer layer does not change.
 void blur(const Box& b, Dense& d, Dense& t, int times, Pool* pool) {
     const int nx = b.n.x, ny = b.n.y, nz = b.n.z, sy = nx, sz = nx * ny;
     t = d;
@@ -112,6 +93,7 @@ void blur(const Box& b, Dense& d, Dense& t, int times, Pool* pool) {
         std::swap(d, t);
     }
 }
+namespace {
 bool same(const Block& a, const Block& b) { return !std::memcmp(a.v, b.v, sizeof a.v); }
 }
 
@@ -249,21 +231,56 @@ bool Clay::redo() { return swapStep(redo_, undo_); }
 // --- Strokes ---
 
 Pose Clay::toGrid(const Pose& p) const { Pose q = p; q.at = grid(p.at); q.radius = std::clamp(p.radius / step, 1.5f, 72.f); return q; }
-Pose Clay::mirrored(const Pose& p) const {
-    Pose q = p;
-    const float m = (stroke_.mirror_x - origin.x) / step;
-    q.at.x = 2 * m - p.at.x;
+V3 Clay::way(const Copy& k, V3 v) const { if (k.flip) v.x = -v.x; return {k.c * v.x - k.s * v.y, k.s * v.x + k.c * v.y, v.z}; }
+V3 Clay::spot(const Copy& k, V3 g) const {
+    const V3 m{(stroke_.axis_x - origin.x) / step, (stroke_.axis_y - origin.y) / step, 0};
+    if (k.flip) g.x = 2 * (stroke_.mirror_x - origin.x) / step - g.x;
+    return m + way({false, k.c, k.s}, g - m);
+}
+V3 Clay::unspot(const Copy& k, V3 g) const {
+    const V3 m{(stroke_.axis_x - origin.x) / step, (stroke_.axis_y - origin.y) / step, 0};
+    g = m + way({false, k.c, -k.s}, g - m);
+    if (k.flip) g.x = 2 * (stroke_.mirror_x - origin.x) / step - g.x;
+    return g;
+}
+Pose Clay::at(const Copy& k, const Pose& p) const {
+    Pose q = p; q.at = spot(k, p.at); const Copy turn{false, k.c, k.s};
     // A turn stays a turn if one more axis changes its sign. The tips are symmetric, so this gives the same shape.
-    q.turn.x = {p.turn.x.x, -p.turn.x.y, -p.turn.x.z};
-    q.turn.y = {-p.turn.y.x, p.turn.y.y, p.turn.y.z};
-    q.turn.z = {-p.turn.z.x, p.turn.z.y, p.turn.z.z};
+    if (k.flip) q.turn = {{p.turn.x.x, -p.turn.x.y, -p.turn.x.z}, {-p.turn.y.x, p.turn.y.y, p.turn.y.z}, {-p.turn.z.x, p.turn.z.y, p.turn.z.z}};
+    q.turn = {way(turn, q.turn.x), way(turn, q.turn.y), way(turn, q.turn.z)};
     return q;
+}
+std::vector<Pose> Clay::all(const Pose& p) const { std::vector<Pose> c; for (const Copy& k : copies_) c.push_back(at(k, p)); return c; }
+
+// The boxes around the places of the brush. Boxes that touch become one box, so that the result is symmetric. With many places, one box
+// for all of them can be too large. Then the places change the clay one after the other.
+std::vector<Clay::Places> Clay::groups(const std::vector<Pose>& c, float more) const {
+    std::vector<Places> l; for (size_t i = 0; i < c.size(); ++i) l.push_back({around(c[i].at, c[i].at, more), {int(i)}});
+    for (size_t i = 0; i < l.size(); ++i) for (size_t j = i + 1; j < l.size(); ++j) {
+        const Box &a = l[i].box, &b = l[j].box; const I3 p = a.hi(), q = b.hi();
+        if (p.x < b.lo.x || q.x < a.lo.x || p.y < b.lo.y || q.y < a.lo.y || p.z < b.lo.z || q.z < a.lo.z) continue;
+        const I3 o{std::min(a.lo.x, b.lo.x), std::min(a.lo.y, b.lo.y), std::min(a.lo.z, b.lo.z)}, e{std::max(p.x, q.x), std::max(p.y, q.y), std::max(p.z, q.z)};
+        const Box one{o, {e.x - o.x, e.y - o.y, e.z - o.z}};
+        if (c.size() > 2 && one.size() > std::max(size_t(300000), 2 * (a.size() + b.size()))) continue;
+        l[i].box = one; l[i].who.insert(l[i].who.end(), l[j].who.begin(), l[j].who.end()); l.erase(l.begin() + ptrdiff_t(j)); j = i;   // Examine all others again.
+    }
+    return l;
+}
+void Clay::each(const std::vector<Pose>& c, int margin, const std::function<void(const Box&, Dense&)>& change) {
+    for (Places& g : groups(c, c[0].radius + float(margin))) {
+        who_ = std::move(g.who); Dense d; read(blocks, g.box, d); const Dense safe = guard(blocks, g.box, &pool), was = safe.empty() ? Dense() : d;
+        change(g.box, d);
+        for (size_t k = 0; k < safe.size(); ++k) d[k] = was[k] + (d[k] - was[k]) * (1 - safe[k]);
+        write(g.box, d, 1);
+    }
 }
 
 void Clay::begin(const Stroke& s) {
     if (drawing_) end();
     stroke_ = s; first_ = true; has_plane_ = false; saved_ = 0; drawing_ = true;
-    base_.clear(); tool_.clear(); tool_surface_ = 0;
+    base_.clear(); tool_.clear(); tool_surface_ = 0; copies_.clear();
+    const int n = std::clamp(s.around, 1, 32);
+    for (int i = 0; i < n; ++i) { const double a = 2 * 3.14159265358979 * i / n; for (int f = 0; f < (s.mirror ? 2 : 1); ++f) copies_.push_back({f == 1, float(std::cos(a)), float(std::sin(a))}); }
     startStep();
 }
 void Clay::end() {
@@ -293,13 +310,17 @@ void Clay::move(const Pose& pose) {
     }
     if (stroke_.tool == Tool::Mask) { paint(last_, p); last_ = p; first_ = false; return; }
     if (stroke_.tool == Tool::Move) { if (!first_) drag(p); first_ = false; return; }
-    // A fast movement of the hand must not leave holes.
     const float way = (p.at - last_.at).length();
+    if (stroke_.tool == Tool::Nudge) {          // Each change makes the surface a little smoother, so a very small movement waits for the next one.
+        if (!first_ && way < std::min(0.5f, p.radius * 0.1f)) return;
+        push_ = (p.at - last_.at) * (1.f / float(std::clamp(int(std::ceil(way / std::max(1.f, p.radius * 0.35f))), 1, 8)));
+    }
+    // A fast movement of the hand must not leave holes.
     const int n = std::clamp(int(std::ceil(way / std::max(1.f, p.radius * 0.35f))), 1, 8);
     for (int i = 1; i <= n; ++i) {
         Pose q = p; const float t = float(i) / float(n);
         q.at = last_.at + (p.at - last_.at) * t;
-        dab(q, p.strength / float(n));
+        if (stroke_.tool >= Tool::Build || (stroke_.tool == Tool::Smooth && stroke_.reverse)) surface(q, p.strength / float(n)); else dab(q, p.strength / float(n));
     }
     last_ = p; first_ = false;
 }
@@ -335,11 +356,10 @@ void Clay::stamp(const Pose& a, const Pose& b) {
                 }
             }
         });
-        encode(pool, tool_, box, d, 0, [&](Key key, BlockPtr v) { const auto was = tool_.find(key); tool_surface_ -= was != tool_.end() && was->second != full(); tool_surface_ += v && v != full(); if (v) tool_[key] = std::move(v); else tool_.erase(key); });
+        keepShape(box, d);
         return box;
     };
-    std::vector<Box> boxes{shape(a, b)};
-    if (stroke_.mirror) boxes.push_back(shape(mirrored(a), mirrored(b)));
+    std::vector<Box> boxes; for (const Copy& c : copies_) boxes.push_back(shape(at(c, a), at(c, b)));
     for (const Box& box : boxes) {
         Dense f, s; read(base_, box, f); read(tool_, box, s); const Dense safe = guard(base_, box, &pool);
         pool.run(box.n.z, [&](int z) {
@@ -348,6 +368,10 @@ void Clay::stamp(const Pose& a, const Pose& b) {
         });
         write(box, f);
     }
+}
+
+void Clay::keepShape(const Box& b, const Dense& d) {
+    encode(pool, tool_, b, d, 0, [&](Key key, BlockPtr v) { const auto was = tool_.find(key); tool_surface_ -= was != tool_.end() && was->second != full(); tool_surface_ += v && v != full(); if (v) tool_[key] = std::move(v); else tool_.erase(key); });
 }
 
 bool Clay::normalAt(V3 c, float r, V3& point, V3& normal) const {
@@ -371,7 +395,7 @@ bool Clay::normalAt(V3 c, float r, V3& point, V3& normal) const {
 }
 
 // back() gives the old position of each point.
-template <class F> void Clay::warp(const Box& b, const Blocks& base, const F& back) {
+void Clay::warp(const Box& b, const Blocks& base, const std::function<V3(V3)>& back, int margin) {
     const Box in = grown(b, 2);
     Dense d, o(b.size()); read(base, in, d);
     const Sample s(d, in); const Dense safe = guard(base, b, &pool);
@@ -383,49 +407,37 @@ template <class F> void Clay::warp(const Box& b, const Blocks& base, const F& ba
         }
     });
     correct(b, o, &pool);
-    write(b, o, 1);
+    write(b, o, margin);
 }
 
 // The tools that work while the hand holds the trigger
 void Clay::dab(const Pose& p, float amount) {
     const float r = p.radius;
-    std::vector<Pose> c{p};
-    if (stroke_.mirror) c.push_back(mirrored(p));
+    const std::vector<Pose> c = all(p);
     const float sign = stroke_.reverse ? -1.f : 1.f;
-    const auto weightAt = [&](V3 g) { float w = 0; for (const Pose& q : c) { const V3 v = g - q.at; w = std::max(w, fall(v.dot(v) / (r * r))); } return w; };
-    // Each side starts with the same clay, so the result is symmetric.
-    const auto each = [&](int margin, const auto& change) {
-        std::vector<Box> b;
-        for (const Pose& q : c) b.push_back(around(q.at, q.at, r + float(margin)));
-        b = together(std::move(b)); std::vector<Dense> d(b.size());
-        for (size_t i = 0; i < b.size(); ++i) read(blocks, b[i], d[i]);
-        for (size_t i = 0; i < b.size(); ++i) { const Dense safe = guard(blocks, b[i], &pool), was = safe.empty() ? Dense() : d[i]; change(b[i], d[i]); for (size_t k = 0; k < safe.size(); ++k) d[i][k] = was[k] + (d[i][k] - was[k]) * (1 - safe[k]); }
-        for (size_t i = 0; i < b.size(); ++i) write(b[i], d[i], 1);
-    };
-    const auto points = [&](const Box& b, const auto& f) {
-        pool.run(b.n.z, [&](int z) { size_t i = size_t(z) * size_t(b.n.x) * size_t(b.n.y); for (int y = 0; y < b.n.y; ++y) for (int x = 0; x < b.n.x; ++x, ++i) f(i, V3{float(b.lo.x + x), float(b.lo.y + y), float(b.lo.z + z)}); });
-    };
+    const auto weightAt = [&](V3 g) { float w = 0; for (int j : who_) { const V3 v = g - c[size_t(j)].at; w = std::max(w, fall(v.dot(v) / (r * r))); } return w; };
     if (stroke_.tool == Tool::Smooth) {
         const float s = std::min(1.f, amount * 24);
         const int times = std::clamp(int(r / 6), 1, 4);
-        each(times + 2, [&](const Box& b, Dense& d) {
+        each(c, times + 2, [&](const Box& b, Dense& d) {
             Dense o = d, t; blur(b, d, t, times, &pool);
-            points(b, [&](size_t i, V3 g) { d[i] = o[i] + (d[i] - o[i]) * std::min(1.f, weightAt(g) * 1.5f) * s; });
+            points(pool, b, [&](size_t i, V3 g) { d[i] = o[i] + (d[i] - o[i]) * std::min(1.f, weightAt(g) * 1.5f) * s; });
         });
         return;
     }
     if (stroke_.tool == Tool::Flatten) {
         if (!has_plane_) {                      // The first contact gives the plane for the full stroke.
-            if (!normalAt(p.at, r, plane_[0], plane_normal_[0])) return;
+            V3 at0, n0; if (!normalAt(p.at, r, at0, n0)) return;
             has_plane_ = true;
-            Pose q; q.at = plane_[0]; q.turn.z = plane_normal_[0]; q = mirrored(q); plane_[1] = q.at; plane_normal_[1] = {-plane_normal_[0].x, plane_normal_[0].y, plane_normal_[0].z};
+            plane_.assign(copies_.size(), at0); plane_normal_.assign(copies_.size(), n0);
+            for (size_t j = 0; j < copies_.size(); ++j) { plane_[j] = spot(copies_[j], at0); plane_normal_[j] = way(copies_[j], n0); }
         }
         const float s = std::min(1.f, amount * 16);
-        each(2, [&](const Box& b, Dense& d) {
-            points(b, [&](size_t i, V3 g) {
+        each(c, 2, [&](const Box& b, Dense& d) {
+            points(pool, b, [&](size_t i, V3 g) {
                 float sum = 0;
-                for (size_t k = 0; k < c.size(); ++k) {
-                    const V3 v = g - c[k].at; const float w = std::min(1.f, 2 * fall(v.dot(v) / (r * r))) * s;
+                for (int j : who_) {
+                    const size_t k = size_t(j); const V3 v = g - c[k].at; const float w = std::min(1.f, 2 * fall(v.dot(v) / (r * r))) * s;
                     if (w <= 0) continue;
                     const float h = std::clamp((g - plane_[k]).dot(plane_normal_[k]), -kBand, kBand);
                     // It removes all clay above the plane. Below the plane, it fills only small holes near the surface.
@@ -438,15 +450,13 @@ void Clay::dab(const Pose& p, float amount) {
     }
     saved_ += amount;
     const auto inflate = [&](float most, bool narrow) {
-        each(int(kBand) + 2, [&](const Box& b, Dense& d) {
-            points(b, [&](size_t i, V3 g) { float w = weightAt(g); if (narrow) w = w * w * w; d[i] = std::clamp(d[i] - most * w, -kBand, kBand); });
+        each(c, int(kBand) + 2, [&](const Box& b, Dense& d) {
+            points(pool, b, [&](size_t i, V3 g) { float w = weightAt(g); if (narrow) w = w * w * w; d[i] = std::clamp(d[i] - most * w, -kBand, kBand); });
             correct(b, d, &pool);
         });
     };
     const auto pull = [&](const auto& back) {
-        std::vector<Box> b;
-        for (const Pose& q : c) b.push_back(around(q.at, q.at, r + 1));
-        for (const Box& x : together(std::move(b))) warp(x, blocks, back);   // Boxes that do not touch have no common data.
+        for (Places& g : groups(c, r + 1)) { who_ = std::move(g.who); warp(g.box, blocks, back); }
     };
     if (stroke_.tool == Tool::Inflate) {
         const float speed = 1.1f * r;           // Grid steps for each second
@@ -459,10 +469,10 @@ void Clay::dab(const Pose& p, float amount) {
             const float a = std::min(0.16f, saved_ * speed); saved_ -= a / speed;
             const auto back = [&](V3 g) {
                 V3 sum;
-                for (size_t j = 0; j < c.size(); ++j) {
-                    const V3 v = g - c[j].at; const float w = fall(v.dot(v) / (r * r));
+                for (int i : who_) {
+                    const size_t j = size_t(i); const V3 v = g - c[j].at; const float w = fall(v.dot(v) / (r * r));
                     if (w <= 0) continue;
-                    const float t = -a * w * sign * (j ? -1.f : 1.f); const V3 k = j ? V3{-p.turn.z.x, p.turn.z.y, p.turn.z.z} : p.turn.z;   // The other side turns in the opposite direction.
+                    const float t = -a * w * sign * (copies_[j].flip ? -1.f : 1.f); const V3 k = way(copies_[j], p.turn.z);   // The other side turns in the opposite direction.
                     sum = sum + k.cross(v) * std::sin(t) + (k * k.dot(v) - v) * (1 - std::cos(t));
                 }
                 return sum;
@@ -481,10 +491,10 @@ void Clay::dab(const Pose& p, float amount) {
         const float part = crease ? a : a * sign;
         const auto back = [&](V3 g) {
             V3 sum;
-            for (size_t j = 0; j < c.size(); ++j) {
-                V3 v = g - c[j].at; const float w = fall(v.dot(v) / (r * r));
+            for (int i : who_) {
+                const size_t j = size_t(i); const V3 v = g - c[j].at; const float w = fall(v.dot(v) / (r * r));
                 if (w <= 0) continue;
-                const V3 m = j ? V3{-n.x, n.y, n.z} : n;
+                const V3 m = way(copies_[j], n);
                 sum = sum + (v - m * v.dot(m)) * (part * w);
             }
             return sum;
@@ -522,11 +532,12 @@ void Clay::drag(const Pose& p) {
 void Clay::applyDrag(const Pose& from, const Pose& p) {
     const float r = from.radius;
     struct Side { V3 at, to; M3 a, b; };
-    std::vector<Side> s{{from.at, p.at, from.turn, p.turn}};
-    if (stroke_.mirror) { const Pose f = mirrored(from), t = mirrored(p); s.push_back({f.at, t.at, f.turn, t.turn}); }
+    std::vector<Side> s; const std::vector<Pose> c = all(from);
+    for (size_t j = 0; j < c.size(); ++j) { const Pose t = at(copies_[j], p); s.push_back({c[j].at, t.at, c[j].turn, t.turn}); }
+    std::vector<Side> near = s;                 // The places that have an effect in the box
     const auto shift = [&](V3 g) {              // The movement of the point that was at g
         V3 sum;
-        for (const Side& k : s) {
+        for (const Side& k : near) {
             const V3 v = g - k.at; const float q = v.dot(v) / (r * r);
             if (q >= 1) continue;
             const float w = std::min(1.f, 1.35f * fall(q * 0.9f + 0.1f * q * q));
@@ -540,8 +551,8 @@ void Clay::applyDrag(const Pose& from, const Pose& p) {
         for (int i = 0; i < 4; ++i) v = shift(g + v) * -1.f;
         return v;
     };
-    std::vector<Box> b;
-    for (const Side& k : s) b.push_back(around(k.at, k.at, r + 1));
-    for (const Box& x : together(std::move(b))) warp(x, base_, back);
+    if (c.size() <= 2) { for (const Places& g : groups(c, r + 1)) warp(g.box, base_, back); return; }
+    // All places start with the same clay, so boxes that overlap give the same values. Only the values near the side of a box are not exact.
+    for (const Pose& q : c) { near.clear(); for (const Side& k : s) if ((k.at - q.at).length() < r * 2.8f + 4 * kBand) near.push_back(k); warp(around(q.at, q.at, r + 1 + kBand + 2), base_, back, int(kBand) + 3); }
 }
 }

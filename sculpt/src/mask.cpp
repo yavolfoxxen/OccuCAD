@@ -48,8 +48,7 @@ void Clay::paint(const Pose& a, const Pose& b) {
         });
         for (size_t i = 0; i < keys.size(); ++i) if (made[i]) putShade(keys[i], made[i]);
     };
-    side(a, b);
-    if (stroke_.mirror) side(mirrored(a), mirrored(b));
+    for (const Copy& c : copies_) side(at(c, a), at(c, b));
 }
 
 // The mask is only near the surface. A large brush also changes values that are far from it. There, the protection is the same as
@@ -108,26 +107,32 @@ void Clay::invertMask() {
     }
     endStep();
 }
-void Clay::growMask(int steps) {
+void Clay::growMask(int steps) { spread(std::abs(std::clamp(steps, -32, 32)), steps > 0 ? 1 : -1); }
+void Clay::softMask(int steps) { spread(std::clamp(steps, 1, 32), 0); }
+// way: 1 gives each value the largest one beside it, -1 the smallest one, and 0 the mean value.
+void Clay::spread(int steps, int way) {
     if (drawing_) end();
     startStep();
     std::vector<Key> keys; for (auto& b : blocks) if (b.second != full()) keys.push_back(b.first);
-    for (int n = 0; n < std::min(steps, 32); ++n) {
-        std::vector<ShadePtr> made(keys.size());
+    for (int n = 0; n < steps; ++n) {
+        std::vector<std::pair<bool, ShadePtr>> made(keys.size());
         pool.run(int(keys.size()), [&](int i) {
-            const I3 c = cellOf(keys[size_t(i)]); const Shade* near[7]; static const int by[7][3] = {{0, 0, 0}, {-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}}; bool any = false;
-            for (int k = 0; k < 7; ++k) { const auto it = mask.find(keyOf(c.x + by[k][0], c.y + by[k][1], c.z + by[k][2])); near[k] = it == mask.end() ? nullptr : it->second.get(); any |= near[k] != nullptr; }
+            const I3 c = cellOf(keys[size_t(i)]); const Shade* near[7]; bool there[7]; static const int by[7][3] = {{0, 0, 0}, {-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}}; bool any = false;
+            for (int k = 0; k < 7; ++k) {       // Only blocks with a surface have a mask. The others have no value, and that is not "free".
+                const Key q = keyOf(c.x + by[k][0], c.y + by[k][1], c.z + by[k][2]); const auto it = mask.find(q); near[k] = it == mask.end() ? nullptr : it->second.get(); any |= near[k] != nullptr;
+                const auto b = blocks.find(q); there[k] = b != blocks.end() && b->second != full();
+            }
             if (!any) return;
             auto s = std::make_shared<Shade>();
             for (int j = 0; j < kN * kNN; ++j) {
-                const int p[3] = {j % kN, j / kN % kN, j / kNN}, stride[3] = {1, kN, kNN}; const auto at = [&](const Shade* q, int o) { return q ? int(q->v[o]) : 0; };
-                int v = at(near[0], j);
-                for (int a = 0; a < 3; ++a) { v = std::max(v, p[a] > 0 ? at(near[0], j - stride[a]) : at(near[1 + 2 * a], j + (kN - 1) * stride[a])); v = std::max(v, p[a] < kN - 1 ? at(near[0], j + stride[a]) : at(near[2 + 2 * a], j - (kN - 1) * stride[a])); }
-                s->v[j] = uint8_t(v);
+                const int p[3] = {j % kN, j / kN % kN, j / kNN}, stride[3] = {1, kN, kNN}; const int own = near[0] ? near[0]->v[j] : 0; int v = own, sum = 2 * own, count = 2;
+                const auto add = [&](int k, int o) { if (!there[k]) return; const int a = near[k] ? near[k]->v[o] : 0; v = way > 0 ? std::max(v, a) : std::min(v, a); sum += a; ++count; };
+                for (int a = 0; a < 3; ++a) { if (p[a] > 0) add(0, j - stride[a]); else add(1 + 2 * a, j + (kN - 1) * stride[a]); if (p[a] < kN - 1) add(0, j + stride[a]); else add(2 + 2 * a, j - (kN - 1) * stride[a]); }
+                s->v[j] = uint8_t(way ? v : (sum + count / 2) / count);
             }
-            made[size_t(i)] = s;
+            made[size_t(i)] = {true, s};
         });
-        for (size_t i = 0; i < keys.size(); ++i) if (made[i]) putShade(keys[i], made[i]);
+        for (size_t i = 0; i < keys.size(); ++i) if (made[i].first) putShade(keys[i], made[i].second);
     }
     endStep();
 }

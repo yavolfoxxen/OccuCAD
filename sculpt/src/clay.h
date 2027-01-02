@@ -47,10 +47,16 @@ struct Mesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vecto
 // Joins corners that are near each other, until the mesh has not more than "most" triangles. Only for the display of a result.
 void thin(Mesh& m, size_t most);
 
-enum class Tool { Clay, Smooth, Inflate, Move, Flatten, Crease, Pinch, Twist, Mask };
+enum class Tool { Clay, Smooth, Inflate, Move, Flatten, Crease, Pinch, Twist, Mask, Build, Scrape, Nudge, Texture };
 enum class Tip { Ball, Cube, Cylinder };
 struct Pose { V3 at; M3 turn; float radius = 1, strength = 1; };   // Millimetres. strength: pressure (0 to 1) x time in seconds, for the tools that work continuously.
-struct Stroke { Tool tool = Tool::Clay; Tip tip = Tip::Ball; bool reverse = false, mirror = false; float mirror_x = 0; };
+enum class Pattern { Even, Bumps, Scales, Cracks, Stone };
+struct Stroke {
+    Tool tool = Tool::Clay; Tip tip = Tip::Ball; bool reverse = false, mirror = false; float mirror_x = 0;
+    int around = 1; float axis_x = 0, axis_y = 0;                           // The number of places around an axis with the direction Z
+    Pattern pattern = Pattern::Bumps; float grain = 1;                      // For Texture. grain: the size of the pattern in millimetres
+};
+enum class Deform { Bend, Twist, Taper, Stretch };
 enum class Join { Add, Cut, Common };
 // The empty space in the clay. The grid always has the full clay. The library calculates the empty space again for each result, so it follows all changes.
 struct Hole { V3 at, into; float radius = 1; bool operator==(const Hole& b) const { return at == b.at && into == b.into && radius == b.radius; } };   // An opening. into: direction into the clay
@@ -89,7 +95,14 @@ public:
     size_t removeLoose();                                                   // Keeps only the largest piece. Gives the number of pieces that it removed.
     void invertMask();
     void clearMask();
-    void growMask(int steps);
+    void growMask(int steps);                                               // Less than 0: smaller
+    void softMask(int steps);                                               // Makes the border of the mask wider.
+    // deform.cpp
+    void pose(const M3& turn, V3 shift);                                    // Moves the clay without the mask: new position = turn * old + shift. A soft border of the mask gives a soft joint.
+    Mesh freePart() const;                                                  // The surface without the mask, for the display of pose()
+    void deform(Deform how, int axis, float amount);                        // The middle of the clay stays. Bend, Twist: degrees. Taper: the size at the far end. Stretch: the length.
+    void divide(V3 point, V3 normal, Clay& other);                          // "other" gets the clay on the side of the normal.
+    void shell(float thickness, Clay& other) const;                         // "other" gets a layer on the area with the mask.
     void setHollow(const Hollow& h);                                        // The wall must have two grid steps or more.
     bool undo();
     bool redo();
@@ -131,6 +144,7 @@ private:
     void putShade(Key k, ShadePtr s);
     std::vector<Key> besideMask(const std::vector<Key>& keys) const;        // The blocks where guard() can have an effect
     void paint(const Pose& a, const Pose& b);
+    void spread(int steps, int way);
     Dense guard(const Blocks& from, const Box& b, Pool* p) const;            // The protection of each value (0 to 1). Empty if all is free.
     void startStep();
     void endStep();
@@ -144,16 +158,29 @@ private:
     void dab(const Pose& p, float amount);
     void drag(const Pose& p);
     void applyDrag(const Pose& from, const Pose& p);
-    template <class F> void warp(const Box& b, const Blocks& base, const F& back);
+    void warp(const Box& b, const Blocks& base, const std::function<V3(V3)>& back, int margin = 1);
     bool normalAt(V3 c, float r, V3& point, V3& normal) const;
-    void put(const std::vector<V3>& corners, Join how, float gap, bool protect, bool masked);
+    void put(const std::vector<V3>& corners, Join how, float gap, bool protect, bool masked, bool overlap = false);
+    void carry(const Shades& shades, const std::vector<Key>& edge, const std::function<V3(V3)>& back);   // The mask after a change of the grid. back() gives the old position.
+    float shadeAt(V3 g) const;                                              // The mask between the grid points, from 0 to 1
+    void cutAt(V3 point, V3 normal);
     void checkWall(const Hollow& h) const;
     Blocks emptied();                                                       // The blocks without the clay that is deeper than the wall
     bool open(Blocks& b, const Hole& h) const;
     Mesh mesh(const Blocks& from) const;
     void rebuild(float new_step, V3 new_origin, const M3& turn, V3 shift, float scale);
     Pose toGrid(const Pose& p) const;
-    Pose mirrored(const Pose& p) const;                                     // Of a pose in grid steps
+    struct Copy { bool flip = false; float c = 1, s = 0; };                  // A place of the brush: the other side of the mirror, then a turn around the axis
+    struct Places { Box box; std::vector<int> who; };
+    V3 way(const Copy& k, V3 v) const;                                      // Of a direction
+    V3 spot(const Copy& k, V3 g) const;                                     // Of a position in grid steps
+    V3 unspot(const Copy& k, V3 g) const;                                   // The opposite
+    Pose at(const Copy& k, const Pose& p) const;
+    std::vector<Pose> all(const Pose& p) const;
+    std::vector<Places> groups(const std::vector<Pose>& c, float more) const;
+    void each(const std::vector<Pose>& c, int margin, const std::function<void(const Box&, Dense&)>& change);   // change() uses only the places in who_.
+    void surface(const Pose& p, float amount);                              // brush.cpp
+    void keepShape(const Box& b, const Dense& d);                           // Writes tool_.
     struct BlockMesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint16_t> cell; std::vector<uint8_t> shade; };
     void meshBlock(const Blocks& from, Key k, BlockMesh& m) const;
     void coarse(const Blocks& from, float size, int side, Key k, int level, BlockMesh& m) const;
@@ -170,7 +197,9 @@ private:
     Pose last_;
     bool first_ = true, has_plane_ = false;
     float saved_ = 0;                                                       // Strength that waits until it moves the surface sufficiently
-    V3 plane_[2], plane_normal_[2];
+    std::vector<Copy> copies_; std::vector<int> who_;
+    std::vector<V3> plane_, plane_normal_;
+    V3 push_;
     Blocks base_, tool_;                                                    // base_: the old blocks of those that the stroke changed. With "blocks", they are the clay at the start of the stroke. tool_: the shape of the stroke
     size_t tool_surface_ = 0;                                               // Blocks of tool_ that use memory
     std::unordered_set<Key, KeyHash> dirty_;                                // Blocks that changed
@@ -190,13 +219,15 @@ std::vector<uint8_t> readBase64(const std::string& path);
 // The triangles of a closed mesh as distances. A point is inside if two of three test lines agree, so a small hole in the mesh does no damage.
 class Voxels {
 public:
-    Voxels(const std::vector<V3>& corners_in_grid);
+    Voxels(const std::vector<V3>& corners_in_grid, bool overlap = false);   // overlap: parts of the mesh can be in each other. The corners must then be counterclockwise from outside.
     void block(Key key, float* out) const;                                  // All distances of one block, up to kBand
     V3 lo, hi;
 private:
     struct Tri { V3 a, b, c; };
     std::vector<Tri> tris_;
     std::unordered_map<Key, std::vector<uint32_t>, KeyHash> near_;           // The triangles near each block
-    struct Lines { int u0 = 0, v0 = 0, nu = 0, nv = 0; std::vector<uint32_t> first; std::vector<float> hits; }; Lines lines_[3];   // The points of line i are hits[first[i]] to hits[first[i + 1]].
+    struct Hit { float at; int way; };                                       // way: into the mesh (-1) or out of it
+    bool overlap_;
+    struct Lines { int u0 = 0, v0 = 0, nu = 0, nv = 0; std::vector<uint32_t> first; std::vector<Hit> hits; }; Lines lines_[3];   // The points of line i are hits[first[i]] to hits[first[i + 1]].
 };
 }
