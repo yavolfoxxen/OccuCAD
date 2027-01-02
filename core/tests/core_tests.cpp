@@ -321,6 +321,16 @@ static void output() {   // Measurements and 3MF export
     int side = faceAt(s, a, {1, 0, 0}, 10), top = faceAt(s, a, {0, 0, 1}, 20), bot = faceAt(s, a, {0, 0, -1}, 0), round = 0, ring = 0;
     for (int i = 1; i <= 3; ++i) { auto f = ok(s, {{"cmd", "face_info"}, {"body", b}, {"face", i}}); if (f["kind"] == "cylinder") { round = i; NEAR(f["radius"], 4, 1e-9); } auto e = ok(s, {{"cmd", "edge_info"}, {"body", b}, {"edge", i}}); if (e["kind"] == "circle") { ring = i; NEAR(e["radius"], 4, 1e-9); } } CHECK(round && ring);
     auto m = ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", side}}}, {"b", {{"body", b}, {"face", round}}}}); NEAR(m["distance"], 26, 1e-6); NEAR(m["angle"], 0, 1e-6); NEAR(m["points"][0][0], 10, 1e-6); NEAR(m["points"][1][0], 36, 1e-6);
+    NEAR(m["centers"], 30, 1e-9); NEAR(m["center_points"][1][0], 40, 1e-9);   // From the face to the axis
+    {   // Two holes, a hole and an edge, and two holes in different directions
+        auto d = [&](const char* k, int i, const char* l, int j) { return ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {k, i}}}, {"b", {{"body", b}, {l, j}}}}); }; int up = 0, along = 0;
+        for (int i = 1; i <= 12; ++i) { auto e = ok(s, {{"cmd", "edge_info"}, {"body", a}, {"edge", i}}); const json p = e["middle"]; if (p[0] == 10.0 && p[1] == 0.0 && p[2] == 20.0) along = i; if (p[0] == 10.0 && p[1] == 10.0) up = i; } CHECK(up && along);
+        NEAR(d("edge", along, "edge", ring)["centers"], 30, 1e-9); NEAR(d("edge", up, "face", round)["centers"], std::hypot(30, 10), 1e-9); CHECK(!d("face", top, "face", round).contains("centers")); CHECK(!d("face", top, "edge", ring).contains("centers"));
+        Session z; const int p = ok(z, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "4"}, {"height", "30"}})["feature"], q = ok(z, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "3"}, {"height", "10"}, {"at", {12, 5, 7}}, {"op", "new"}})["feature"]; z.wait();
+        auto of = [&](int k) { for (int i = 1; i <= 3; ++i) if (!faceInfo(z.wait()->bodies.at(k).shape, i).planar) return i; return 0; };
+        const json e = ok(z, {{"cmd", "measure_between"}, {"a", {{"body", p}, {"face", of(p)}}}, {"b", {{"body", q}, {"face", of(q)}}}}); NEAR(e["centers"], 13, 1e-9); NEAR(e["distance"], 6, 1e-6); NEAR(e["center_points"][0][2], e["center_points"][1][2], 1e-9);
+        ok(z, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", q}, {"rx", "90"}}); noErrors(z); const json c = ok(z, {{"cmd", "measure_between"}, {"a", {{"body", p}, {"face", of(p)}}}, {"b", {{"body", q}, {"face", of(q)}}}}); NEAR(c["centers"], 12, 1e-6);
+    }
     m = ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", top}}}, {"b", {{"body", a}, {"face", bot}}}}); NEAR(m["distance"], 20, 1e-9); NEAR(m["angle"], 0, 1e-9);
     m = ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", top}}}, {"b", {{"body", a}, {"face", side}}}}); NEAR(m["distance"], 0, 1e-9); NEAR(m["angle"], 90, 1e-9);
     m = ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", top}}}, {"b", {{"body", b}, {"edge", ring}}}}); NEAR(m["angle"], 0, 1e-6);
@@ -3960,6 +3970,18 @@ static void screws() {   // Issue 13
     NEAR(edit({{"diameter", "5"}}), cut(5, 10), 1e-3); NEAR(edit({{"screw", "M4"}}), cut(4.5, 10), 1e-3); NEAR(edit({{"screw", ""}, {"diameter", "5"}}), cut(5, 10), 1e-3); NEAR(edit({{"head_diameter", "9"}, {"head_depth", "2"}}), cut(5, 8) + cut(9, 2), 1e-3);
     NEAR(edit({{"screw", "M5"}}), cut(5.5, 10), 1e-3);   // The screw replaces the sizes of the head too.
 }
+static void sameEdgesTest() {   // The vertical edges of a box with a pocket: the outer and the inner corners are different.
+    Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "10"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "cut"}, {"x", "20"}, {"y", "10"}, {"z", "10"}}); noErrors(s);
+    auto at = [&](double x, double y, double z) { for (int i = 1; i <= 24; ++i) { const Vec3 m = edgeSig(s.wait()->bodies.at(b).shape, i).mid; if (std::hypot(m.x - x, m.y - y, m.z - z) < 1e-6) return i; } return 0; };
+    auto same = [&](int e) { return ok(s, {{"cmd", "edge_group"}, {"body", b}, {"edges", {e}}, {"same", true}})["edges"].get<std::vector<int>>(); };
+    const int out = at(20, 15, 5), in = at(10, 5, 5); CHECK(out && in); auto q = same(out); CHECK(q.size() == 4); for (double x : {-20, 20}) for (double y : {-15, 15}) CHECK(std::count(q.begin(), q.end(), at(x, y, 5)) == 1);
+    q = same(in); CHECK(q.size() == 4); CHECK(std::count(q.begin(), q.end(), out) == 0); CHECK(same(at(0, 15, 10)).size() == 4);
+    ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", same(out)}, {"radius", "3"}}); noErrors(s); NEAR(vol(s), (40 * 30 - 200 - 9 * (4 - PI)) * 10, 1e-4);
+    Session z; const int p = ok(z, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "5"}})["feature"];
+    for (double x : {-10, 0, 10}) ok(z, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "cut"}, {"radius", x == 0 ? "2" : "3"}, {"height", "5"}, {"at", {x, 0, 0}}}); noErrors(z);
+    int ring = 0; for (int i = 1; i <= 24 && !ring; ++i) if (const ItemInfo k = itemInfo(z.wait()->bodies.at(p).shape, {0, i}); k.kind == "circle" && k.radius == 3) ring = i; CHECK(ring);
+    CHECK(ok(z, {{"cmd", "edge_group"}, {"body", p}, {"edges", {ring}}, {"same", true}})["edges"].size() == 4);   // The two ends of two holes
+}
 static void edgeGroups() {   // Issue 49
     Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "10"}})["feature"]; noErrors(s);
     auto group = [&](json c) { c["cmd"] = "edge_group"; c["body"] = b; return ok(s, c)["edges"].get<std::vector<int>>(); };
@@ -4779,6 +4801,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"face lines", faceLines},
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
+        {"same edges", sameEdgesTest},
         {"point pattern", pointPattern},
         {"many tools", manyTools},
         {"gears", gears},

@@ -493,7 +493,7 @@ json Session::dispatch(const json& c) {
             s[k] = &it->second.shape; i[k] = {num(q, "face"), num(q, "edge")};
         }
         Between m = between(*s[0], i[0], *s[1], i[1]);
-        json o = {{"distance", m.distance}, {"points", {{m.a.x, m.a.y, m.a.z}, {m.b.x, m.b.y, m.b.z}}}}; if (m.hasAngle) o["angle"] = m.angle;
+        json o = {{"distance", m.distance}, {"points", {{m.a.x, m.a.y, m.a.z}, {m.b.x, m.b.y, m.b.z}}}}; if (m.hasAngle) o["angle"] = m.angle; if (m.centers > 0) { o["centers"] = m.centers; o["center_points"] = {{m.c.x, m.c.y, m.c.z}, {m.d.x, m.d.y, m.d.z}}; }
         return o;
     }
     if (cmd == "face.handle") return faceHandle(num(c, "body"), num(c, "face"));
@@ -514,7 +514,7 @@ json Session::dispatch(const json& c) {
     if (cmd == "edge_group") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
         const std::vector<int> e = ints(c, "edges");
-        return {{"edges", flag(c, "all") ? faceEdges(it->second.shape, num(c, "face")) : e.empty() ? sharpEdges(it->second.shape, num(c, "face")) : smoothChain(it->second.shape, e)}};
+        return {{"edges", flag(c, "all") ? faceEdges(it->second.shape, num(c, "face")) : e.empty() ? sharpEdges(it->second.shape, num(c, "face")) : flag(c, "same") ? sameEdges(it->second.shape, e) : smoothChain(it->second.shape, e)}};
     }
     if (cmd == "pipe.line") return pipeLine(c);
     if (cmd == "fill.preview") return fillPreview(c);

@@ -194,7 +194,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
 - **Some shapes of a sketch:** one sketch can make parts with different heights. Select the sketch and push "Select shapes" on the hand panel. Point to a shape and pull the trigger. Pull again to remove it. Then push "Pad" or "Pocket". The hand panel also has this button during the pull. If the sketch has open ends, the app asks for the shapes. To change the shapes later, select a face of the feature and push "Select shapes". You can also use the row "Shapes of the sketch" in the table of the feature.
 - **Chamfer with two sizes, or with a size and an angle:** push the purple key "Type" on the number pad before you type the size. The pad then asks for the second value. The arrows on the model show the size on each face. In the table, "Change the two faces" exchanges them.
-- **Many edges:** in Fillet and Chamfer, pull the trigger on a face to add all its edges. Pull again to remove them. On the hand panel, "Smooth edges" adds the edges that continue from the selected edge, for example around round corners. "All edges" selects all edges of the solid.
+- **Many edges:** in Fillet and Chamfer, pull the trigger on a face to add all its edges. Pull again to remove them. On the hand panel, "Smooth edges" adds the edges that continue from the selected edge, for example around round corners. "Same edges" adds the edges with the same length and direction, for example the four vertical edges of a box. "All edges" selects all edges of the solid.
 - **Draft:** select the faces to tilt and push A. Then select the flat face that keeps its size, or push A to use the bottom of the solid. Type the angle.
 - **Gear:** set the position. Then type the module, the number of teeth and the thickness. The module sets the size of the teeth. Two gears turn together only if they have the same module and the same pressure angle.
   - The table shows the pitch diameter. The distance between the centers of two gears is half of the sum of their pitch diameters.
@@ -253,7 +253,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 
 1. Stop the tool with B.
 2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the volume of the solid. If the solid has a material, it shows the weight.
-3. Select a second face or edge. The hand panel shows the shortest distance and the angle. A line in the view shows the distance.
+3. Select a second face or edge. The hand panel shows the shortest distance and the angle. A line in the view shows the distance. If one of them is round, for example a hole, the first size is from its centre. Between two holes, this is the distance between the centres. "Make variable" uses it.
 4. To use the value again, push "Make variable". The app gives a name. Change it if necessary, and push OK. If the two elements touch, the variable contains the angle.
 
 The variable is a number. It does not change when the part changes. The two elements can be on different solids. The tools on the hand panel use the last element.

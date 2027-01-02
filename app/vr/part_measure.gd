@@ -16,6 +16,8 @@ func facts() -> String:
 		if m.is_empty():
 			return ""
 		var t := "Distance %s" % U.length(m["distance"], 2)
+		if m.has("centers"):   # Between two holes, this is the size that the user needs.
+			t = "From the centre %s, shortest distance %s" % [U.length(m["centers"], 2), U.length(m["distance"], 2)]
 		if m.has("angle"):
 			t += ", parallel" if absf(m["angle"]) < 0.005 else ", angle %s\u00b0" % U.num(m["angle"], 2)
 		return t
@@ -59,6 +61,8 @@ func measured() -> Array:
 	if part.sel.size() == 1:
 		return part.sel[0].get("value", [])
 	var m := _between()
+	if m.has("centers"):
+		return ["distance", float(m["centers"])]
 	if float(m["distance"]) < 1e-6:
 		return ["angle", float(m["angle"])] if m.has("angle") else []
 	return ["distance", float(m["distance"])]
