@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- Voice training: say the words that the app shows, and the app learns how it hears your voice. The panel also tells what each tool does. You can train again only the words with problems, or one tool. Say "voice training", or push "Help", then "Voice". The app keeps only words, and no sound. No person tested this in a headset.
 - Voice in a sculpture: "delete sculpture", "new sculpture", "remove clay", "larger brush" and other new words. If you say a tool of the part, the app tells you to close the sculpture first. Before, it told only that the words are not clear. No person tested this in a headset.
 
 ## 0.24.0 (2027-01-02)

@@ -659,6 +659,18 @@ When you change a variable, all sizes that use it change. If you delete a variab
 
 The headset asks for permission to use the microphone the first time. If voice does not work, the app shows the reason. Short words can sound the same. Longer words are better, for example "sweep along path", "make a sphere" and "delete selection". The help panel shows more examples.
 
+If the app frequently does not understand you, use the voice training. It also shows you the tools and what they do.
+
+1. Say "voice training", or push "Help", then "Voice", then "Voice training".
+2. Select a group of words. "First words" has the usual tools. "Words with problems" has only the tools that the app did not understand. "Select one tool" shows all tools of the open mode.
+3. Hold the trigger of the second hand and say the word on the panel.
+4. If the app does not understand the word, say it again. When the app hears the same text two times, it learns that this is how you say the word.
+5. To stop, push "Stop". You can continue later.
+
+If the app refuses your words and you then start a tool in 15 seconds, for example with the wheel, this tool goes in "Words with problems". It goes away when the app understands or learns the word in the training.
+
+"Learned words" shows what the app learned. Push a word to remove it. "Remove the training" removes all of them. The app keeps only words in the headset, and no sound. It cannot learn numbers, or a word that is almost the same as a different tool. For such a tool, say a longer text.
+
 In a sculpture, a mesh, a scan, the joints or the print plate, you can say only the tools of this mode. If you say a different tool, the app tells you how to close the mode.
 
 | When | Say |

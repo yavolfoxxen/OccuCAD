@@ -12,11 +12,20 @@ const SketchEditor := preload("sketch_editor.gd")
 const ScanEditor := preload("res://cloud/scan_editor.gd")
 const ViewCube := preload("view_cube.gd")
 const VoiceFields := preload("voice_fields.gd")
+const VoiceTraining := preload("voice_training.gd")
 
 const ELSEWHERE := "elsewhere"   # A command that does not operate in this mode
 const SCULPTURE := {"delete sculpture": "clay_kill", "delete the sculpture": "clay_kill", "delete clay": "clay_kill", "edit sculpture": "clay_edit", "change sculpture": "clay_edit", "open sculpture": "clay_edit", "edit clay": "clay_edit"}
 
-var ui: Node3D
+const TRAIN := {"voice training": "train_voice", "train my voice": "train_voice", "train the voice": "train_voice"}
+const REFUSED := 3   # After this number of refused sounds in sequence, the app tells about the training.
+
+var ui: Node3D:
+	set(v):
+		ui = v
+		training.ui = v
+var training := VoiceTraining.new()
+var _refused := 0
 var _listening := false    # The microphone is on.
 var _talk := false         # The user holds the voice trigger.
 var _field := Callable()   # Opens the number pad for the number that the user pointed to at the start of the words.
@@ -28,7 +37,7 @@ func _voice(dt: float) -> void:
 	if ui.off.trigger_down:   # If voice is not available, the module gives the reason with the signal "failed".
 		_talk = true
 		_field = VoiceFields.find(ui)   # The pointer can move while the user speaks.
-		ui.voice.start_listening(VoiceFields.mode(ui.keypad, _field, VoiceFields.sizes(ui)))
+		ui.voice.start_listening("command" if training.on() else VoiceFields.mode(ui.keypad, _field, VoiceFields.sizes(ui)))
 	elif _talk and not ui.off.trigger_held:
 		_talk = false
 		ui.voice.stop_listening()
@@ -48,7 +57,25 @@ func _on_listening(on: bool) -> void:
 		ui.toast("Speak now.")
 		ui.tick(0.5, 0.05)
 
+## The module refused the sound, or it cannot operate.
+func _on_failed(reason: String) -> void:
+	if training.on() and ui.voice.heard != "":
+		training.hear(ui.voice.heard, "")
+		return
+	if ui.voice.heard != "":
+		_refused += 1
+		training.refused()
+	if _refused >= REFUSED:
+		_refused = 0
+		reason += " If this occurs frequently, say \"voice training\", or push \"Help\", then \"Voice\"."
+	ui.toast(reason, true)
+
 func _on_voice(mode: String, text: String, value: Variant) -> void:
+	_refused = 0
+	if training.on():
+		training.hear(ui.voice.heard, str(value["id"]) if value is Dictionary else "")
+		return
+	text = training.shown(text)
 	if mode in ["value", "pad_sizes"] and value["id"] != "sizes":   # The number pad is open.
 		if ui.keypad.blocks() and not ui.keypad.name_mode:
 			match str(value["id"]):
@@ -104,6 +131,9 @@ func voice_command(text: String, id: String, name_: String, expr: String, expr2:
 			return
 		ELSEWHERE:
 			ui.toast("\"%s\" does not operate here. Say \"%s\" first." % [text, (ui.added_mode().LIST[ui.added_mode().END]["label"] as String).to_lower()], true)
+			return
+		"train_voice":
+			training.open()
 			return
 		"clay_kill", "clay_edit":
 			_sculpture(id)
@@ -190,4 +220,5 @@ func _phrases() -> Dictionary:
 			for k: String in words:
 				if words[k] == "scan_mark":
 					out[k] = "scan_mark"
-	return out
+	out.merge(TRAIN)
+	return training.add_to(out)
