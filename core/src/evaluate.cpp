@@ -483,7 +483,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
                 for (int i = 1; i < n; ++i) { gp_Trsf t; t.SetRotation(line, da * i); put(t); }
             }
             if (f.type == "linear") {
-                Row a{dir, n, value(p, "step", vars), flag(p, "both"), flag(p, "full")}, b{dir};
+                CopyRow a{dir, n, value(p, "step", vars), flag(p, "both"), flag(p, "full")}, b{dir};
                 if (p.contains("count2")) {
                     const double c = value(p, "count2", vars); if (c < 2 || n * std::lround(c) > 500) bad("The count must be from 2 to 500 for the two directions together");
                     b = {p.contains("axis2") || p.contains("axis2_sig") ? lineOf("axis2").Direction() : rightAngle(dir), (int)std::lround(c), value(p, "step2", vars), flag(p, "both2"), flag(p, "full")};

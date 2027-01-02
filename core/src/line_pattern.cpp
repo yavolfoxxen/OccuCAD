@@ -9,8 +9,8 @@ gp_Dir rightAngle(const gp_Dir& d) {
     if (a[k] < 0) v.Reverse();
     return gp_Dir(v);
 }
-std::vector<RowPlace> rowPlaces(const Row& a, const Row& b) {
-    std::vector<RowPlace> out; auto first = [](const Row& r) { return r.both ? -((r.count - 1) / 2) : 0; }; auto step = [](const Row& r) { return gp_Vec(r.dir) * (r.full && r.count > 1 ? r.step / (r.count - 1) : r.step); };
+std::vector<RowPlace> rowPlaces(const CopyRow& a, const CopyRow& b) {
+    std::vector<RowPlace> out; auto first = [](const CopyRow& r) { return r.both ? -((r.count - 1) / 2) : 0; }; auto step = [](const CopyRow& r) { return gp_Vec(r.dir) * (r.full && r.count > 1 ? r.step / (r.count - 1) : r.step); };
     const gp_Vec u = step(a), v = step(b);
     for (int j = first(b); j < first(b) + b.count; ++j) for (int i = first(a); i < first(a) + a.count; ++i) if (i || j) { RowPlace p{i, j, {}}; p.t.SetTranslation(u * i + v * j); out.push_back(p); }
     return out;
