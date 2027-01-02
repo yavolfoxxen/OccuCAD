@@ -14,6 +14,7 @@ const Wheel := preload("wheel.gd")
 const Posture := preload("posture.gd")
 const ControllerCheck := preload("controller_check.gd")
 const PointerGuard := preload("pointer_guard.gd")
+const SmallPanel := preload("panel.gd")
 const Keypad := preload("keypad.gd")
 const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
@@ -323,6 +324,12 @@ func _build() -> void:
 	_warm = Shaders.warm()
 	_warm.position = Vector3(0, 0, -0.5)
 	_cam.add_child(_warm)
+	var small := SmallPanel.new()   # The first panel is slow also.
+	small.items = [{"rect": Rect2(0, 0, 90, 90), "text": "A", "icon": Actions.LIST["circle"]["icon"], "mark": true}]
+	small.setup(Vector2(100, 100))
+	small.scale = Vector3.ONE * 0.001
+	small.visible = true
+	_warm.add_child(small)
 	_bar = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 0.008)
@@ -381,6 +388,9 @@ func exec(cmd: Dictionary, quiet: bool = false) -> Dictionary:
 			_show_table("files", false)
 	if not cmd.has("live") and c != "eval" and c != "group.begin" and (_depth == 0 or c in ["group.end", "group.cancel"]):
 		sync()
+	if active != 0 and r.has("with"):
+		sketch.view.show_against(r["with"])
+		sketch._dirty = true
 	if not r.get("ok", false) and not quiet:
 		toast(str(r.get("error", "The command did not work.")), true)
 		tick(0.9, 0.12)
@@ -459,6 +469,17 @@ func _mode() -> Object:
 func _also() -> Array:
 	var more: Variant = added_mode().get("ALSO")
 	return IN_MODES if more == null else IN_MODES + more
+
+## The mode and what the user sees now, for the log
+func shown() -> String:
+	var out := PackedStringArray([mode_name()])
+	var all := {"wheel": wheel, "number pad": keypad, "help": help, "table " + _table_kind: table, "lesson": lesson}
+	for n: String in all:
+		if all[n].visible:
+			out.append(n)
+	if hand_labels.showing():
+		out.append("button texts")
+	return ", ".join(out)
 
 func mode_name() -> String:
 	var m := added_mode()
@@ -709,7 +730,7 @@ func action(id: String) -> void:
 				if not id in ["select", "select_all", "delete", "connect_ends", "edit_text", "reference"]:
 					_last["sketch"] = id
 				sketch.action(id)
-			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
+			elif active == 0 and (PartEditor.STEPS.has(id) or id in ["select", "delete", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "same_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit"]):
 				if PartEditor.STEPS.has(id) and not id in ["edit_edges", "edit_faces", "edit_body", "edit_sections", "edit_path", "edit_points", "areas"]:
 					_last["part"] = id
 				part.action(id)
@@ -1505,7 +1526,9 @@ func _show_prompt(dt: float) -> void:
 		var n := int(sketch.view.data.get("dof", -1))
 		var c: int = (sketch.view.data.get("conflicts", []) as Array).size() + (sketch.view.data.get("redundant", []) as Array).size()
 		hint = "Red constraints are in conflict. Select one and delete it." if c > 0 else "The sketch is fully constrained." if n == 0 else "Free movements: %d" % n if n > 0 else ""
-		if can_speak() and c == 0 and not keypad.visible and not sketch.size_names().is_empty():
+		if c == 0 and not sketch.view.against.is_empty():
+			hint = "The red constraints do not agree with the last change. To permit it, delete one of them."
+		elif can_speak() and c == 0 and not keypad.visible and not sketch.size_names().is_empty():
 			hint = sketch.size_hint()
 	var mode := _mode()
 	if added_mode() != null:

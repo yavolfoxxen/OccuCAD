@@ -119,6 +119,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"remove_faces": "Removes a hole, a round edge, a thread or a text.",
 	"all_edges": "Selects all edges of the solid.",
 	"smooth_edges": "Selects all edges that continue smoothly.",
+	"same_edges": "Selects all edges with the same length and direction.",
 	# Part: solids
 	"join": "Makes one solid from two solids.",
 	"subtract": "Cuts the second solid out of the first one, with or without a gap.",

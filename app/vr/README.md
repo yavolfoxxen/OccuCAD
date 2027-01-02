@@ -164,7 +164,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `lessons.gd` | The list of the lessons, and the steps of the other lessons |
 | `view_cube.gd` | Small cube for the standard views |
 | `picture.gd` | Picture of a part for the Files panel |
-| `shaders.gd` | Shader code for the section view and the magnifier. `warm()` compiles it, and the clay shaders, at the start. |
+| `shaders.gd` | Shader code for the section view and the magnifier. `warm()` compiles it, and the other special materials, at the start. |
 | `frame_times.gd` | The display of the frame times |
 | `transfer.gd` | Files from and to the folder Download |
 | `util.gd` | Geometry and line drawing |

@@ -23,17 +23,7 @@ var _values := {}          # Part -> its last value
 func setup(left: bool) -> void:
 	var m: Node3D = (load("res://vr/controllers/%s.glb" % ("left" if left else "right")) as PackedScene).instantiate()
 	add_child(m)
-	if _usual == null:
-		_usual = StandardMaterial3D.new()
-		_usual.albedo_texture = load(COLOR)
-		_usual.roughness = 0.6
-		_marked = _usual.duplicate()
-		_marked.emission_enabled = true
-		_marked.emission = U.C_ACCENT
-		_marked.emission_energy_multiplier = 0.7
-		_through = U.flat_material(true, 27)
-		_through.vertex_color_use_as_albedo = false
-		_through.albedo_color = Color(U.C_ACCENT, 0.4)
+	materials()
 	for n: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 		n.material_override = _usual
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -47,6 +37,21 @@ func setup(left: bool) -> void:
 		_at[b] = _place(n) * n.get_aabb().get_center()
 	_at["rest"] = _place(m.find_child("thumbrest_pressed_value")).origin
 	_at["menu"] = MENU if left else MENU * Vector3(-1, 1, 1)   # On the right controller, this is the Meta button.
+
+## The usual material, the material of a marked button, and the one of the marked trigger. Shaders.warm() also uses them.
+static func materials() -> Array[Material]:
+	if _usual == null:
+		_usual = StandardMaterial3D.new()
+		_usual.albedo_texture = load(COLOR)
+		_usual.roughness = 0.6
+		_marked = _usual.duplicate()
+		_marked.emission_enabled = true
+		_marked.emission = U.C_ACCENT
+		_marked.emission_energy_multiplier = 0.7
+		_through = U.flat_material(true, 27)
+		_through.vertex_color_use_as_albedo = false
+		_through.albedo_color = Color(U.C_ACCENT, 0.4)
+	return [_usual, _marked, _through]
 
 ## The position of a node in this node, also before it is in the scene
 func _place(n: Node3D) -> Transform3D:

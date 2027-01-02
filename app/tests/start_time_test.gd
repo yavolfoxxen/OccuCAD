@@ -25,6 +25,7 @@ func _initialize() -> void:
 	check(main._vr != null and not main.get_children().any(func(n: Node) -> bool: return n.get_script() == StartView), "the interface replaces the text")
 	check(main._steps.size() == 7, "seven steps: %s" % [main._steps])
 	check(main.memory() > 20, "the memory: %d MB" % main.memory())
+	check(main._vr.shown().begins_with("part"), "what the log shows at a stop: " + main._vr.shown())
 	OS.delay_msec(700)
 	await process_frame
 	await process_frame

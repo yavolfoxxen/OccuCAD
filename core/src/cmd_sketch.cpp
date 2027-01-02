@@ -136,6 +136,9 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         Sketch q = s; q.addConstraint(t, a, b, k); SolveResult r = q.solve(v);
         if (r.ok && r.redundant.size() <= oldRedundant) { s = q; now = r; }
     };
+    // The old constraints that do not agree with the new one. The interface shows them.
+    auto against = [&](const SolveResult& r) { std::vector<int> l; for (int i : r.conflicting) if (std::any_of(old->cons.begin(), old->cons.end(), [&](auto& k) { return k.id == i; })) l.push_back(i); return l; };
+    auto refuse = [&](const SolveResult& r) { against_ = against(r); bad(r.error); };
     // A projected edge must not move.
     auto lock = [&](const Geometry& g) { fixGeo(s, g); };
     // Gives the guide line for an edge of a solid. It makes the copy if the sketch does not have it. 0: the edge does not exist.
@@ -344,9 +347,10 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         }
         int id = s.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); s.cons.back().reference = reference; SolveResult r = s.solve(v);
         if (const bool known = r.ok ? r.redundant.size() > oldRedundant : !r.conflicting.empty(); known && dim && flag(c, "or_reference")) {   // The sketch controls this size already.
+            if (const auto l = against(r); !l.empty()) out["with"] = l;
             s = *old; id = s.addConstraint(t, ref(c, "a"), ref(c, "b"), ref(c, "c")); s.cons.back().reference = true; r = s.solve(v); out["reference"] = true;
         }
-        if (!r.ok) bad(r.error);
+        if (!r.ok) refuse(r);
         if (r.redundant.size() > oldRedundant) bad("The sketch already has this constraint");
         now = r;
         out["constraint"] = id;
@@ -359,7 +363,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         if (it == s.cons.end() || (it->expr.empty() && !it->reference)) bad("Select a dimension");
         if (const bool on = flag(c, "on"); on != it->reference) {
             it->reference = on; it->expr.clear(); if (!on) { it->name.clear(); it->expr = s.control(*it); }
-            SolveResult r = s.solve(v); if (!r.ok) bad(r.error); if (!on && r.redundant.size() > oldRedundant) bad("The sketch already has this constraint"); now = r;
+            SolveResult r = s.solve(v); if (!r.ok) refuse(r); if (!on && r.redundant.size() > oldRedundant) bad("The sketch already has this constraint"); now = r;
         }
     } else if (op == "name_size") {
         int id = num(c, "constraint"); const std::string n = text(c, "name"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
@@ -387,7 +391,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     } else bad("Unknown command: sketch." + op);
     // These commands can connect hundreds of curves in one step. 2000 equations need some seconds on a PC, and 4000 need minutes.
     struct Limit { explicit Limit(bool on) { Sketch::mostEquations = on ? 2000 : 0; } ~Limit() { Sketch::mostEquations = 0; } } limit(op == "offset" || op == "mirror" || op == "polar" || op == "linear");
-    SolveResult r = now ? *now : s.addWishes(wish, v); if (!r.ok) bad(r.error);
+    SolveResult r = now ? *now : s.addWishes(wish, v); if (!r.ok) refuse(r);
     // The examination is for the position before the change. In a special position, for example two parallel lines, a constraint can seem redundant.
     if (!r.redundant.empty()) { Sketch t = s; if (SolveResult q = t.solve(v); q.ok) { s = std::move(t); r = std::move(q); } }
     f->sketch = std::make_shared<Sketch>(s); keep(f->id, f->sketch, r); namedSizes(*f, *old);

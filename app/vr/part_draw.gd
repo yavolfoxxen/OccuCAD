@@ -217,13 +217,14 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		if l.size() == 3:
 			r.quad3(l[0], l[1], l[2], l[0], Color(U.C_ACCENT, 0.3))
 	var m: Dictionary = part.sizes._between()
-	if not m.is_empty() and float(m["distance"]) > 1e-6:
-		var a := U.v3(m["points"][0])
-		var b := U.v3(m["points"][1])
+	if not m.is_empty() and (m.has("centers") or float(m["distance"]) > 1e-6):
+		var ends: Array = m.get("center_points", m["points"])
+		var a := U.v3(ends[0])
+		var b := U.v3(ends[1])
 		r.seg3(a, b, w * 1.4, U.C_SNAP)
 		r.dot3(a, w * 3.0, U.C_SNAP)
 		r.dot3(b, w * 3.0, U.C_SNAP)
-		info = U.length(m["distance"], 2)
+		info = U.length(m.get("centers", m["distance"]), 2)
 		at = (a + b) * 0.5
 	if not part.pick._deep.is_empty() and part.hover != null:
 		info = part.pick._deep["text"]

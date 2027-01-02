@@ -169,6 +169,7 @@ const LIST := {
 	"edit_edges": {"label": "Change edges", "icon": [["l", 1,6.6, 1,2.6, 3,1, 7,1], ["l", 3,1, 3,3], ["l", 4.2,7, 4.6,5.6, 6.6,3.6, 7.4,4.4, 5.4,6.4, 4.2,7]]},
 	"edit_body": {"label": "Select solid", "icon": [["l", 1,2.6, 4,1, 7,2.6, 4,4.2, 1,2.6, 1,5.8, 4,7.4, 7,5.8, 7,2.6], ["l", 4,4.2, 4,7.4]]},
 	"smooth_edges": {"label": "Smooth edges", "icon": [["l", 1,7, 1,4], ["a", 4,4,3, 90,180], ["l", 4,1, 7,1], ["d", 1,7], ["d", 7,1]]},
+	"same_edges": {"label": "Same edges", "icon": [["l", 1.4,1, 1.4,7], ["l", 4,1, 4,7], ["l", 6.6,1, 6.6,7]]},
 	"all_edges": {"label": "All edges", "icon": [["l", 1,2.6, 3,1, 7,1, 7,5, 5,6.8, 1,6.8, 1,2.6, 5,2.6, 7,1], ["l", 5,2.6, 5,6.8]]},
 	"areas": {"label": "Select shapes", "icon": [["l", 1,1, 7,1, 7,7, 1,7, 1,1], ["l", 4,1, 4,7], ["l", 1,4, 4,4], ["l", 5,3.8, 5.8,4.8, 7.2,2.6]]},
 	"edit_path": {"label": "Change path", "icon": [["l", 1,6.6, 2.4,3.6, 5,3.2, 7,1.2], ["d", 1,6.6], ["d", 7,1.2], ["l", 4.4,6.6, 7,4]]},
@@ -311,6 +312,7 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"round edge": "fillet",
 	"tangent edges": "smooth_edges",
 	"edge chain": "smooth_edges",
+	"equal edges": "same_edges",
 	"select all edges": "all_edges",
 	"bevel": "chamfer",
 	"drill": "hole",
@@ -436,6 +438,11 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"make a box": "box",
 	"make a cylinder": "cylinder",
 	"delete selection": "delete",
+	"delete this": "delete",
+	"delete it": "delete",
+	"erase": "delete",
+	"erase this": "delete",
+	"remove this": "delete",
 	"lesson": "lessons",
 	"tutorial": "lessons",
 	"show me how": "lessons",
@@ -543,7 +550,7 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 
 ## Words that have this function only in a sketch.
 const IN_SKETCH := {"split": "split2d", "divide": "split2d", "add a corner": "split2d", "repeat": "linear2d", "rotate": "turn2d", "scale": "scale2d", "resize": "scale2d", "change scale": "scale2d", "move copy": "copy2d", "duplicate": "copy2d", "copy": "copy2d",
-	"fillet": "corner", "round edge": "corner", "chamfer": "cut_corner", "bevel": "cut_corner"}
+	"remove": "delete", "delete line": "delete", "delete lines": "delete", "fillet": "corner", "round edge": "corner", "chamfer": "cut_corner", "bevel": "cut_corner"}
 
 ## Spoken words -> command, for the voice module. Some words have a different command in a sketch and in a part.
 static func phrases(in_sketch: bool) -> Dictionary:

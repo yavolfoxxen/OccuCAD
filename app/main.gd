@@ -14,6 +14,7 @@ const RESTORE_MARK := "user://restore.mark"
 ## Name of the part in the automatic file. Empty: the name is not certain. Then "Save" asks for a name and cannot replace a different part.
 const AUTOSAVE_NAME := "user://autosave.name"
 const LOG_TIME := 30.0
+const STOP := 0.25           # Seconds. The log gets a line for a longer stop of the picture.
 const AppLog := preload("res://app_log.gd")
 const StartView := preload("res://start_view.gd")
 const ModeLog := preload("res://mode_log.gd")
@@ -199,6 +200,8 @@ func _measure() -> void:
 	_frames += 1
 	_log_time += delta
 	_longest = maxf(_longest, delta)
+	if delta > STOP and _vr != null:
+		note("The picture stopped for %d ms. Open: %s" % [int(delta * 1000.0), _vr.shown()])
 	if delta > 0.018:
 		_slow += 1
 	if _log_time >= LOG_TIME:

@@ -7,6 +7,15 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Clone" in the table of a gear makes a second gear that turns with it. The gear is on a circle around the first gear. Pull its arrow or type the angle: the teeth fit at each angle. "Add a gear that fits" operates in the same way, for a different number of teeth. No person tested this in a headset.
 - After a change of an early size, a joint could turn around an incorrect edge, and the print side could be an incorrect face. The app showed no error.
 - If an earlier cut removes an edge that a fillet uses, the fillet shows an error. Before, it could use a different edge.
+- Correction: when the picture was slow, for example with a large sculpture, the app lost parts of the spoken words and refused the command. No person tested this in a headset.
+- Voice: the app understands "delete" better. It also accepts words that sound almost the same, such as "delight", for this and the other one-word commands. You can also say "erase", "delete this", or "remove" in a sketch (#388). No person tested this in a headset.
+- "Same edges" on the hand panel, for "Fillet" and "Chamfer": one edge selects all edges with the same length and direction, for example the four vertical edges of a box (#506). No person tested this in a headset.
+- A measurement between two holes, or between a hole and an edge or a face, gives the distance from the centre (#504). No person tested this in a headset.
+- "OccuCAD diagnostics" 1.12.0: the list of problems is only for the newest version in the log. The movement of the pointer has one table row for each version.
+- The app prepares the controller materials, the button texts and the panels at the start. Thus the picture does not stop at their first use (#511). No person tested this in a headset.
+- The log tells when the picture stopped for more than 0.25 s, and what was open (#511).
+- If a new constraint does not agree with the sketch, the constraints that are the cause become red (#502). No person tested this in a headset.
+- "Delete" of a variable that is in use can put its value in all sizes that use it (#500). No person tested this in a headset.
 - A sketch that copies all edges of a face follows the face. If an earlier corner gets a fillet or loses it, the sketch gets the new lines. Before, the sketch had an error. Such a part needs this version or a newer one.
 - "Fill with pattern" through a thread can give a solid without a volume. The app now shows an error.
 

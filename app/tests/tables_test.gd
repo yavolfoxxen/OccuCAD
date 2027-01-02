@@ -65,6 +65,9 @@ func run() -> void:
 	_long_history(v)
 	await _face_edges(v)
 	_rows_and_columns(v)
+	_delete_variable(v)
+	_against(v)
+	await _centers(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -119,6 +122,7 @@ func _ready_(v: Node) -> void:
 		await process_frame
 		if v.cad.calculating() == 0:
 			break
+	await process_frame   # The result can come after the node looked for it in this frame.
 	v.sync()
 
 
@@ -352,3 +356,47 @@ func _rows_and_columns(v: Node) -> void:
 	v._on_table("pattern_way")
 	check(v._feature(flip).get("plane") == "YZ" and PartCopy.rows(v._feature(flip))[0][1]["text"] == "YZ", "a base plane after a face: %s" % [v._feature(flip)])
 	check(not v.PartEditor.can_copy(v._feature(solid)), "a pattern of a full solid has no feature to copy")
+
+
+## "Delete" of a variable that is in use asks, and then each size gets its value.
+func _delete_variable(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "var.set", "name": "w", "expr": "12"})
+	var id := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "w", "y": "w + 1", "z": "5"})["feature"])
+	v._show_table("variables")
+	v._on_table("drop:w")
+	check(v._table_kind == "message" and v.state["variables"].size() == 1, "a question before the change: %s" % v._table_kind)
+	v._on_table("answer:0")
+	check(v.state["variables"].is_empty() and v._feature(id)["x"] == "12" and v._feature(id)["y"] == "12 + 1", "the sizes: %s" % [v._feature(id)])
+	check(v.table.visible and v._table_kind == "variables", "the variables are visible again")
+
+
+## The constraints that refuse a new one are red until the sketch changes.
+func _against(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "sketch.begin", "plane": "XY"})
+	var a := {"geo": int(v.exec({"cmd": "sketch.add", "kind": "line", "points": [[0, 0], [20, 2]]})["ids"][0]), "pos": 0}
+	var id := int(v.exec({"cmd": "sketch.constrain", "type": "horizontal", "a": a})["constraint"])
+	v.exec({"cmd": "sketch.constrain", "type": "angle", "a": a, "expr": "30"})
+	check(v.sketch.view.against == ([id] as Array[int]), "the cause is red: %s" % [v.sketch.view.against])
+	v.exec({"cmd": "sketch.unconstrain", "constraint": id})
+	check(v.sketch.view.against.is_empty(), "the next change removes the color")
+	v.exec({"cmd": "sketch.close"})
+
+
+## The measurement between two round faces uses the distance between their centres.
+func _centers(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var at := []
+	for x: int in [0, 30]:
+		at.append(int(v.exec({"cmd": "feature.add", "type": "cylinder", "op": "new", "radius": "5", "height": "8", "at": [x, 0, 0]})["feature"]))
+	await _ready_(v)
+	v.part.sel.clear()
+	for id: int in at:
+		for n in range(1, 4):
+			if v.cad.exec({"cmd": "face_info", "body": id, "face": n})["kind"] == "cylinder":
+				v.part.sel.append({"kind": "face", "body": id, "n": n, "p": Vector3.ZERO})
+	v.part.tool = "select"
+	check(v.part.facts().begins_with("From the centre 30") and v.part.facts().contains("shortest distance 20"), "the text: %s" % v.part.facts())
+	check(v.part.measured()[0] == "distance" and is_equal_approx(v.part.measured()[1], 30.0), "the variable: %s" % [v.part.measured()])
+	v.part.sel.clear()

@@ -177,8 +177,8 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
 }
 json Session::exec(const json& c) {
     absorb();
-    std::optional<Document> before; const int active = active_;
-    auto rollback = [&](const std::string& t) -> json { if (before) doc_ = *before; active_ = active; return {{"ok", false}, {"error", t}}; };
+    std::optional<Document> before; const int active = active_; against_.clear();
+    auto rollback = [&](const std::string& t) -> json { if (before) doc_ = *before; active_ = active; json r = {{"ok", false}, {"error", t}}; if (!against_.empty()) r["with"] = against_; return r; };
     std::string cmd;
     try {
         if (!c.is_object()) bad("The command is not correct");
@@ -497,7 +497,7 @@ json Session::dispatch(const json& c) {
             s[k] = &it->second.shape; i[k] = {num(q, "face"), num(q, "edge")};
         }
         Between m = between(*s[0], i[0], *s[1], i[1]);
-        json o = {{"distance", m.distance}, {"points", {{m.a.x, m.a.y, m.a.z}, {m.b.x, m.b.y, m.b.z}}}}; if (m.hasAngle) o["angle"] = m.angle;
+        json o = {{"distance", m.distance}, {"points", {{m.a.x, m.a.y, m.a.z}, {m.b.x, m.b.y, m.b.z}}}}; if (m.hasAngle) o["angle"] = m.angle; if (m.centers > 0) { o["centers"] = m.centers; o["center_points"] = {{m.c.x, m.c.y, m.c.z}, {m.d.x, m.d.y, m.d.z}}; }
         return o;
     }
     if (cmd == "face.handle") return faceHandle(num(c, "body"), num(c, "face"));
@@ -518,7 +518,7 @@ json Session::dispatch(const json& c) {
     if (cmd == "edge_group") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
         const std::vector<int> e = ints(c, "edges");
-        return {{"edges", flag(c, "all") ? faceEdges(it->second.shape, num(c, "face")) : e.empty() ? sharpEdges(it->second.shape, num(c, "face")) : smoothChain(it->second.shape, e)}};
+        return {{"edges", flag(c, "all") ? faceEdges(it->second.shape, num(c, "face")) : e.empty() ? sharpEdges(it->second.shape, num(c, "face")) : flag(c, "same") ? sameEdges(it->second.shape, e) : smoothChain(it->second.shape, e)}};
     }
     if (cmd == "pipe.line") return pipeLine(c);
     if (cmd == "fill.preview") return fillPreview(c);
@@ -555,6 +555,15 @@ json Session::dispatch(const json& c) {
     if (cmd == "var.delete") {
         std::string n = text(c, "name"); auto it = std::find_if(doc_.vars.begin(), doc_.vars.end(), [&](auto& v) { return v.name == n; });
         if (it == doc_.vars.end()) bad("Unknown variable: " + n);
+        if (flag(c, "keep_value")) {   // Each size that uses the variable gets its expression.
+            const std::string e = it->expr, in = e.find_first_not_of("0123456789.") == std::string::npos ? e : "(" + e + ")"; doc_.vars.erase(it); auto put = [&](const std::string& x) { const size_t a = x.find_first_not_of(' '), z = x.find_last_not_of(' '); return a != std::string::npos && x.substr(a, z - a + 1) == n ? e : renameIn(x, n, in); };
+            for (auto& v : doc_.vars) v.expr = put(v.expr);
+            for (auto& f : doc_.features) {
+                eachExpr(f.type, f.p, [&](json& x, const std::string&) { if (!x.is_number()) x = put(text(json{{"x", x}}, "x")); });
+                if (f.sketch) { Sketch s = *f.sketch; for (auto& k : s.cons) k.expr = put(k.expr); f.sketch = std::make_shared<Sketch>(s); }
+            }
+            resolveSketches(); return json::object();
+        }
         doc_.vars.erase(it); mustBeFree(n); return json::object();
     }
     bad("Unknown command: " + cmd);
