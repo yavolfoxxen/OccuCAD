@@ -10,7 +10,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - A size change of a part with many curved faces is quicker. For a gear with slanted teeth and a hole, it needs about a third of the time.
 - Lid with clips: if a hole or a rib is at the usual place of a clip, the clips move along the wall or become shorter. Before, this gave an error. Nobody printed it.
 - "3MF again" in the table "Export" makes the last export again and copies it to Download (#536). No person tested this in a headset.
-- The table "Solids" can delete a solid with all its features (#534). No person tested this in a headset.
+- The table "Solids" can delete a solid. The other solids do not change (#534). A part with the row "Delete solid" in its history needs this version or a newer one. No person tested this in a headset.
 - "Join", "Subtract" and "Keep common" use the selected solids, and the hand panel offers them (#532). No person tested this in a headset.
 - The table of a mirror, a split or a pattern can select a new plane or axis in the model (#533). No person tested this in a headset.
 

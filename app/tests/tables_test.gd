@@ -686,7 +686,7 @@ func _new_plane(v: Node) -> void:
 	check(v._feature(row).has("axis_body") and v.part.tool == "select" and str(v._feature(row).get("error", "")) == "", "an edge gives the direction: %s" % [v._feature(row)])
 
 
-## "Delete" in the table of the solids. The app asks if other features also go away.
+## "Delete" in the table of the solids. Its features also go away.
 func _delete_solid(v: Node) -> void:
 	v.exec({"cmd": "new"})
 	var add := func(c: Dictionary) -> int: return int(v.exec({"cmd": "feature.add"}.merged(c))["feature"])
@@ -703,13 +703,11 @@ func _delete_solid(v: Node) -> void:
 			w += c["w"]
 		check(absf(w - 1.0) < 0.001, "the width of a row: %s" % w)
 	v._on_table("bdelete:%d" % a)
-	check(v.part.bodies.size() == 2, "the app asks first")
-	v._on_table("answer:0")
 	await _ready_solids(v)
 	check(v.part.bodies.keys() == [b] and v.state["features"].size() == 1, "one solid stays: %s" % [v.part.bodies.keys()])
 	v._on_table("bdelete:%d" % b)
 	await _ready_solids(v)
-	check(v.part.bodies.is_empty(), "no question without other features")
+	check(v.part.bodies.is_empty(), "the last solid goes away")
 
 
 ## After a copy to Download, one push makes the same export and copies it.

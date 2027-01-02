@@ -391,6 +391,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         if (p.contains("count")) { const double n = value(p, "count", vars); if (!(n >= 2 && n <= 100)) bad("The number of parts must be from 2 to 100"); q.parts = (int)std::lround(n); }
         int n = 0; TopoDS_Shape x = s.bodies.at(a), y = s.bodies.at(b); makeHinge(x, e.at(0).index, y, q, &n); s.bodies[a] = x; s.bodies[b] = y; s.now["parts"] = n; return;
     }
+    if (f.type == "remove") { s.bodies.erase(bodyOf("body")); return; }
     if (f.type == "scale") {   // One point stays: the centre of the box, the origin or a corner.
         const int b = bodyOf("body"); double k[3]; for (int i = 0; i < 3; ++i) { k[i] = value(p, p.contains("factor") ? "factor" : i == 0 ? "x" : i == 1 ? "y" : "z", vars, "1"); if (!(k[i] >= 1e-3 && k[i] <= 1000)) bad("The scale must be from 0.001 to 1000"); }
         const std::string stay = text(p, "fixed", "center"); gp_Pnt at(0, 0, 0); Corner c;

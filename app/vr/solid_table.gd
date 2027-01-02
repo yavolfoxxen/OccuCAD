@@ -110,7 +110,8 @@ func press(k: String, a: String) -> void:
 		"bshow":
 			ui.exec({"cmd": "solid.show"})
 		"bdelete":
-			_delete(int(a))
+			if ui.exec({"cmd": "solid.delete", "body": int(a)}).get("ok", false):
+				ui.toast("Delete: complete. Push X to undo.")
 		"bprint":
 			ui.exec({"cmd": "solid.set", "body": int(a), "print_face": 0})
 		"bside":
@@ -121,26 +122,3 @@ func press(k: String, a: String) -> void:
 		"supports":
 			ui.part.action("supports")
 			ui._show_table(ui._table_kind, false)
-
-## The app asks first if other features or other solids also go away.
-func _delete(id: int) -> void:
-	var r: Dictionary = ui.cad.exec({"cmd": "solid.delete", "body": id, "look": true})
-	if not r.get("ok", false):
-		ui.toast(str(r.get("error", "")), true)
-		return
-	var go := func() -> void:
-		if ui.exec({"cmd": "solid.delete", "body": id}).get("ok", false):
-			ui.toast("Delete: complete. Push X to undo.")
-		ui._show_table("solids", false)
-	var l: Array = r["features"]
-	if l.size() < 2 and not r["side"]:
-		go.call()
-		return
-	var text := ""
-	if not l.is_empty():
-		text = "The app also deletes these features: %s%s." % [", ".join(l.slice(0, 8).map(func(f: float) -> String: return str(ui._feature(int(f)).get("name", "")))), " and %d more" % (l.size() - 8) if l.size() > 8 else ""]
-	if r["side"]:
-		text += " The split then keeps only the other side."
-	if not r["solids"].is_empty():
-		text += " These solids also go away: %s." % ", ".join(r["solids"].map(func(b: float) -> String: return ui.part.solid_name(int(b))))
-	ui.message("Delete %s" % ui.part.solid_name(id), text.strip_edges(), [["Delete", go, Color("7a2f3a")], ["Cancel", func() -> void: ui._show_table("solids", false)]])

@@ -420,7 +420,7 @@ For more functions, open the wheel and select "Combine", then "Solids". Each row
 - "Color" opens a group of nine colors.
 - "Material" sets the material for the weight. See [Weight and centre of gravity](#weight-and-centre-of-gravity).
 - "Hide" and "Show" change one solid. "Only" hides all other solids.
-- "Delete" deletes the solid with all its features. Its first sketch stays. If other features or solids also go away, the app first tells which ones.
+- "Delete" deletes the solid. The other solids do not change. Usually, its features also go away, but its first sketch stays. If a different solid needs these features, they stay, and the history gets the row "Delete solid". Delete this row to get the solid back.
 
 A hidden solid does not stop the pointer. Its features continue to operate. Before an export, the app asks if the file must contain it. The part file keeps the name, the color, the material and the hidden solids. The files 3MF, GLB and STEP also contain the colors.
 
