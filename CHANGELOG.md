@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Examine fit": buttons below the selected pair make space in one of the two solids (#552). No person tested this in a headset.
 - A screw thread on a cylinder with a texture or with large cuts is quicker: 2 s, before 18 s for one test part (#551).
 - "Insert part" puts the saved part on the selected flat face (#550). No person tested this in a headset.
 - "Joint" uses the selected hole, edge or face. With two solids, it does not ask for the second one. A new limit starts at the position of the solid (#548). No person tested this in a headset.

@@ -80,6 +80,7 @@ func run() -> void:
 	await _delete_solid(v)
 	await _joint_of_selection(v)
 	await _insert_on_face(v)
+	await _space_for_fit(v)
 	await _hidden_export(v)
 	await _export_again(v)
 	await _move_again(v)
@@ -749,6 +750,48 @@ func _insert_on_face(v: Node) -> void:
 		v.exec({"cmd": "undo"})
 		await _ready_solids(v)
 	DirAccess.remove_absolute(file)
+
+
+## "Examine fit": a button makes space for an overlap, and then for a gap that is too small.
+func _space_for_fit(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var a := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "30", "y": "30", "z": "10"})["feature"])
+	var b := int(v.exec({"cmd": "feature.add", "type": "cylinder", "op": "new", "radius": "5", "height": "20", "at": [0, 0, 4]})["feature"])
+	await _ready_solids(v)
+	var done := func() -> void:
+		for i in 300:
+			await process_frame
+			v.fits.update()
+			if not v.fits.running():
+				return
+			OS.delay_msec(10)
+	v.fits.gap = "0"
+	v.action("fit_check")
+	await done.call()
+	check(v.fits.pairs().size() == 1 and v.fits.pairs()[0]["kind"] == "overlap", "an overlap: %s" % [v.fits.pairs()])
+	v._on_table("fit_pair:0")
+	for r: Array in v.fits.fit_rows()[1]:
+		var w := 0.0
+		for c: Dictionary in r:
+			w += c["w"]
+		check(absf(w - 1.0) < 0.001, "the width of a row: %s" % w)
+	var k := "a" if int(v.fits.pairs()[0]["a"]) == a else "b"
+	v.last_gap = "0.2"
+	v._on_table("fit_space:" + k)
+	await _ready_solids(v)
+	await done.call()
+	check(v.part.bodies.keys() == [a, b] and v.fits.pairs().is_empty() and v.state["features"].back()["clearance"] == "0.2", "space: %s" % [v.fits.pairs()])
+	v.fits.gap = "0.3"
+	await process_frame
+	await done.call()
+	check(v.fits.pairs().size() == 1 and v.fits.pairs()[0]["kind"] == "gap", "a small gap: %s" % [v.fits.pairs()])
+	v._on_table("fit_pair:0")
+	v._on_table("fit_space:" + k)
+	await _ready_solids(v)
+	await done.call()
+	check(v.fits.pairs().is_empty(), "the gap is sufficient: %s" % [v.fits.pairs()])
+	v.fits.gap = "0"
+	v.fits.end()
 
 
 ## After a copy to Download, one push makes the same export and copies it.

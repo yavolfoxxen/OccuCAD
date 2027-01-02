@@ -285,7 +285,8 @@ Use this before you print parts that go together.
 3. A list shows the pairs of solids that overlap, with the volume of the overlap. The overlap is red, and you can see it through the solids. Solids that only touch are not in the list.
 4. To find small gaps, push "Smallest gap" and type a distance, for example 0.2 mm. The places with a smaller gap are orange, and the list shows the smallest gap of each pair. Solids that touch are now also in the list.
 5. Push a row to see only this pair. A mark shows the place. Push the row again to see all pairs.
-6. Push "Complete" to remove the colors.
+6. To correct the pair, push the name of one solid next to "Make space". This solid then gets a space for the other solid, with the gap. The other solid does not change.
+7. Push "Complete" to remove the colors.
 
 For a part with many solids, this can take some time. You can continue to work, or push "Stop". If you change the part, the app examines it again. To open the list again, push "Examine fit" on the hand panel.
 
