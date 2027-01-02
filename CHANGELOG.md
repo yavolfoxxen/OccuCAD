@@ -4,7 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
-- "Did you mean...?" knows the tools of the mode "Apart", and it finds the snap types, the cut of the view and the surface check with more words of your own (#580). No person tested this in a headset.
+- "Did you mean...?" knows the tools of the mode "Apart" (#580). You can use more words of your own for the snap types, the section view and the surface check. No person tested this in a headset.
 
 ## 0.29.0 (2027-01-02)
 
