@@ -51,8 +51,10 @@ struct Builder {
     }
     int edge(gp_Pnt p) { return nearest(TopAbs_EDGE, p, 1e-3, [](auto&, auto& e, int) { return !BRep_Tool::Degenerated(TopoDS::Edge(e)); }); }
     int face(gp_Pnt p, gp_Dir n) {
-        return nearest(TopAbs_FACE, p, 1e300, [&](auto& solid, auto& k, int i) { if (BRepAdaptor_Surface(TopoDS::Face(k), false).GetType() != GeomAbs_Plane) return false; FaceInfo f; try { f = faceInfo(solid, i); } catch (const KernelError&) { return false; }
-            return f.planar && gp_Vec(f.normal.x, f.normal.y, f.normal.z).Dot(gp_Vec(n)) > 0.999999 && std::fabs(gp_Vec(gp_Pnt(f.origin.x, f.origin.y, f.origin.z), p).Dot(gp_Vec(n))) < 1e-5; });
+        auto area = [&](const TopoDS_Shape& solid, const TopoDS_Shape& k, int i) { if (BRepAdaptor_Surface(TopoDS::Face(k), false).GetType() != GeomAbs_Plane) return 0.0; FaceInfo f; try { f = faceInfo(solid, i); } catch (const KernelError&) { return 0.0; }
+            return f.planar && gp_Vec(f.normal.x, f.normal.y, f.normal.z).Dot(gp_Vec(n)) > 0.999999 && std::fabs(gp_Vec(gp_Pnt(f.origin.x, f.origin.y, f.origin.z), p).Dot(gp_Vec(n))) < 1e-5 ? f.area : 0.0; };
+        double all = 0; nearest(TopAbs_FACE, p, 1e300, [&](auto& solid, auto& k, int i) { const double a = area(solid, k, i); all = std::max(all, a); return a > 0; });
+        return nearest(TopAbs_FACE, p, 1e300, [&](auto& solid, auto& k, int i) { return area(solid, k, i) > 0.01 * all; });   // A space for a solid can leave a very small island of the face. With other sizes, the island can be the nearest piece, but a person does not select it.
     }
     int tube(gp_Pnt p, double radius) { return nearest(TopAbs_FACE, p, 1e300, [&](auto&, auto& k, int) { const BRepAdaptor_Surface a(TopoDS::Face(k), false); return a.GetType() == GeomAbs_Cylinder && std::fabs(a.Cylinder().Radius() - radius) < 1e-6; }); }
     void side() { last.back() = sketch = run({{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; aim(); }
