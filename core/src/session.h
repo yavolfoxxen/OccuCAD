@@ -6,6 +6,7 @@
 #include "formats.h"
 #include "fit.h"
 #include "joints.h"
+#include "track.h"
 #include "touch.h"
 #include "thin.h"
 #include "kernel.h"
@@ -94,6 +95,9 @@ struct Result {
     std::vector<Moves> moves;              // The movements after each feature. The sequence is the same as in "steps".
     std::map<int, std::array<double, 6>> stretched;   // A scale with different factors: the feature, its factors and the point that stays
     std::map<int, Cut> cuts;               // The flat splits that keep the two sides
+    struct Follow { json from; int item = 0; EdgeSig now; };   // "from" is the data in the document. item: the number of the face or the edge now, or 0
+    bool early = false;                    // The bodies are from an earlier point of the history. Then the document keeps its data of the joints and the print sides.
+    std::map<int, Follow> joints, prints;  // The axis of each joint, and the print side of each solid
     std::map<int, int> partOf;             // A solid that a split made: the solid before the split
     size_t shown = 0;                      // "bodies" are the bodies after this number of steps
     double ms = 0;
@@ -117,6 +121,8 @@ private:
     struct Past { std::map<int, TopoDS_Shape> bodies; Moves moves; };
     static constexpr size_t kPast = 3;
     std::map<int, std::vector<Past>> past_;   // For each feature that uses a face or an edge: the solids before it in the last correct calculations. The newest is first.
+    std::map<int, std::vector<Past>> ends_;   // The same for the solid of each joint (its id) and of each print side (-1 * the solid)
+    static std::vector<Track::Past> movedPast(const std::vector<Past>& all, const Moves& moved);
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::string>> keys_;   // The key text of each sketch, for the same pointer.
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
     OwnCopies copies_;                     // The solids of a result are copies, because a different thread reads them.

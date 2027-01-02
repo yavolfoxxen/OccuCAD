@@ -14,6 +14,7 @@ const LidTool := preload("lid_tool.gd")
 const HingeTool := preload("hinge_tool.gd")
 const GridBoxTool := preload("grid_box_tool.gd")
 const PostTool := preload("post_tool.gd")
+const GearTool := preload("gear_tool.gd")
 
 ## Sizes and options of a feature that the user can change in the history.
 const SIZES := {"columns": "Cells in X", "rows": "Cells in Y", "units": "Height in units", "spaces_x": "Spaces in X", "spaces_y": "Spaces in Y", "floor": "Floor", "grid": "Size of one cell", "unit": "Height of one unit", "magnet_diameter": "Diameter of a magnet", "magnet_depth": "Depth of a magnet", "size": "Size of one shape", "depth": "Depth", "border": "Border", "lip": "Height of the edge", "clip_width": "Width of a clip", "clip_length": "Length of a clip", "clip_thickness": "Thickness of a clip", "clip_hook": "Size of the hook", "lip_width": "Width of the edge", "lip_gap": "Gap on each side", "snap": "Size of the snap", "pin_size": "Diameter", "pin_depth": "Depth of the pins", "pin_gap": "Gap on each side", "pin_angle": "Angle of the pins", "foot": "Foot: wider at the bottom", "post": "Diameter of the posts", "post_depth": "Depth of the holes", "length": "Length", "length2": "Second length", "taper": "Angle of the sides", "gap": "Distance before the face", "gap2": "Distance before the second face", "clearance": "Gap", "width": "Width", "diameter": "Diameter", "head_diameter": "Head diameter", "head_depth": "Head depth", "angle": "Angle", "angle2": "Second angle",
@@ -21,7 +22,7 @@ const SIZES := {"columns": "Cells in X", "rows": "Cells in Y", "units": "Height 
 	"nut_offset": "Distance of the nut", "nut_slot": "Slot for the nut",
 	"radius": "Radius", "radius2": "Second radius", "height": "Height", "thickness": "Wall thickness", "thin": "Thickness of the wall", "count": "Number of copies",
 	"step": "Distance between copies", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
-	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
+	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "around": "Angle around the first gear", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
 const SIZES_OF := {"screw_post": {"height": "Height of the posts", "nut_angle": "Turn of the nuts"}, "hinge": {"clearance": "Gap between the round parts", "border": "Distance from the ends", "count": "Number of round parts"}, "bolt": {"diameter": "Diameter of the thread", "length": "Length without the head", "width": "Width of the head", "height": "Height of the head", "clearance": "Gap of this thread"},
 	"nut": {"diameter": "Diameter of the thread", "width": "Width of the nut", "height": "Height of the nut", "clearance": "Gap of this thread"}, "thread": {"clearance": "Gap of this thread"}, "boolean": {"clearance": "Gap around the second solid"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "fill": {"wall": "Wall between the shapes", "length": "Length of one slot", "angle": "Turn of the pattern"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "lid": {"distance": "Height of the cut, from the face", "thickness": "Thickness"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
@@ -37,7 +38,7 @@ const OPTIONS_OF := {"screw_post": ["reversed"], "grid_box": ["flat", "magnets"]
 
 const BUTTONS := ["largest", "solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
 	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "pattern_way", "bolt_head", "bolt_start", "bolt_nut",
-	"second_gear", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
+	"second_gear", "clone_gear", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
 	"base_point", "elements", "wall", "chamfer_type", "section_up", "section_off", "orientation", "wall_side", "plane_axis",
 	"plane_turn", "plane_over", "release", "plane_tool", "copy", "mesh_level"]
@@ -175,6 +176,8 @@ func feature_rows() -> Array:
 		rows = rows.slice(0, sizes_at) + GridBoxTool.rows(f) + rows.slice(sizes_at)
 	if f.get("type") == "screw_post":
 		rows = rows.slice(0, sizes_at) + PostTool.rows(f) + rows.slice(sizes_at)
+	if f.has("mate"):
+		rows.append([{"text": "It turns with", "w": 0.5}, {"text": ui._feature(int(f["mate"])).get("name", ""), "w": 0.5}])
 	if f.get("type") == "hinge":
 		rows.append_array(HingeTool.rows(f))
 	if f.get("type") == "pins":
@@ -222,8 +225,8 @@ func feature_rows() -> Array:
 		foot.append({"id": "pin_set", "text": "Set or remove pins" if f["type"] == "pins" else LidTool.places_button(f), "w": 0.4, "align": 1, "bg": Color("20734a")})
 	if f.get("type") == "split" and not f.has("sketch") and f.get("keep", "both") == "both":
 		foot.append({"id": "pin_new", "text": "Pins", "w": 0.2, "align": 1, "bg": Color("20734a")})
-	if f.get("type") == "gear" and f.get("plane", "XY") == "XY" and not f.get("down", false):   # The table has no place for the patterns too.
-		foot.append({"id": "second_gear", "text": "Add a gear that fits", "w": 0.45, "align": 1, "bg": Color("20734a")})
+	if f.get("type") == "gear":   # The table has no place for the patterns too.
+		foot.append_array(GearTool.buttons(f))
 	elif f.get("type") == "bolt":
 		foot.append({"id": "bolt_nut", "text": "Add a nut that fits", "w": 0.45, "align": 1, "bg": Color("20734a")})
 	elif PartEditor.can_copy(f):
@@ -378,10 +381,9 @@ func press(k: String, a: String) -> void:
 		"second_gear":
 			var gid: int = ui._shown
 			ui.ask("Number of teeth of the second gear", "20" if not ui._feature(gid).get("internal", false) else "12", func(e: String) -> void:
-				var r: Dictionary = ui.exec(_second_gear(ui._feature(gid), e))
-				if r.get("ok", false):
-					ui._shown = int(r["feature"])
-					ui._show_table("feature", false), "")
+				_made(ui.exec(GearTool.second(ui.state["features"], gid, e))), "")
+		"clone_gear":
+			_made(ui.exec(GearTool.clone(ui.state["features"], ui._shown)))
 		"percent":
 			var id_: int = ui._shown
 			ui.ask_live("Scale in percent", U.num(_factor(ui._feature(id_)) * 100.0), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": id_, "factor": "(%s) / 100" % e}, "%")
@@ -559,7 +561,7 @@ static func _more_sizes(f: Dictionary) -> Array:
 		"sweep":
 			return (["twist"] if f.get("orientation", "path") == "path" else []) + ["scale_end"]
 		"gear":
-			return ["pressure", "backlash", "rim" if f.get("internal", false) else "bore", "angle"]
+			return GearTool.more_sizes(f) if f.has("mate") else ["pressure", "backlash", "rim" if f.get("internal", false) else "bore", "angle"]
 		"hole":
 			return ["insert_diameter"] if f.get("fit") == "insert" else ["nut_gap", "nut_angle", "nut_offset", "nut_slot", "nut_width", "nut_depth"] if str(f.get("nut", "")) != "" and str(f.get("screw", "")) != "" else []
 	return []
@@ -570,18 +572,11 @@ static func _chamfer_type(f: Dictionary) -> int:
 static func _size_name(f: Dictionary, k: String) -> String:
 	return "Width" if k == "pin_size" and f.get("shape", "round") != "round" else SIZES_OF.get(f.get("type"), {}).get(k, SIZES[k])
 
-## A gear that turns with this gear. It is on the X side of it, or inside a gear with internal teeth. All its sizes are formulas.
-static func _second_gear(f: Dictionary, teeth: String) -> Dictionary:
-	var in_: bool = f.get("internal", false)
-	var at: Array = [0, 1, 2].map(func(i: int) -> Variant: return f["at"][i] if f.has("at") else 0)
-	at[0] = "(%s) + (%s) * ((%s) %s (%s)) / 2" % [_place(f, 0), f["module"], f["teeth"], "-" if in_ else "+", teeth]
-	var turn := str(f.get("angle", "0"))
-	var c := {"cmd": "feature.add", "type": "gear", "op": "new", "at": at, "module": f["module"], "teeth": teeth, "height": f["height"],
-		"angle": "((%s) * (%s) - 180) / (%s)" % [turn, f["teeth"], teeth] if in_ else "180 + (180 - (%s) * (%s)) / (%s)" % [turn, f["teeth"], teeth]}
-	for k: String in ["pressure", "backlash"]:
-		if str(f.get(k, "")) != "":
-			c[k] = f[k]
-	return c
+## Shows the table of a new feature.
+func _made(r: Dictionary) -> void:
+	if r.get("ok", false):
+		ui._shown = int(r["feature"])
+		ui._show_table("feature", false)
 
 func _factor(f: Dictionary) -> float:
 	return float(ui.cad.exec({"cmd": "eval", "expr": str(f.get("factor", "1"))}).get("value", 1.0))
@@ -598,7 +593,7 @@ static func _place(f: Dictionary, i: int) -> String:
 	return v if v is String else U.num(float(v))
 
 static func _unit(size: String, type: String = "") -> String:
-	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "angle2", "nut_angle", "pin_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["columns", "rows", "units", "spaces_x", "spaces_y", "count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
+	return "" if type == "scale" else "\u00b0" if size in ["taper", "angle", "around", "angle2", "nut_angle", "pin_angle", "pressure", "twist", "rx", "ry", "rz"] else "" if size in ["columns", "rows", "units", "spaces_x", "spaces_y", "count", "turns", "teeth", "scale", "factor", "scale_end"] else "mm"
 
 ## The cells for the position of one point of a pipe
 static func _pipe_cells(n: int, q: Variant) -> Array:

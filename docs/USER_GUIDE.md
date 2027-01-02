@@ -200,7 +200,9 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - The table shows the pitch diameter. The distance between the centers of two gears is half of the sum of their pitch diameters.
   - "Gap between the teeth" starts with 0.1 mm for a 3D print. "Diameter of the middle hole" makes a hole for the shaft.
   - "Teeth on the inside" makes a ring with internal teeth.
-  - "Add a gear that fits" asks for the number of teeth of a second gear, and puts it at the correct distance with its teeth in the correct direction. A change of a variable changes the two gears. If you type a new number in one gear, change the other gear too.
+  - "Clone" in the table of a gear makes the same gear again. "Add a gear that fits" asks for a different number of teeth. The new gear is on a circle around the first gear, and its teeth fit at each angle.
+  - To move the new gear around the first one, select it in the history and pull its arrow. Hold the grip for small steps. As an alternative, type "Angle around the first gear" in the table.
+  - The new gear follows each change of the first gear. You can also clone the clone, for a row of gears.
 - **Thread:** the outer diameter of a bolt is the diameter of its cylinder. For M8, make a cylinder of 8 mm. The hole of its nut has 6.65 mm. For a printed part, type "Gap of this thread" in the table, for example 0.1 mm for the bolt and 0.1 mm for the nut. A long thread needs some seconds.
 - **Bolt and nut:** set the position. Type the diameter, the length without the head, and the gap. 6 makes an M6 bolt with the usual pitch, head and nut. The app makes two solids. The gap is the distance between the two threads. Each thread gets half of it.
   - On the pad for the diameter, the purple key changes between six sides and a round head, for example for a knob.

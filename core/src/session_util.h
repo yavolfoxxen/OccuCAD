@@ -89,7 +89,7 @@ inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One
     {"cone", {"radius", "radius2", "height"}},
     {"torus", {"radius", "radius2"}},
     {"sweep", {"twist", "scale_end"}},
-    {"gear", {"module", "teeth", "pressure", "height", "backlash", "bore", "rim", "angle"}},
+    {"gear", {"module", "teeth", "pressure", "height", "backlash", "bore", "rim", "angle", "around"}},
     {"screw_post", {"height", "post", "post_depth", "foot", "nut_angle"}},
     {"grid_box", {"columns", "rows", "units", "spaces_x", "spaces_y", "grid", "unit", "wall", "floor", "magnet_diameter", "magnet_depth"}},
     {"boolean", {"clearance"}},
@@ -193,7 +193,9 @@ int sculptFormat(const json& j);
 void sculptureUse(const json& j, Sculpture& s);
 // ---------------------------------------------------------------- evaluate.cpp
 GridShape gridOf(const json& p, const std::map<std::string, double>& v);
-GearShape gearOf(const json& p, const std::map<std::string, double>& v);
+// A gear with its position. A gear with "mate" is on a circle around the gear "mate", and their teeth fit together. See gear_mate.cpp.
+struct GearPlace { gp_Ax3 ax; GearShape shape; gp_Ax3 center; double distance = 0, around = 0; };   // center: the first gear. distance: between the two centers
+GearPlace gearPlace(const Document& d, const Feature& f, const std::map<std::string, double>& v, const Moves& moves = {});
 // The points of a pipe. An item of "way" is a position, a corner of a solid, or the center of a round edge.
 inline const char* const kLostPoint = " is lost. Move this point";
 template<class B> std::vector<Vec3> wayPoints(const json& p, const std::map<std::string, double>& vars, const B& bodies, const Moves& m, json& now) {

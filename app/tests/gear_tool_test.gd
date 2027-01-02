@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+## Calls the functions of "Clone" and "Add a gear that fits" directly, with the core. It does not simulate the headset, the hands or the controllers.
+## Run: godot --headless --path app -s res://tests/gear_tool_test.gd
+extends SceneTree
+
+const GearTool := preload("res://vr/gear_tool.gd")
+const FeatureTable := preload("res://vr/feature_table.gd")
+const PullHandle := preload("res://vr/pull_handle.gd")
+const Shell := preload("part_shell.gd")
+
+var ui: Shell
+var count := 0
+var fails := 0
+
+
+func _initialize() -> void:
+	create_timer(60.0).timeout.connect(func() -> void:
+		print("FAIL: the test did not complete in 60 seconds")
+		quit(1))
+	run.call_deferred()
+
+
+func check(ok: bool, what: String) -> void:
+	count += 1
+	if not ok:
+		fails += 1
+		print("FAIL: " + what)
+
+
+func last() -> Dictionary:
+	return ui.state["features"][-1]
+
+
+func add(c: Dictionary) -> Dictionary:
+	check(ui.exec(c).get("ok", false), "the core makes the gear: %s" % c)
+	await ui.ready_()
+	check(last()["error"] == "", "the gear has no error: %s" % last())
+	return last()
+
+
+func run() -> void:
+	if not ClassDB.can_instantiate("VrCad"):
+		print("FAIL: the core library is not loaded")
+		quit(1)
+		return
+	ui = Shell.new()
+	ui.start(root)
+	var a := int((await add({"cmd": "feature.add", "type": "gear", "op": "new", "module": "2", "teeth": "20", "height": "6", "bore": "5"}))["id"])
+	check(GearTool.buttons(last()).map(func(b: Dictionary) -> String: return b["id"]) == ["clone_gear", "second_gear"], "a gear has the two buttons")
+	var b := await add(GearTool.clone(ui.state["features"], a))
+	check(int(b["mate"]) == a and b["teeth"] == "20" and b["bore"] == "5" and b["around"] == "0" and absf(float(b["distance"]) - 40.0) < 1e-9, "the clone is beside the gear: %s" % b)
+	check(FeatureTable._feature_sizes(b) == ["teeth", "bore", "around"] or FeatureTable._feature_sizes(b).has("around"), "the table has the angle: %s" % [FeatureTable._feature_sizes(b)])
+	check(FeatureTable._more_sizes(b) == ["height", "backlash", "bore"] and FeatureTable._unit("around", "gear") == "\u00b0", "the table has the other sizes")
+	var c := await add(GearTool.second(ui.state["features"], a, "12"))
+	check(c["around"] == "90" and absf(float(c["distance"]) - 32.0) < 1e-9, "the third gear is on a different side: %s" % c)
+	ui.exec({"cmd": "feature.edit", "feature": int(b["id"]), "around": "30"})
+	await ui.ready_()
+	var d := await add(GearTool.clone(ui.state["features"], int(b["id"])))
+	check(int(d["mate"]) == int(b["id"]) and d["around"] == "30", "the clone of a clone continues the line: %s" % d)
+	check((await add(GearTool.clone(ui.state["features"], int(b["id"]))))["around"] == "120", "the next clone is at the side: %s" % last())
+	# The arrow goes around the first gear.
+	var h := PullHandle.new()
+	h._axis = Vector3.BACK
+	h._center = Vector3(10, 0, 6)
+	h._at = Vector3(50, 0, 6)
+	h.value = 170.0
+	h._start = 170.0
+	check(h._tip().is_equal_approx(Vector3(50, 0, 6)) and h._way().is_equal_approx(Vector3.UP), "the arrow starts at the gear")
+	check(absf(h._read(Vector3(10, 40, 100), Vector3.FORWARD) - 260.0) < 1e-3, "the angle continues after a half turn: %s" % h._read(Vector3(10, 40, 100), Vector3.FORWARD))
+	h.value = 260.0
+	check(h._tip().is_equal_approx(Vector3(10, 40, 6)), "the arrow moves on the circle: %s" % h._tip())
+	check(h._along(Vector3.RIGHT) and not h._along(Vector3.FORWARD), "the pointer must not be in the plane of the circle")
+	print("gear_tool_test: %d checks, %d failures" % [count, fails])
+	quit(1 if fails > 0 else 0)

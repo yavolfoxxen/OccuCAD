@@ -341,7 +341,9 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "thread" && f.p.contains("clearance") && !(value(f.p, "clearance", v) >= 0)) bad("The gap must be zero or more");
     if (f.type == "screw_post") { want({"sketch", "height"}); if (const std::string o = text(f.p, "op", "add"); o != "add" && o != "new") bad("A post adds material"); postShape(f.p, v); }
     if (f.type == "grid_box") { if (const std::string k = text(f.p, "kind", "box"); k != "box" && k != "plate") bad("The type must be box or plate"); gridSize(gridOf(f.p, v)); }
-    if (f.type == "gear") { want({"module", "teeth", "height"}); const GearShape g = gearOf(f.p, v); const GearSize q = gearSize(g); if (!g.internal && g.bore > q.root - 0.02 * g.module) bad("The hole is too large for this gear"); }
+    if (f.type == "gear") {
+        if (num(f.p, "mate")) { want({"teeth"}); const Feature* q = before(num(f.p, "mate")); if (!q || q->type != "gear") bad("Select a gear that is before this one in the history"); } else want({"module", "teeth", "height"});
+        const GearShape g = gearPlace(doc_, f, v).shape; const GearSize q = gearSize(g); if (!g.internal && g.bore > q.root - 0.02 * g.module) bad("The hole is too large for this gear"); }
     if (f.type == "linear") want({"count", "step"});
     if (f.type == "path_pattern") { if (!f.p.contains("path_sigs")) want({"path"}); want({"count"}); }
     if (f.type == "point_pattern") {
@@ -512,7 +514,10 @@ json Session::featureCmd(const std::string& op, const json& c) {
             for (auto* k : kExprs.at("grid_box")) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
             if (text(f.p, "kind", "box") == "box") f.p.erase("kind"); for (auto* k : {"flat", "magnets"}) if (!flag(f.p, k)) f.p.erase(k);
         }
-        if (f.type == "gear") for (auto* k : {"pressure", "backlash", "bore", "rim", "angle"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);   // An empty text gives the default value.
+        if (f.type == "gear") {   // An empty text gives the default value.
+            for (auto* k : {"pressure", "backlash", "bore", "rim", "angle", "around"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
+            if (num(f.p, "mate")) { for (auto* k : {"module", "pressure", "angle", "plane", "at", "down"}) { if (c.contains(k)) bad("This gear gets its module, its pressure angle and its position from the first gear"); f.p.erase(k); } if (text(f.p, "height").empty()) f.p.erase("height"); }
+        }
         if (f.type == "hole" && c.contains("screw")) {   // The screw gives the sizes, or the sizes replace the screw.
             if (text(c, "screw").empty()) for (auto* k : {"screw", "fit", "head", "insert", "insert_diameter"}) f.p.erase(k);
             else for (auto* k : {"diameter", "head_diameter", "head_depth", "countersink"}) f.p.erase(k);
@@ -532,7 +537,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
         }
         if (f.type == "loft") for (auto* k : {"smooth", "closed"}) if (f.p.contains(k) && !flag(f.p, k)) f.p.erase(k);
         if (num(c, "body")) f.p.erase("auto_body");
-        for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch", "split"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
+        for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch", "split", "mate"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
         if (c.contains("areas") || c.contains("sketch")) { f.p.erase("areas"); if (f.p.contains("now")) f.p["now"].erase("areas"); }   // An area is a part of one sketch.
         if (c.contains("areas") && !(c["areas"].is_array() && c["areas"].empty())) {   // Each area is a point in it.
             if (!kAreas.count(f.type)) bad("This feature cannot use one area of a sketch");

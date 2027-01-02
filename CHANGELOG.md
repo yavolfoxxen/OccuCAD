@@ -8,6 +8,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - New functions for sizes and variables: `floor`, `ceil`, `round`, `min` and `max`. For example, `floor(width / 20)` as the number of copies (#522). Such a part needs this version or a newer one.
 - Correction: "Delete" on a selected sketch that a feature uses. A second push now deletes the two, the same as in the history (#519).
 - "Centre on face" on the hand panel, for a text or a drawing in a sketch: it moves to the middle of the face in one step (#518). No person tested this in a headset.
+- "Clone" in the table of a gear makes a second gear that turns with it. The gear is on a circle around the first gear. Pull its arrow or type the angle: the teeth fit at each angle. "Add a gear that fits" operates in the same way, for a different number of teeth. No person tested this in a headset.
+- After a change of an early size, a joint could turn around an incorrect edge, and the print side could be an incorrect face. The app showed no error.
+- If an earlier cut removes an edge that a fillet uses, the fillet shows an error. Before, it could use a different edge.
 
 ## 0.21.0 (2027-01-02)
 

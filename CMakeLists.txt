@@ -24,6 +24,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/whole_shape.cpp
     core/src/gap.cpp
     core/src/gear.cpp
+    core/src/gear_mate.cpp
     core/src/bolt.cpp
     core/src/expr.cpp
     core/src/sketch.cpp

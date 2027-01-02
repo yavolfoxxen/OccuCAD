@@ -193,6 +193,8 @@ The core keeps the data of each selected face and edge (`EdgeSig`): number, type
 4. An item on the same line, circle, plane or cylinder. This is usual after a new feature.
 5. An item at the same place in the box of the body, for example the top edge.
 
+The axis of a joint and the print side of a solid use the same search, at the end of each calculation.
+
 If the core does not find an item, the feature shows an error. After each calculation, the core keeps the new data (`now`). Thus it compares each change only with the state immediately before it.
 
 **Comparison of two solids.** `track.cpp` uses the full solids, because the data of one edge is not sufficient after two changes together. For each feature, the evaluator keeps the solids before it in the last three correct calculations (`past_`). If the two solids have the same numbers and the same neighbors, each face keeps its number. If not, each pair of faces gets a value for its likeness: surface, position, size, and then the likeness of the neighbors. A face goes to the face with the highest value only if the second value is clearly lower. An edge is between two faces, and the faces at its ends show the correct one. If the result is not certain, steps 3 to 5 operate. A file does not contain the old solids. This is not a problem, because the part is calculated after it opens. An inserted part with changed sizes uses this comparison only if a feature has an error without it. Thus a part from an older version does not change.
@@ -351,6 +353,8 @@ The sharp upper ends of the box and of the plate are 0.25 mm lower than in Gridf
 `core/src/gear.cpp` has our own calculation. The idea and the default values of FreeCAD helped, but its code uses a straight line below the base circle. For a gear with less than 17 teeth, the tip of the other gear then goes into this line.
 
 Our external gear has the shape that the standard rack (ISO 53) cuts. The corner of the rack makes the curve at the root of the tooth, and also the undercut of a small gear. The side of the tooth is an involute through 9 points. In our test, two gears turn with an overlap of less than 0.001 mm, also with 6 teeth.
+
+`gear_mate.cpp` calculates the position of a gear with `mate`. The turn of its teeth comes from the turn of the first gear and the angle on the circle: at the point where the two pitch circles touch, a tooth of the one gear is in the middle of a space of the other. The core does not keep the result, so the gear is always correct after a change. The step key contains the position of the first gear.
 
 The teeth of an internal gear are 0.6 modules high at the tip, not 1. If not, they touch the root of the gear inside. FreeCAD uses the same value.
 

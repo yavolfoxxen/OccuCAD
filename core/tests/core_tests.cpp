@@ -376,7 +376,7 @@ static void following() {   // A feature must find its faces and edges again, or
         ok(s, {{"cmd", "feature.edit"}, {"feature", b}, {"z", "48"}}); NEAR(vol(s), 19200 - 48 - cut, 0.01); noErrors(s); CHECK(!edgeAt(s, b, {10, 0, 48})); }
     {   // The edge is gone, and there is no edge at the same place.
         Session s; int b = box(s, "20", "20", "20", {0, 0, 0}, "new"); int e = edgeAt(s, b, {10, 0, 20}); int f = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"edges", {e}}, {"radius", "1"}})["feature"];
-        int c = box(s, "4", "40", "4", {10, 0, 18}, "cut"); ok(s, {{"cmd", "feature.move"}, {"feature", c}, {"before", f}}); CHECK(s.wait()->errors.count(f)); NEAR(vol(s), 8000 - 2 * 2 * 20, 1e-6);
+        s.wait(); int c = box(s, "4", "40", "4", {10, 0, 18}, "cut"); ok(s, {{"cmd", "feature.move"}, {"feature", c}, {"before", f}}); CHECK(s.wait()->errors.count(f)); NEAR(vol(s), 8000 - 2 * 2 * 20, 1e-6);
         ok(s, {{"cmd", "feature.suppress"}, {"feature", c}, {"on", true}}); noErrors(s); NEAR(vol(s), 8000 - (1 - PI / 4) * 20, 0.01); }
     {   // A sketch on the end of a pad that stops at a face (issue 7)
         Session s; int b = box(s, "20", "20", "30", {0, 0, 0}, "new"); int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{30, 0}, {40, 10}}}});
@@ -718,6 +718,26 @@ static void gears() {   // Gears turn together without an overlap (#248)
     auto bad = [&](const char* k, const char* x) { json q = c; q[k] = x; json r = s.exec(q); return r["ok"].get<bool>() ? std::string("ok") : r["error"].get<std::string>(); };
     CHECK(bad("teeth", "12.5") == "The number of teeth must be a whole number"); CHECK(bad("teeth", "4") == "The number of teeth must be from 6 to 400"); CHECK(bad("module", "0") == "The module must be 0.05 mm or more"); CHECK(bad("pressure", "50") == "The pressure angle must be from 10 to 35 degrees");
     CHECK(bad("backlash", "2") == "The backlash must be from zero to one module"); CHECK(bad("bore", "40") == "The hole is too large for this gear"); CHECK(bad("height", "") == "The value is missing: height");
+}
+static void gearMates() {   // A second gear on the circle around the first one
+    auto add = [](Session& s, json c) { c["cmd"] = "feature.add"; c["type"] = "gear"; c["op"] = "new"; return ok(s, c)["feature"].get<int>(); }; auto edit = [](Session& s, int f, const char* k, const char* x) { ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {k, x}}); noErrors(s); };
+    auto fits = [&](Session& s, int a, int b, double height) {   // The teeth touch, and do not go into each other. After a small turn, they do.
+        auto r = s.wait(); const json h = ok(s, {{"cmd", "feature.handle"}, {"feature", b}}), n = h["axis"], o = h["center"], at = h["origin"]; const gp_Dir up(n[0], n[1], n[2]); const gp_Pnt low = gp_Pnt(o[0], o[1], o[2]).Translated(gp_Vec(up) * -height), mid = gp_Pnt(at[0], at[1], at[2]).Translated(gp_Vec(up) * -height);
+        gp_Trsf flat; flat.SetTransformation(gp_Ax3(low, up)); auto lines = [&](int i, double turn) { gp_Trsf t; t.SetRotation(gp_Ax1(mid, up), turn * PI / 180); return outlineAt0(r->bodies.at(i).shape.Moved(TopLoc_Location(flat * t))); };
+        const Lines A = lines(a, 0); auto deep = [&](double turn) { const Lines B = lines(b, turn); return std::max(deepest(A, B), deepest(B, A)); }; const double d = deep(0); CHECK(d < 1.5e-3 && d > -0.03); for (double e : {-0.5, 0.5}) CHECK(deep(e) > 0.02); };
+    for (auto [x, y, in, ring] : {std::tuple{"12", "20", false, false}, {"13", "9", false, false}, {"40", "17", true, false}, {"15", "32", false, true}}) for (const char* angle : {"0", "37", "90", "-123.4"}) {
+        Session s; const int a = add(s, {{"module", "2"}, {"teeth", x}, {"height", "5"}, {"internal", in}, {"angle", "11"}, {"at", {3, -4, 1}}}), b = add(s, {{"mate", a}, {"teeth", y}, {"internal", ring}, {"around", angle}}); noErrors(s); fits(s, a, b, 5);
+    }
+    Session s; ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "12"}}); const int a = add(s, {{"module", "1"}, {"teeth", "n"}, {"height", "6"}, {"pressure", "25"}, {"backlash", "0.1"}}), b = add(s, {{"mate", a}, {"teeth", "18"}, {"around", "50"}}), c = add(s, {{"mate", b}, {"teeth", "10"}, {"around", "-20"}, {"height", "4"}}); noErrors(s);
+    auto state = [&](int f) { const json all = s.state(); json q; for (auto& x : all["features"]) if (x["id"] == f) q = x; return q; }; NEAR(state(b)["distance"], 15, 1e-9); CHECK(state(b)["usual"]["pressure"] == 25.0 && state(b)["usual"]["backlash"] == 0.1 && !state(b).contains("module")); CHECK(s.wait()->bodies.size() == 3);
+    edit(s, b, "around", "130"); ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "15"}}); noErrors(s); edit(s, a, "module", "1.5"); edit(s, a, "angle", "7"); ok(s, {{"cmd", "feature.edit"}, {"feature", a}, {"at", {10, 0, 0}}}); noErrors(s); NEAR(state(b)["distance"], 24.75, 1e-9);
+    for (auto [u, w] : {std::pair{a, b}, {b, c}}) { auto r = s.wait(); Vec3 p, q; exactVolume(r->bodies.at(u).shape, &p); exactVolume(r->bodies.at(w).shape, &q); NEAR(std::hypot(p.x - q.x, p.y - q.y), u == a ? 24.75 : 21, 1e-3); }
+    const json h = ok(s, {{"cmd", "feature.handle"}, {"feature", b}}); CHECK(h["field"] == "around"); NEAR(h["value"], 130, 1e-9); NEAR(h["center"][0], 10, 1e-9); NEAR(h["axis"][2], 1, 1e-9); NEAR(h["scale"], 180 / PI / 24.75, 1e-9); NEAR(h["direction"][0], -std::sin(130 * PI / 180), 1e-9);
+    err(s, {{"cmd", "feature.edit"}, {"feature", b}, {"module", "3"}}); err(s, {{"cmd", "feature.add"}, {"type", "gear"}, {"op", "new"}, {"mate", 999}, {"teeth", "20"}}); err(s, {{"cmd", "feature.add"}, {"type", "gear"}, {"op", "new"}, {"mate", a}}); err(s, {{"cmd", "feature.add"}, {"type", "gear"}, {"op", "new"}, {"mate", a}, {"teeth", "20"}, {"internal", true}});
+    json j; ok(s, {{"cmd", "save"}, {"path", "mates.vrcad"}}); std::ifstream("mates.vrcad") >> j; CHECK(j["version"] == 15); { Session z; ok(z, {{"cmd", "load"}, {"path", "mates.vrcad"}}); noErrors(z); NEAR(vol(z), vol(s), 1e-6); }
+    {   // The next gear follows a gear that the user turned.
+        Session z; const int u = add(z, {{"module", "2"}, {"teeth", "14"}, {"height", "5"}}); ok(z, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", u}, {"dx", "7"}, {"rx", "90"}, {"rz", "20"}}); const int w = add(z, {{"mate", u}, {"teeth", "21"}, {"around", "64"}}); noErrors(z); fits(z, u, w, 5);
+    }
 }
 static void pointPattern() {   // One copy at each point of a sketch (#243)
     auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
@@ -4845,6 +4865,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"point pattern", pointPattern},
         {"many tools", manyTools},
         {"gears", gears},
+        {"gear mates", gearMates},
         {"new planes", newPlanes},
         {"stop", stops},
         {"edge paths", edgePaths},
