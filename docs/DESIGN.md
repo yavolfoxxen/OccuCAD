@@ -358,6 +358,8 @@ Our external gear has the shape that the standard rack (ISO 53) cuts. The corner
 
 `twist.cpp` makes the faces of slanted teeth directly. The turn is a curve of degree 5 in the complex plane. Its poles, multiplied by the poles of the outline, are the poles of a face. The error is less than 1e-9 of the radius. The tips and the roots are cylinders, so a joint or a measurement can use them. The outline is the same at each height, thus the volume is area x height.
 
+`rack.cpp` makes a rack. Its spaces have the shape of the rack that cuts the gears, so the contact is correct. With slanted teeth, the bar is longer at first, and a box cuts its ends square. In a pair, the teeth move along the bar to fit, and the bar does not move.
+
 The teeth of an internal gear are 0.6 modules high at the tip, not 1. If not, they touch the root of the gear inside. FreeCAD uses the same value.
 
 ## Colors in STEP files

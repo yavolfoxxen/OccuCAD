@@ -343,7 +343,7 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "grid_box") { if (const std::string k = text(f.p, "kind", "box"); k != "box" && k != "plate") bad("The type must be box or plate"); gridSize(gridOf(f.p, v)); }
     if (f.type == "gear") {
         if (num(f.p, "mate")) { want({"teeth"}); const Feature* q = before(num(f.p, "mate")); if (!q || q->type != "gear") bad("Select a gear that is before this one in the history"); } else want({"module", "teeth", "height"});
-        const GearShape g = gearPlace(doc_, f, v).shape; const GearSize q = gearSize(g); if (!g.internal && g.bore > q.root - 0.02 * g.module) bad("The hole is too large for this gear"); }
+        const GearShape g = gearPlace(doc_, f, v).shape; const GearSize q = gearSize(g); if (!g.internal && !g.rack && g.bore > q.root - 0.02 * g.module) bad("The hole is too large for this gear"); }
     if (f.type == "linear") want({"count", "step"});
     if (f.type == "path_pattern") { if (!f.p.contains("path_sigs")) want({"path"}); want({"count"}); }
     if (f.type == "point_pattern") {

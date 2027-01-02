@@ -6,16 +6,30 @@ const U := preload("util.gd")
 
 ## The buttons at the bottom of the table of a gear. A ring has no clone, because two rings do not turn together.
 static func buttons(f: Dictionary) -> Array:
+	if f.get("rack", false):   # The core does not put a gear beside a rack.
+		return []
 	var green := Color("20734a")
-	return ([] if f.get("internal", false) else [{"id": "clone_gear", "text": "Clone", "w": 0.2, "align": 1, "bg": green}]) + [{"id": "second_gear", "text": "Add a gear that fits", "w": 0.45, "align": 1, "bg": green}]
+	var ring: bool = f.get("internal", false)
+	return ([] if ring else [{"id": "clone_gear", "text": "Clone", "w": 0.2, "align": 1, "bg": green}]) + [{"id": "second_gear", "text": "Add a gear that fits", "w": 0.45, "align": 1, "bg": green}] + ([] if ring else [{"id": "second_gear:rack", "text": "Add a rack", "w": 0.3, "align": 1, "bg": green}])
 
-## The sizes that the second gear can have for itself. Without them, it has the values of the first gear.
+## The sizes that the user can add. Without them, a second gear has the values of the first gear.
 static func more_sizes(f: Dictionary) -> Array:
-	return ["height", "backlash", "rim" if f.get("internal", false) else "bore"]
+	return (["height", "backlash"] if f.has("mate") else ["pressure", "backlash", "helix", "angle"]) + ["rim" if f.get("internal", false) or f.get("rack", false) else "bore"]
 
-## Straight teeth do not use this option. A second gear has the teeth of the first gear.
-static func can_be_herringbone(f: Dictionary) -> bool:
-	return not f.has("mate") and str(f.get("helix", "0")) != "0"
+## False if this option is not for this gear.
+static func has_option(f: Dictionary, o: String) -> bool:
+	match o:
+		"herringbone":   # Straight teeth do not use it. A second gear has the teeth of the first gear.
+			return not f.has("mate") and str(f.get("helix", "0")) != "0"
+		"internal":
+			return not f.get("rack", false)
+		"rack":
+			return not f.get("internal", false)
+	return true
+
+## A rack is a straight bar with teeth. It touches the circle of the first gear.
+static func rack(all: Array, id: int, teeth: String) -> Dictionary:
+	return second(all, id, teeth).merged({"rack": true})
 
 ## A gear with the same teeth and the same hole.
 static func clone(all: Array, id: int) -> Dictionary:
@@ -45,8 +59,9 @@ static func _free(all: Array, id: int) -> String:
 	for g: Dictionary in all:
 		if int(g.get("mate", 0)) == id:
 			used.append(str(g.get("around", "0")).to_float())
-	for turn: float in [0.0, 90.0, -90.0, 180.0, 45.0, -45.0, 135.0, -135.0]:
-		var at := wrapf(start + turn, -180.0, 180.0)
-		if used.all(func(u: float) -> bool: return absf(wrapf(u - at, -180.0, 180.0)) > 1.0):
-			return U.num(at, 3)
+	for space: float in [59.0, 1.0]:   # Two gears need some space between them. Without a sufficient space, the direction must only be different.
+		for turn: float in [0.0, 90.0, -90.0, 180.0, 45.0, -45.0, 135.0, -135.0]:
+			var at := wrapf(start + turn, -180.0, 180.0)
+			if used.all(func(u: float) -> bool: return absf(wrapf(u - at, -180.0, 180.0)) > space):
+				return U.num(at, 3)
 	return U.num(start, 3)

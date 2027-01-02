@@ -27,7 +27,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
-| `15` | A `gear` with `mate`, `helix` or `herringbone`, also in an inserted part |
+| `15` | A `gear` with `mate`, `helix`, `herringbone` or `rack`, also in an inserted part |
 | `14` | A sketch with `faces`, also in an inserted part. A sculpture with `format` 3 or more |
 | `13` | A `screw_post`, also in an inserted part |
 | `12` | A `lid` with `kind` = `clips`, also in an inserted part |

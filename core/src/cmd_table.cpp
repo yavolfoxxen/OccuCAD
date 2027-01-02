@@ -13,7 +13,7 @@ std::vector<Joint> Session::joints(const json& all) {
     }
     for (auto& j : out) if (j.gear && j.ratio == 0) for (auto& k : out) if (k.id == j.gear) {   // From the teeth. Two outer gears turn in opposite directions.
         const Feature *f = doc_.find(j.body), *g = doc_.find(k.body); if (!f || !g || f->type != "gear" || g->type != "gear") continue;
-        try { const auto v = vars(); const GearShape a = gearPlace(doc_, *f, v).shape, b = gearPlace(doc_, *g, v).shape; if (b.teeth) j.ratio = (double)a.teeth / b.teeth * (a.internal != b.internal ? 1 : -1) * (j.axis.Direction().Dot(k.axis.Direction()) < 0 ? -1 : 1); } catch (...) {}
+        try { const auto v = vars(); const GearShape a = gearPlace(doc_, *f, v).shape, b = gearPlace(doc_, *g, v).shape; if (b.teeth && !a.rack && !b.rack) j.ratio = (double)a.teeth / b.teeth * (a.internal != b.internal ? 1 : -1) * (j.axis.Direction().Dot(k.axis.Direction()) < 0 ? -1 : 1); } catch (...) {}
     }
     return out;
 }

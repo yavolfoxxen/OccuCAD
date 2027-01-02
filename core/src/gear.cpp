@@ -75,7 +75,7 @@ Half ring(const Tooth& g) {
 // The pressure angle in the plane of the outline. Across the slanted teeth, it is g.pressure.
 static double flatPressure(const GearShape& g) { return g.helix == 0 ? g.pressure * kPi / 180 : std::atan(std::tan(g.pressure * kPi / 180) / std::cos(g.helix * kPi / 180)); }
 GearSize gearSize(const GearShape& g) {
-    if (g.teeth < 6 || g.teeth > 400) fail("The number of teeth must be from 6 to 400"); if (!(g.module >= 0.05)) fail("The module must be 0.05 mm or more");
+    if (g.teeth < (g.rack ? 2 : 6) || g.teeth > 400) fail(g.rack ? "The number of teeth must be from 2 to 400" : "The number of teeth must be from 6 to 400"); if (!(g.module >= 0.05)) fail("The module must be 0.05 mm or more");
     if (!(g.pressure >= 10 && g.pressure <= 35)) fail("The pressure angle must be from 10 to 35 degrees"); if (g.backlash < 0 || g.backlash > g.module) fail("The backlash must be from zero to one module");
     if (!(std::fabs(g.helix) <= 45)) fail("The slant of the teeth must be from -45 to 45 degrees");
     const double r = g.module / std::cos(g.helix * kPi / 180) * g.teeth / 2, rb = r * std::cos(flatPressure(g)); return {2 * r, 2 * (g.internal ? std::max(r - kRingTip * g.module, rb * (1 + 1e-6)) : r + g.module), 2 * (g.internal ? r + kRoot * g.module : r - kRoot * g.module)};
