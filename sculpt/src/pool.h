@@ -15,6 +15,7 @@ public:
         wake_.notify_all();
         for (auto& t : threads_) t.join();
     }
+    int threads() const { return int(threads_.size()) + 1; }
     // Calls f(i) for each i from 0 to n - 1. f must not give an exception, and must not call run().
     template <class F> void run(int n, const F& f) {
         if (n <= 1 || threads_.empty()) { for (int i = 0; i < n; ++i) f(i); return; }

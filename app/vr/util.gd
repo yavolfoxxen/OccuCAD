@@ -40,6 +40,11 @@ const INCH := 25.4
 static func length(mm: float, decimals: int = 3) -> String:
 	return (num(mm / INCH, decimals + 2) + " in") if inches else (num(mm, decimals) + " mm")
 
+## The size of a box along X, Y and Z
+static func box_size(v: Vector3) -> String:
+	var s := v / (INCH if inches else 1.0)
+	return "%s x %s x %s %s" % [num(s.x, 2), num(s.y, 2), num(s.z, 2), "in" if inches else "mm"]
+
 ## A length for the core. An inch step, such as 1/16 in, needs more decimals.
 static func expr(mm: float) -> String:
 	return num(mm, 5 if inches else 3)

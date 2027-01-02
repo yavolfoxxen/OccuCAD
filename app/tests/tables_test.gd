@@ -68,6 +68,7 @@ func run() -> void:
 	_delete_variable(v)
 	_against(v)
 	await _centers(v)
+	await _real_size(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -400,3 +401,44 @@ func _centers(v: Node) -> void:
 	check(v.part.facts().begins_with("From the centre 30") and v.part.facts().contains("shortest distance 20"), "the text: %s" % v.part.facts())
 	check(v.part.measured()[0] == "distance" and is_equal_approx(v.part.measured()[1], 30.0), "the variable: %s" % [v.part.measured()])
 	v.part.sel.clear()
+
+
+## The full size of a solid, and the factor of a scale or an import from a real size. A later feature does not change the factor.
+func _real_size(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var box := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "40", "y": "30", "z": "20", "at": [0, 0, 0]})["feature"])
+	await _ready_(v)
+	v.part.tool = "select"
+	v.part.sel.assign([{"kind": "face", "body": box, "n": 1, "p": Vector3.ZERO}])
+	check(v.part.facts().contains("size of the solid 40 x 30 x 20 mm"), "the size of the solid: %s" % v.part.facts())
+	v.part.sel.clear()
+	var path := OS.get_user_data_dir().path_join("real_size.step")
+	check(v.cad.exec({"cmd": "export", "path": path}).get("ok", false), "the file for the import")
+	var scale := int(v.exec({"cmd": "feature.add", "type": "scale", "body": box, "factor": "1.5"})["feature"])
+	v.exec({"cmd": "feature.add", "type": "box", "op": "add", "body": box, "x": "10", "y": "10", "z": "100", "at": [0, 0, 0]})
+	await _ready_(v)
+	check(v.real_size.size_of(v._feature(scale)).is_equal_approx(Vector3(60, 45, 30)), "the size after the scale: %s" % v.real_size.size_of(v._feature(scale)))
+	await _type_size(v, scale, 0, "100")
+	check(v._feature(scale)["factor"] == "100 / 40", "the factor: %s" % v._feature(scale)["factor"])
+	check(v.real_size.size_of(v._feature(scale)).is_equal_approx(Vector3(100, 75, 50)), "all sizes change")
+	v._shown = scale
+	v._on_table("each_axis")
+	await _ready_(v)
+	await _type_size(v, scale, 2, "10 + 20")
+	check(v.real_size.size_of(v._feature(scale)).is_equal_approx(Vector3(100, 75, 30)), "only Z changes: %s" % v.real_size.size_of(v._feature(scale)))
+	v.exec({"cmd": "new"})
+	var got := int(v.exec({"cmd": "import", "path": path, "op": "new"})["feature"])
+	await _ready_(v)
+	await _type_size(v, got, 1, "15")
+	check(v.real_size.size_of(v._feature(got)).is_equal_approx(Vector3(20, 15, 10)), "the import: %s" % v.real_size.size_of(v._feature(got)))
+	DirAccess.remove_absolute(path)
+
+
+func _type_size(v: Node, id: int, axis: int, value: String) -> void:
+	v._shown = id
+	v._show_table("feature")
+	v._on_table("real_size:%d" % axis)
+	check(v.keypad.visible, "the size opens the number pad")
+	v.keypad.text = value
+	v.keypad.key("ok")
+	await _ready_(v)

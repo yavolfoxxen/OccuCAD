@@ -7,6 +7,14 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Clone" in the table of a gear makes a second gear that turns with it. The gear is on a circle around the first gear. Pull its arrow or type the angle: the teeth fit at each angle. "Add a gear that fits" operates in the same way, for a different number of teeth. No person tested this in a headset.
 - After a change of an early size, a joint could turn around an incorrect edge, and the print side could be an incorrect face. The app showed no error.
 - If an earlier cut removes an edge that a fillet uses, the fillet shows an error. Before, it could use a different edge.
+
+## 0.21.0 (2027-01-02)
+
+- The table of a scale or an import shows the size of the solid. Type one real size, and the app calculates the factor (#516). No person tested this in a headset.
+- One selected face also shows the full size of its solid along X, Y and Z (#514). No person tested this in a headset.
+- Very large sculptures: the app shows full detail only for the areas near you, and needs much less memory. Clay with 25 million triangles now uses 0.8 GB on a PC (#454). No person tested this in a headset.
+- Correction: the app can save a sculpture of each size that you can make (#510). A part with a very large sculpture needs this version or a newer one. If the memory for the clay is full (approximately 40 million triangles), its smallest detail becomes two times larger.
+- Correction: "Less fine clay" gave an error if the sculpture was very large. It is now also faster.
 - Correction: when the picture was slow, for example with a large sculpture, the app lost parts of the spoken words and refused the command. No person tested this in a headset.
 - Voice: the app understands "delete" better. It also accepts words that sound almost the same, such as "delight", for this and the other one-word commands. You can also say "erase", "delete this", or "remove" in a sketch (#388). No person tested this in a headset.
 - "Same edges" on the hand panel, for "Fillet" and "Chamfer": one edge selects all edges with the same length and direction, for example the four vertical edges of a box (#506). No person tested this in a headset.

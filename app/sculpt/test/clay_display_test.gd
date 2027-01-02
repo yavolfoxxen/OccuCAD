@@ -21,9 +21,18 @@ func clay(step: float) -> Node3D:
 	root.add_child(n)
 	n.call("exec", {"cmd": "clear", "step": step})
 	n.call("exec", {"cmd": "ball", "radius": 50.0})
-	for i in 200:   # The display gets the pieces in many frames.
-		n.call("wait")
+	n.call("wait")
 	return n
+
+## The display gets the areas in many frames.
+func settle(nodes: Array, eye: Vector3, forward: Vector3, most: int) -> int:
+	var all := 0
+	for i in 200:
+		all = 0
+		for n: Node3D in nodes:
+			all += int(n.call("look", eye, forward, most))
+			n.call("wait")
+	return all
 
 func run() -> void:
 	var path := OS.get_cache_dir().path_join("clay_display_test_%d.txt" % OS.get_process_id())
@@ -35,10 +44,15 @@ func run() -> void:
 	var eye := Vector3(60, 0, 400)
 	var full := int(a.call("get_state")["triangles"]) + int(b.call("get_state")["triangles"])
 	check(full > 600000, "large clay: %d" % full)
-	check(int(a.call("look", Vector3(60, 0, 200), Vector3(0, 0, -1), 10000000)) == int(a.call("get_state")["triangles"]), "a large limit shows all triangles")
+	check(settle([a], Vector3(60, 0, 200), Vector3(0, 0, -1), 10000000) == int(a.call("get_state")["triangles"]), "a large limit shows all triangles")
+	settle([a, b], eye, Vector3(0, 0, -1), 100000)
 	var d := Display.new()
+	for i in 60:
+		d._select([a, b], eye, Vector3(0, 0, -1))
+		a.call("wait")
+		b.call("wait")
 	d.step([a, b], eye, Vector3(0, 0, -1), true, 0.2)
-	check(d.shown <= Display.MOST and d.shown > Display.MOST / 4, "the limit for two sculptures: %d" % d.shown)
+	check(d.shown <= Display.MOST and d.shown > Display.MOST / 6, "the limit for two sculptures: %d" % d.shown)
 	check(int(a.call("get_state")["triangles"]) + int(b.call("get_state")["triangles"]) == full, "the clay does not change")
 	var r := {}
 	a.connect("finished", func(c: String, q: Dictionary) -> void: r[c] = q)
@@ -55,7 +69,23 @@ func run() -> void:
 	var told := 0
 	for i in 250:
 		told += int(d.step([a, b], eye, Vector3(0, 0, -1), true, 0.1))
+		a.call("wait")
+		b.call("wait")
 	check(told > 1 and d.most == Display.LEAST and d.shown < Display.LEAST * 1.1, "a slow picture: %d, %d, %d" % [told, d.most, d.shown])
+	# A stroke at a new place: the user sees the clay immediately.
+	var c := clay(0.5)
+	settle([c], eye, Vector3(0, 0, -1), 1000000)
+	var was := int(c.call("look", eye, Vector3(0, 0, -1), 1000000))
+	c.call("exec", {"cmd": "stroke.begin", "tool": "clay"})
+	for i in 5:
+		c.call("exec", {"cmd": "stroke.move", "pose": Transform3D(Basis(), Vector3(0, 0, 80 + i * 10)), "radius": 8.0})
+	c.call("exec", {"cmd": "stroke.end"})
+	c.call("wait")
+	check(int(c.call("look", eye, Vector3(0, 0, -1), 1000000)) > was, "new clay")
+	c.call("exec", {"cmd": "clear", "step": 1.0})
+	c.call("wait")
+	check(int(c.call("look", eye, Vector3(0, 0, -1), 1000000)) == 0, "no clay")
+	c.queue_free()
 	a.visible = false
 	b.visible = false
 	d.step([a, b], eye, Vector3(0, 0, -1), true, 0.2)

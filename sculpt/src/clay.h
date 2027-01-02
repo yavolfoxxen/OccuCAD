@@ -3,7 +3,9 @@
 // negative in the clay, positive in the air. The field keeps only the values near the surface.
 // docs/SCULPTING.md describes the commands, docs/DESIGN.md the reasons.
 #pragma once
+#include "levels.h"
 #include "pool.h"
+#include "vector.h"
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -17,29 +19,15 @@
 #include <vector>
 namespace occuclay {
 struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
-struct V3 {
-    float x = 0, y = 0, z = 0;
-    V3 operator+(V3 b) const { return {x + b.x, y + b.y, z + b.z}; }
-    V3 operator-(V3 b) const { return {x - b.x, y - b.y, z - b.z}; }
-    V3 operator*(float k) const { return {x * k, y * k, z * k}; }
-    float dot(V3 b) const { return x * b.x + y * b.y + z * b.z; }
-    V3 cross(V3 b) const { return {y * b.z - z * b.y, z * b.x - x * b.z, x * b.y - y * b.x}; }
-    float length() const { return std::sqrt(dot(*this)); }
-    bool operator==(V3 b) const { return x == b.x && y == b.y && z == b.z; }
-};
-struct I3 { int x = 0, y = 0, z = 0; };
 struct M3 { V3 x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1}; V3 operator*(V3 v) const { return x * v.x + y * v.y + z * v.z; } V3 back(V3 v) const { return {x.dot(v), y.dot(v), z.dot(v)}; } };   // The columns. back() is the inverse of a turn.
 
 constexpr int kN = 16;              // A block has kN * kN * kN values.
 constexpr float kBand = 4;          // The largest distance in the field, in grid steps
 constexpr float kScale = 32767.f / kBand;
-constexpr size_t kMostBlocks = 32000;   // At the surface. The part file can contain 256 MB for one sculpture, and one block has 8 KB.
+constexpr size_t kMostBlocks = 100000;  // At the surface. They use 800 MB. The headset does not have much more memory for an app.
+constexpr size_t kLarge = 8000;          // Blocks at the surface. A larger sculpture has parts in the file (format 3).
 struct Block { int16_t v[kN * kN * kN]; };
 using BlockPtr = std::shared_ptr<const Block>;
-using Key = uint64_t;
-inline Key keyOf(int x, int y, int z) { return Key(uint32_t(x + (1 << 20)) & 0x1fffff) | Key(uint32_t(y + (1 << 20)) & 0x1fffff) << 21 | Key(uint32_t(z + (1 << 20)) & 0x1fffff) << 42; }
-inline I3 cellOf(Key k) { return {int(k & 0x1fffff) - (1 << 20), int(k >> 21 & 0x1fffff) - (1 << 20), int(k >> 42 & 0x1fffff) - (1 << 20)}; }
-struct KeyHash { size_t operator()(Key k) const { k ^= k >> 31; k *= 0x9e3779b97f4a7c15ull; return size_t(k ^ k >> 29); } };
 struct Shade { uint8_t v[kN * kN * kN]; };             // The mask: 0 is free, 255 is protected.
 using ShadePtr = std::shared_ptr<const Shade>;
 using Shades = std::unordered_map<Key, ShadePtr, KeyHash>;   // No block: free
@@ -54,15 +42,9 @@ struct Box {
 };
 using Dense = std::vector<float>;
 
-struct Mesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint8_t> shade; };   // shade: the mask, only from changed(), and empty if all of it is free. Positions in millimetres. Corners counterclockwise from outside.
-constexpr int kLevels = 3;          // Of the display. Level 0 has all triangles, level 1 approximately 1/4 of them and level 2 1/16.
-struct Piece { Key key; Mesh mesh, less[kLevels - 1]; };   // The part of the surface in one group of blocks. less: levels 1 and 2, only for the display. They extend a little over the next group, so that no opening is visible.
+struct Mesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint8_t> shade; };   // shade: the mask, only from area(), and empty if all of it is free. Positions in millimetres. Corners counterclockwise from outside.
 // Joins corners that are near each other, until the mesh has not more than "most" triangles. Only for the display of a result.
 void thin(Mesh& m, size_t most);
-struct Group { V3 lo, hi; size_t triangles[kLevels]; int level; };           // For chooseLevels()
-// Selects the level of each group, so that the groups in the view have not more than "most" triangles. The groups far from the eye get a higher level first.
-// forward: direction of the view, length 1. step: of the grid. All in the same space. Gives the number of triangles in the view.
-size_t chooseLevels(std::vector<Group>& groups, V3 eye, V3 forward, float step, size_t most);
 
 enum class Tool { Clay, Smooth, Inflate, Move, Flatten, Crease, Pinch, Twist, Mask };
 enum class Tip { Ball, Cube, Cylinder };
@@ -101,7 +83,7 @@ public:
                                                                             // Three corners for each triangle. The mesh must be closed.
     void cut(V3 point, V3 normal);                                          // Removes the clay on the side of the normal.
     void smoothAll(int times);
-    void resample(float new_step);
+    void resample(float new_step);                                          // Two times the step is much faster than other values.
     void place(const M3& turn, V3 shift, float scale);                      // new position = turn * old * scale + shift
     size_t removeLoose();                                                   // Keeps only the largest piece. Gives the number of pieces that it removed.
     void invertMask();
@@ -117,21 +99,30 @@ public:
     bool empty() const { return blocks.empty(); }
     bool bounds(V3& lo, V3& hi) const;                                      // Of the surface. It is exact to one grid step.
     size_t triangles() const { return triangles_; }                         // At the last call of changed()
-    // The groups that changed since the last call. An empty mesh: the group has no surface now.
-    std::vector<Piece> changed();
-    void allChanged();
+    size_t surfaceBlocks() const { return surface_; }                       // At the last call of changed()
+    Changes changed();                                                      // Since the last call
+    const Counts& counts() const { return counts_; }
+    Mesh area(Area a);                                                      // The triangles of one area. They extend a little over the next area, so that no opening is visible.
+    void halve();                                                           // Keeps each second value of the grid. This is for clay that is too large: there is no undo, and a wall that is too thin for the grid goes away.
+    void allChanged() { all_dirty_ = true; packs_.clear(); }
     Mesh mesh() const;                                                      // The full surface. Triangles share their corners.
     Inside inside();                                                        // The surface with the empty space and its openings
     bool ray(V3 from, V3 direction, V3& point, V3& normal) const;           // The first point of the surface on this line
-    uint32_t format() const { return hollow.wall > 0 || !mask.empty() ? 2 : 1; }             // Of the file data. An app before version 9 of the part file reads only 1.
-    std::vector<uint8_t> save() const;
+    bool large() const { return surface_ > kLarge; }
+    uint32_t format() const { return large() ? 3 : hollow.wall > 0 || !mask.empty() ? 2 : 1; }   // Of the file data. An app before version 9 of the part file reads only 1, and before version 14 only 1 and 2.
+    std::vector<uint8_t> save() const;                                      // Format 1 or 2
+    // Format 3: "out" gets the compressed parts. The next call compresses only the parts that changed.
+    void saveParts(const std::function<std::vector<uint8_t>(const std::vector<uint8_t>&)>& compress, const std::function<void(const std::vector<uint8_t>&)>& out);
     void load(const uint8_t* data, size_t size);
+    void load(const std::function<bool(std::vector<uint8_t>&)>& next);      // All parts. next gives false after the last part.
 
     float at(V3 g) const;                                                   // Value between the grid points. g is in grid steps.
     V3 grid(V3 p) const { return (p - origin) * (1 / step); }
 private:
     struct Step { Blocks old; float step; V3 origin; Hollow hollow; Shades shades; };                     // A block pointer can be null: the block did not exist.
     void read(const Blocks& from, const Box& b, Dense& out) const;
+    std::vector<uint8_t> write(std::vector<Key> part, std::vector<Key> solid, uint32_t version, bool rest) const;
+    static void read(const uint8_t* data, size_t size, Blocks& m, Hollow& hole, Shades& shades, float& s, V3& o);
     void write(const Box& b, const Dense& d, int margin = 0);               // Does not write the outer "margin" layers.
     void put(Key k, BlockPtr b);
     void putShade(Key k, ShadePtr s);
@@ -161,10 +152,13 @@ private:
     Pose toGrid(const Pose& p) const;
     Pose mirrored(const Pose& p) const;                                     // Of a pose in grid steps
     struct BlockMesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint16_t> cell; std::vector<uint8_t> shade; };
-    struct Levels { BlockMesh m[kLevels]; };
-    void coarse(Key k, int level, BlockMesh& m) const;
     void meshBlock(const Blocks& from, Key k, BlockMesh& m) const;
-    void shadeOf(Key k, BlockMesh& m) const;
+    void coarse(const Blocks& from, float size, int side, Key k, int level, BlockMesh& m) const;
+    void shadeOf(BlockMesh& m) const;
+    BlockPtr shrink(const Blocks& from, Key k, int factor) const;
+    void coarser(int factor);
+    void updateFar(const std::vector<Key>& keys);
+    struct Group { uint64_t has = 0; uint16_t edges[kGroup * kGroup * kGroup] = {}; uint32_t sum = 0; };   // The edges of the grid that go through the surface, for each block. Each edge gives two triangles.
 
     std::vector<Step> undo_, redo_;
     Step now_;
@@ -174,11 +168,21 @@ private:
     bool first_ = true, has_plane_ = false;
     float saved_ = 0;                                                       // Strength that waits until it moves the surface sufficiently
     V3 plane_[2], plane_normal_[2];
-    Blocks base_, tool_;                                                    // The clay at the start of the stroke, and the shape of the stroke
-    std::unordered_set<Key, KeyHash> dirty_;
-    std::unordered_map<Key, Levels, KeyHash> meshes_;
-    size_t triangles_ = 0;
+    Blocks base_, tool_;                                                    // base_: the old blocks of those that the stroke changed. With "blocks", they are the clay at the start of the stroke. tool_: the shape of the stroke
+    std::unordered_set<Key, KeyHash> dirty_;                                // Blocks that changed
+    bool all_dirty_ = true;
+    size_t triangles_ = 0, surface_ = 0;
+    std::unordered_map<Key, Group, KeyHash> groups_;
+    Counts counts_;
+    std::unordered_map<Key, BlockMesh, KeyHash> cache_;                     // The last blocks of level 0, because the next movement of the brush changes only some of them
+    Blocks far_;                                                            // The clay with each fourth value, for levels 3 and 4
+    std::unordered_set<Key, KeyHash> far_dirty_;
+    std::unordered_map<Key, std::vector<uint8_t>, KeyHash> packs_;          // Compressed file data. Each part has 16 x 16 x 16 blocks.
+    std::unordered_set<Key, KeyHash> unsaved_;
 };
+// The file data as text, because the part file is a text.
+void writeBase64(const std::vector<uint8_t>& data, const std::string& path);
+std::vector<uint8_t> readBase64(const std::string& path);
 // The triangles of a closed mesh as distances. A point is inside if two of three test lines agree, so a small hole in the mesh does no damage.
 class Voxels {
 public:

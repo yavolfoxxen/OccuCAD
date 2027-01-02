@@ -69,7 +69,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
 | `var.delete` | `name`, `keep_value` (optional) | If a size uses the variable, there is an error. With `keep_value` (true), each of these sizes gets the expression of the variable. |
-| `measure` | `body` (optional) | `volume`, `center` (the centre of gravity), `min`, `max` |
+| `measure` | `body` (optional), `feature` (optional: the body immediately after this feature) | `volume`, `center` (the centre of gravity), `min`, `max` |
 | `fit.start` | `bodies` (optional: two ids or more; without it, all visible solids), `gap` (optional: the smallest permitted gap in mm, 0 to 100) | `total`: the number of pairs. See "Examine the fit". |
 | `fit.state` | | `running`, `done`, `total`, `pairs` |
 | `fit.stop` | `clear` (optional bool) | Stops the calculation. The pairs until now stay, but not with `clear`. |
@@ -207,8 +207,8 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `import.zero` | `feature`, and optional: `body` and `face` (flat) | Changes `at` of an import: its middle goes on the Z axis, and its lowest point on the XY plane. With a face, it also changes `rx`, `ry` and `rz`, so that this face is at the bottom. Later movements stay. |
 | `import.reload` | `feature`, `path` | Reads the file of an import again. The later features stay. An inserted part also keeps each value of `set` whose name is still in the file. |
 | `scan.set` | `file` (a name without a folder, or "" to remove the link), `unit` (text), `origin` (three numbers, optional) | Keeps the link to a scan in the part. The core does not read the scan. This is one undo step. |
-| `sculpture.set` | `sculpture` (id, not for a new one), `data` (Base64 text), `name`, `color`, `hidden`, `how` ("", "add", "cut" or "common"), `replaces` (Array of bodies), `format` (the format of `data`: 1 without this field), `live` | Adds or changes a sculpture. A new one must have `data`. The result has `sculpture` (the id) and `stamp`. The core does not read the data, and a sculpture has no effect on the solids. If `format` is 2 or more, the part file gets version 9, so that an older app does not open it. |
-| `sculpture.get` | `sculpture` | `data` of the sculpture. This command does not change the part. |
+| `sculpture.set` | `sculpture` (id, not for a new one), `data` (Base64 text) or `data_file` (the path of a file with this text), `name`, `color`, `hidden`, `how` ("", "add", "cut" or "common"), `replaces` (Array of bodies), `format` (the format of `data`: 1 without this field), `live` | Adds or changes a sculpture. A new one must have `data`. The result has `sculpture` (the id) and `stamp`. The core does not read the data, and a sculpture has no effect on the solids. If `format` is 2, the part file gets version 9. With 3 or more, it gets version 14. Thus an older app does not open it. |
+| `sculpture.get` | `sculpture`, `path` (optional) | `data` of the sculpture. With `path`, the text goes to this file, and not in the result. This command does not change the part. |
 | `sculpture.delete` | `sculpture` | Deletes the sculpture |
 | `picture.set` | `data` (the bytes of a JPG or WebP file as Base64 text, maximum 16 MB), `x` and `y` (the center), `width`, `height`, `angle` (degrees), `strength` (0.05 to 1), `hidden`, `camera`, `sizes`, `sketch` | Adds or changes the picture on the plane of a sketch. Only a new picture must have `data`. Without `sketch`, this and the next commands use the open sketch. A sketch has one picture or none. |
 | `picture.fit` | `how`, `a` and `b` (two points on the plane), `distance` (only for "size") | "size": the distance from `a` to `b` becomes `distance`, and `a` stays. "move": the point at `a` goes to `b`. "level": the line from `a` to `b` becomes horizontal or vertical. |
