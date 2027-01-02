@@ -4,7 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
-- "OccuCAD diagnostics" 1.15.0: the report shows how often the user wanted to undo or redo without a step (#571).
+- "OccuCAD diagnostics" 1.16.0: the report shows the time of slow clay commands (#510), and how often the user wanted to undo or redo without a step (#571).
 
 ## 0.24.0 (2027-01-02)
 

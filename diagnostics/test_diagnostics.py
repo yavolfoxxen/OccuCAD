@@ -210,6 +210,9 @@ class Analysis(unittest.TestCase):
         out = analyze.summary(r)
         self.assertIn("| clay | 2027-01-01 10:00:00 |  | 159 | 1.4 |", out)
         self.assertIn("Largest number: 588588. Largest number in the view: 245496.", out)
+        out = analyze.summary(analyze.examine({"app-log.txt": "2027-01-01T09:00:00  Start of version 0.1.0 on Quest 2, OpenXR on\n" + text + "2027-01-01T10:00:30  Clay: stroke.end 19698 ms\n2027-01-01T10:00:31  Clay: coarser 900 ms\n"}))
+        self.assertIn("| 0.1.0 | stroke.end | 2 | 19698 | 2027-01-01 10:00:30 |", out)
+        self.assertIn("| 0.1.0 | coarser | 1 | 900 |", out)
         source = HERE / "../app/sculpt/clay_display.gd"
         if source.exists():   # It comes with pull request 460.
             self.assertIn('"Clay: %s, %d triangles in the view"', source.read_text(encoding="utf-8"))
