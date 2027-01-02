@@ -161,6 +161,49 @@ func run() -> void:
 	p._hover = box
 	p._select({"p": Vector3.ZERO, "t": 1.0})
 	check(p.joints.size() == 1, "three solids")
+	# A post stops the open lid at 134 degrees. The corner of the post is 25 mm behind the axis and 20 mm higher.
+	# 180 - atan(20 / 25) - asin(4 / 32.02) = 134.16
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "5", "y": "5", "z": "30", "op": "new", "at": [0, 47.5, 0]})
+	await bodies(ui, 4)
+	p.load_state()
+	j = int(p.joints[0]["id"])
+	var open := 1.0 if (Transform3D(Basis((Joints.U.v3(p.joints[0]["dir"])).normalized(), deg_to_rad(90.0)), Vector3.ZERO) * Vector3(0, -1, 0)).z > 0.0 else -1.0
+	p.action("joint_stop")
+	check(p.mover.stop, "the stop is on")
+	p.mover.want(j, 170.0 * open, 0.0)
+	var tries := 0
+	while not p.mover.blocked and tries < 5000:
+		tries += 1
+		p.mover.update(0.01)
+		OS.delay_msec(1)
+	check(p.mover.blocked and absf(p.value_of(j)[0] * open - 134.16) < 0.4, "the lid stops at the post: %s after %d frames" % [p.value_of(j)[0], tries])
+	p.mover.want(j, 20.0 * open, 0.0)
+	for i in 3000:
+		p.mover.update(0.01)
+		OS.delay_msec(1)
+		if absf(p.value_of(j)[0] - 20.0 * open) < 0.01:
+			break
+	check(absf(p.value_of(j)[0] - 20.0 * open) < 0.01, "the lid goes back: %s" % p.value_of(j)[0])
+	# "Play" finds the two contacts: the post and the box.
+	p.sel = j
+	p.action("joint_play")
+	for i in 20000:
+		p.mover.update(0.01)
+		OS.delay_msec(1)
+		if not is_nan(p.mover.found[j][0]) and not is_nan(p.mover.found[j][1]):
+			break
+	var range_: Array = p.mover.found[j].map(func(v: float) -> float: return v * open)
+	range_.sort()
+	check(absf(range_[0]) < 0.3 and absf(range_[1] - 134.16) < 0.4, "the two contacts: %s, %s" % [range_, p.mover.result(j)])
+	p.action("joint_play")
+	check(p.mover.playing == 0, "play stops")
+	p.action("joint_stop")
+	p.pressed("anglefree:%d" % j)
+	p.action("joint_play")
+	p.mover.update(0.3)
+	p.mover.update(0.3)
+	check(not p.mover.stop and p.value_of(j)[0] != 0.0, "play without a stop")
+	check(p.back() and p.mover.playing == 0, "B stops it")
 	p.finish()
 	for id: String in Joints.LIST:
 		check((Joints.LIST[id]["hint"] as String).length() <= 75, "hint " + id)

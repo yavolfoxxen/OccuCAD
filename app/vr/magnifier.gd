@@ -92,9 +92,9 @@ func _dress(n: MeshInstance3D, c: MeshInstance3D) -> void:
 	var m: ShaderMaterial = c.material_override
 	if from is ShaderMaterial:   # The section view is on.
 		m.set_shader_parameter("color", from.get_shader_parameter("color") if from.get_shader_parameter("color") != null else Color.WHITE)
-		m.set_shader_parameter("cut", from.get_shader_parameter("cut"))
-		if from.get_shader_parameter("inside") != null:
-			m.set_shader_parameter("inside", from.get_shader_parameter("inside"))
+		for k: String in ["cut", "cut2", "cut3", "half_size", "inside"]:
+			if from.get_shader_parameter(k) != null:
+				m.set_shader_parameter(k, from.get_shader_parameter(k))
 	else:
 		m.set_shader_parameter("color", from.albedo_color)
 		m.set_shader_parameter("image", from.albedo_texture)

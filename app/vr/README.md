@@ -60,7 +60,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **Angles.** The solver uses the directions of the lines. The user sees the angle at the intersection. If they are different, the interface sends `180 - (value)`. See `angle_command`.
 - **Repeat.** `_last` in `vr_root.gd` contains the last tool of the part and of the sketch. `_repeats()` finds the push of the button. The editors do not get that push.
 - **Variable from a measurement.** `measured()` in `part_measure.gd` gives the name and the value. The variable contains a number, not a link to the solid.
-- **Section view.** `section.gd` keeps the plane in the model. While it is on, the solids use a shader that removes the pixels in front of the plane. If the first visible surface is the back of a face, the ray came through the cut surface, so the shader makes it orange. `_find_body()` starts the ray at the plane.
+- **Section view.** `section.gd` keeps the planes in the model. `section_shape.gd` and the shader have the same rule for the types. While it is on, the solids use a shader that removes the pixels in front of the planes. If the first visible surface is the back of a face, the ray came through the cut surface, so the shader makes it orange. `_find_body()` examines only the visible parts of the ray.
 - **Magnifier.** `magnifier.gd` draws the meshes of the model again. The shader makes them larger around the pointer and keeps only a round field. It uses no second camera, so each eye gets the correct picture. While it is on, the headset draws the model two times.
 - **Files.** The Files panel saves `.vrcad` files, and reads and writes the files of other programs, in `files_dir`. [INTERFACE.md](../../docs/INTERFACE.md) has the list of types. `main.gd` sets this folder on the headset.
 - **File names.** `part_name()` gives the name of the current part, and the start scene keeps it with the automatic file. `_switches` has one record for each "open" and "new part", so Undo and Redo of these steps also change the name. `_signature()` compares the parts. If the name is not certain (`_sure`), the app asks before it replaces a file. `message()` shows a text with buttons.
@@ -141,6 +141,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `controller_model.gd`, `controllers/` | The models of the Quest 2 controllers. The buttons move, and the touched button has a different color. |
 | `wheel.gd`, `keypad.gd`, `table.gd`, `hand_panel.gd`, `help_panel.gd` | The panels |
 | `section.gd`, `magnifier.gd` | Section view (also "Cut at sketch") and magnifier |
+| `surface_check.gd`, `surface.gdshaderinc` | "Examine surface": stripes, curvature and angle. The clay uses the same shader code |
+| `section_shape.gd` | The types of the section view: one plane, a corner, a box |
 | `weight.gd` | The materials, the weight, and the mark at the centre of gravity |
 | `fit_check.gd` | "Examine fit": the colors and the list of overlaps and small gaps |
 | `pins.gd` | "Pins": the cut face of a divided solid, and the places of the pins. Also the places of the screws of a lid |
@@ -169,7 +171,10 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `surface_choice.gd` | "Raised" or "Cut" for "Wrap" and "Fill with pattern" |
 | `lid_tool.gd` | The rows of a lid with screws in the table, and the next type after a push |
 | `plate_editor.gd` | "Print plate", an added mode: the plate of the printer, the places of the solids, and what does not fit |
+| `apart_editor.gd` | "Apart", an added mode: the solids move apart, only in the view |
+| `apart_ways.gd` | The direction and the distance of each solid for "Apart", from the joints, the pins and the contacts |
 | `joint_editor.gd` | "Joint", an added mode: hinges and slides, the movement with the hand, and the red parts |
+| `joint_mover.gd` | "Play" and "Stop at contact" for a joint. It tries a position before the user sees it |
 | `thin_walls.gd` | "Find thin walls": the colors and the list of the smallest walls |
 | `supports.gd` | The colors of the faces that need support on a 3D printer |
 | `room.gd` | The real room behind the model (passthrough) |

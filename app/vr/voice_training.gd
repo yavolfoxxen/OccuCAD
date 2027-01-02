@@ -10,6 +10,7 @@ const ScanEditor := preload("res://cloud/scan_editor.gd")
 const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const MeshEditor := preload("res://mesh/mesh_editor.gd")
 const JointEditor := preload("joint_editor.gd")
+const ApartEditor := preload("apart_editor.gd")
 const PlateEditor := preload("plate_editor.gd")
 
 const FILE := "user://voice_training.cfg"
@@ -263,7 +264,7 @@ static func _phrases_of(set_: String) -> Dictionary:
 static func about(id: String) -> String:
 	if ABOUT.has(id):
 		return ABOUT[id]
-	for l: Dictionary in [SculptEditor.LIST, MeshEditor.LIST, ScanEditor.LIST, JointEditor.LIST, PlateEditor.LIST]:
+	for l: Dictionary in [SculptEditor.LIST, MeshEditor.LIST, ScanEditor.LIST, JointEditor.LIST, PlateEditor.LIST, ApartEditor.LIST]:
 		if l.has(id):
 			return l[id].get("hint", "")
 	return Actions.hint(id)
