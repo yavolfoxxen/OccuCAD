@@ -811,6 +811,11 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                         Geometry k = *best; alignTo(k, g); if (!g.cut) list.erase(list.begin() + (best - list.data())); moves.push_back({g.id, k, faceSig(b->second, n)});
                     }
                     for (auto& g : t.geos) if (g.extBody && !g.isSection()) {
+                        if (const Feature* q = d.find(g.extBody); q && q->type == "datum") {
+                            auto a = planes.find(q->id); if (a == planes.end()) { stepErr = "The construction object is lost"; continue; }
+                            auto k = datumGuide(q->p, a->second, r.datums[q->id].size, planes[f.id]); if (!k || k->type != g.type) { stepErr = "The construction object has no line on the sketch plane now"; continue; }
+                            moves.push_back({g.id, *k, {}}); continue;
+                        }
                         auto b = cur.bodies.find(g.extBody); if (g.isCorner()) { Corner c = movedCorner(g.corner, since(g.extBody)); if (b == cur.bodies.end() || !findCorner(b->second, c)) { stepErr = "A copied corner is lost"; continue; } moves.push_back({g.id, projectCorner(c, planes[f.id]), {}}); continue; }
                         int e = b == cur.bodies.end() ? 0 : findEdge(b->second, movedSig(g.ext, since(g.extBody))); if (!e) { stepErr = "A projected edge is lost"; continue; }
                         moves.push_back({g.id, projectEdge(b->second, e, planes[f.id]), edgeSig(b->second, e)});

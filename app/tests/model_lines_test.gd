@@ -80,6 +80,29 @@ func run() -> void:
 	check(2 in kinds(Vector2(0.1, 10.1)), "the snap finds the middle of an edge: %s" % [kinds(Vector2(0.1, 10.1))])
 	v.action("snap_middle")
 	check(not 2 in kinds(Vector2(0.1, 10.1)) and 128 in kinds(Vector2(0.1, 10.1)), "without the middle, the line stays: %s" % [kinds(Vector2(0.1, 10.1))])
+	# A construction axis on X = 50, and a construction point
+	v.exec({"cmd": "sketch.close"})
+	var at: int = first + 1
+	for f: Dictionary in v.state["features"]:
+		if f["type"] == "sketch":
+			at = int(f["id"])
+	for d: Dictionary in [{"kind": "axis", "from": [{"axis": "Y"}], "move": ["50", "0", "0"]}, {"kind": "point", "from": [[70, 5, 0]]}]:
+		var made: Dictionary = v.exec({"cmd": "feature.add", "type": "datum"}.merged(d))
+		v.exec({"cmd": "feature.move", "feature": made["feature"], "before": at})
+	await ready()
+	v.exec({"cmd": "sketch.open", "sketch": at})
+	await ready()
+	s.model.look()
+	s.model.find(Vector2(50.1, 3), 1.0, null)
+	check(s.model.hover != null and s.model.draw(v.U.Ribbons.new(), 0.1) == "Construction axis 1", "the name of the axis: %s" % [s.model.hover])
+	check(s.model.picture(0.1).v.size() > 0, "the construction objects have triangles")
+	var axis: Variant = s.model.take()
+	check(axis != null and int(axis["pos"]) == 0 and s.letter(axis) == "L", "the guide line of the axis: %s" % [axis])
+	s.model.look()
+	s.model.find(Vector2(70.1, 5), 1.0, null)
+	var spot: Variant = s.model.take() if s.model.hover != null else null
+	check(spot != null and (s.view.point_of(spot) as Vector2).distance_to(Vector2(70, 5)) < 1e-6, "the guide point: %s" % [spot])
+	check(128 in kinds(Vector2(50.1, 33)), "the snap finds the guide line: %s" % [kinds(Vector2(50.1, 33))])
 	v.action("snap_line")
 	v.action("snap_grid")
 	check(kinds(Vector2(0.1, 10.1)).is_empty(), "no snap: %s" % [kinds(Vector2(0.1, 10.1))])
@@ -115,7 +138,7 @@ func run() -> void:
 	v.exec({"cmd": "solid.set", "body": v.part.bodies.keys()[0], "hidden": true})
 	await ready()
 	s.model.look()
-	check(s.model.lines.is_empty(), "a hidden solid")
+	check(s.model.lines.size() == 2 and s.model.lines.all(func(l: Dictionary) -> bool: return l.has("datum")), "a hidden solid")
 	v.action("model_lines")
 	check(not s.model.on and s.model.picture(0.1) == null, "the geometry is hidden")
 	print("model_lines_test: %d checks, %d failures" % [count, fails])

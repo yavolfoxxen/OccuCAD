@@ -84,6 +84,8 @@ To add a feature:
 | Solids and clay stay separate until the export | The user can change a size or the clay at any time. |
 | The final combination uses triangles, not the grid | The grid makes sharp edges round. With triangles, the edges and the flat faces of the solids stay exact. |
 | The mask is a second grid with one byte for each value, and only near the surface | It uses half of the memory of the clay, and most clay has no mask. For a value far from the surface, the protection is the same as at the nearest surface. Thus a large brush leaves no clay above a protected area. |
+| "Pose" moves the triangles of the surface and then calculates the grid again | The parts can overlap, and the protected part stays exact. A movement of the grid values can fold them. |
+| "Repeat around an axis" puts near places together in one box, or changes them one after the other if the box is too large | One box gives an exactly equal result, but its size can be much larger than the brush. |
 | A stamp is a mesh that the library adds to the clay, not a grid of its own | It has the full resolution of the clay in each size and direction. |
 | The grid always has the full clay. The empty space is only a thickness and a list of openings | The empty space follows each change of the surface, and the user can fill the clay again. The app calculates the empty space for a view and for a file. |
 | The empty space uses the distance to the corners of the surface | The grid has distances only up to 4 steps. A wall can have more steps. |
@@ -399,6 +401,7 @@ A size can use the name of a measurement. The evaluator then measures on the sol
 - The items use the same references as a fillet or a sketch on a face.
 - An error shows when the user makes the object, not later in the calculation.
 - A change to a construction solid first writes the present solid into each feature that found it automatically. If not, these features would go to a different solid.
+- In a sketch, `extBody` of a guide line can also be the id of a `datum`. `datumGuide()` gives its position. If its type changes, for example from a line to a point, the sketch has an error.
 - Limits: no tangent plane to two balls, to a cone or a free face without a point. A construction plane has no angle from a second plane without a line.
 
 ## Grid boxes

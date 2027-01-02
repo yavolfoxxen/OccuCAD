@@ -216,6 +216,12 @@ surface_angle: set the limit for steep faces; change the smallest slope; how ste
 surface_check: show reflections on the surface; is this surface smooth; check the shape for bumps; draw zebra lines on it; find dents in the surface
 surface_type: show the bends in color; change from stripes to another view; color by steepness; switch the color map
 surface_way: use this face as the direction of the mold; set where the mold opens; measure the slope from this face
+complete_sketch: lock everything in the drawing for me; finish the constraints by yourself; fill in the dimensions i forgot; make the drawing fully defined; add all that is still free; fix the loose lines automatically
+size_arc_angle: how many degrees does the arc turn; set the sweep of the curve in degrees; dimension the opening of the arc
+size_arc_length: how long is the curve along its path; dimension the curved length; length measured around the bend
+size_axis_diameter: size across the spin axis; give the full width of the turned part; double the distance to the centre line
+size_far: measure to the outside of the circle; distance to the far side of the hole; use the outer side of the round
+size_gap: measure the wall between two holes; space between the circle and the line; distance to the close side of the hole
 [clay]
 clay_add: put more clay here; build it up; add some material; make more clay; grow it here; stick clay on; lay clay on top; draw with clay
 clay_coarser: make it faster; fewer details; it is too slow; lower the resolution; less detailed; bigger clay blocks; make the clay lighter for the computer; coarse clay
@@ -253,6 +259,26 @@ say_larger: increase the brush; make the brush larger; brush is too tiny; i need
 say_new: another sculpture; begin a new one; fresh clay; give me a new ball of clay; i want to start from the beginning; new lump; start fresh; next sculpture
 say_remove: carve it away; scrape it off; take some off; dig a hole; cut into the clay with the brush; scoop it out; remove material here; eat away the clay; less clay here; carve here
 say_smaller: decrease the brush; make the brush smaller; brush is too big; i need a fine brush; thinner brush; tiny brush; shrink the brush; smaller tool; brush down
+clay_build: build up the muscles; add a layer on the surface; make a strip of clay; more mass here; fill it and raise it; add a flat layer; make the cheek fuller
+clay_scrape: scrape the bumps off; shave it down; take the high spots away; make clean planes; plane the surface; polish the hard surface; grind it
+clay_nudge: push the skin sideways; smear the surface; move the surface a little; drag the surface along; make folds in the cloth; slide the clay over
+clay_texture: make it look like skin; rough surface; add scales like a dragon; rock surface; make it look like bark; give it a grainy look; lizard skin
+clay_pattern: choose another texture; which patterns are there; change the surface pattern; different scales; select the kind of texture; other texture please
+clay_line: make a straight arm; draw a straight piece of clay; clay pipe between two points; make a horn; branch of a tree; make a leg; connect two points with clay
+clay_steady: my hand shakes; help me draw a clean line; make my stroke stable; lazy brush; smooth my hand movement; stabilize the brush
+clay_around: copy it around the center; like a flower; same thing on all sides; potter wheel; make petals; repeat it in a circle; symmetric like a star
+clay_shell: make armor from this area; clothes for the figure; make a helmet on the head; cover that fits exactly; peel a layer off; copy the painted area as a new piece
+clay_mask_shrink: make the mask tighter; less mask at the edge; reduce the protected area; pull the mask border in; protect a bit less
+clay_mask_soft: make the mask edge blurry; fade the border of the mask; softer transition of the mask; feather the mask; smooth the mask edge
+clay_pose: bend the arm; turn the head; move the leg; lift the arm up; change the posture; move everything that is free; rotate the unprotected part
+clay_bend: make the whole thing curved; bend everything like a banana; arch the body; curve the whole sculpture; make a bow out of it
+clay_stretch: make it longer; make it taller; squash the whole thing; shorter in one direction; pull everything longer; make the figure slimmer and higher
+clay_twist_all: twist the whole sculpture; wring it like a towel; make a spiral out of the whole thing; turn the top against the bottom; twisted vase
+clay_taper: make the top thinner; narrow end; thinner towards the top; like a cone at the end; make one end smaller; wider at the bottom
+clay_divide: make two pieces; separate the head from the body; cut it in two and keep both; split it for printing; two halves please; keep both sides of the cut
+say_carve: carve into it; dig out a layer; take layers away; hollow out this spot; remove a strip
+say_fill: fill the dents; close the small holes in the surface; fill the gaps; level out the low spots; fill up the scratches
+say_sharpen: make the details crisper; bring the details back; more contrast in the surface; stronger wrinkles; enhance the details
 [mesh]
 mesh_point: select corners; pick points; point mode; choose the vertices; work with points; select single points; i want to move a corner
 mesh_edge: pick edges; edge mode; select lines; choose the edge lines; work with edges; select the border lines; lines of the mesh

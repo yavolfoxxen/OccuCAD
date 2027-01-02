@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The commands "sketch.*".
 #include "session_util.h"
+#include "datum.h"
+#include "edge_dims.h"
 #include "measures.h"
 namespace vrcad {
 // ---------------------------------------------------------------- Evaluator
@@ -29,7 +31,10 @@ const Session::SolidEdges& Session::solidEdges(bool all) {
     if (at == r->steps.end() || !r->planes.count(active_)) { if (e.sketch != active_ || e.all != all) clear(); return e; }
     const gp_Ax3& p = r->planes.at(active_);
     std::map<int, TopoDS_Shape> shown; for (auto& [id, s] : at->second) if (!doc_.solids.value(std::to_string(id), json::object()).value("hidden", false)) shown[id] = s;
+    std::vector<std::pair<int, Geometry>> built;   // The visible construction objects before the sketch
+    for (auto& f : doc_.features) { if (f.id == active_) break; if (f.type == "datum" && !f.suppressed && !flag(f.p, "hidden")) if (auto g = guideOf(f.id)) built.push_back({f.id, *g}); }
     auto same = [&] {
+        if (built.size() != e.built.size() || !std::equal(built.begin(), built.end(), e.built.begin(), [](auto& a, auto& b) { return a.first == b.first && a.second.type == b.second.type && std::equal(a.second.v, a.second.v + 4, b.second.v, [](double x, double y) { return std::fabs(x - y) < 1e-9; }); })) return false;
         if (e.sketch != active_ || e.all != all || e.bodies.size() != shown.size() || e.plane.Location().Distance(p.Location()) > 1e-9 || !e.plane.Direction().IsEqual(p.Direction(), 1e-12) || !e.plane.XDirection().IsEqual(p.XDirection(), 1e-12)) return false;
         for (auto& [id, s] : shown) if (auto it = e.bodies.find(id); it == e.bodies.end() || !it->second.IsSame(s)) return false;
         return true;
@@ -41,7 +46,12 @@ const Session::SolidEdges& Session::solidEdges(bool all) {
         for (auto& [id, s] : e.bodies) for (auto& [n, g] : projectEdges(s, p, on)) { g.id = kSolidId + (int)e.geos.size(); e.geos.push_back(std::move(g)); e.source.push_back({id, n}); }
         if (!e.geos.empty()) break;
     }
-    return e;
+    for (auto& [id, k] : built) { Geometry g = k; g.id = kSolidId + (int)e.geos.size(); e.geos.push_back(g); e.source.push_back({id, 0}); }
+    e.built = std::move(built); return e;
+}
+std::optional<Geometry> Session::guideOf(int id) {
+    auto r = result(); auto a = r->planes.find(id), on = r->planes.find(active_); const Feature* f = doc_.find(id); if (!f || a == r->planes.end() || on == r->planes.end()) return {};
+    auto s = r->datums.find(id); return datumGuide(f->p, a->second, s == r->datums.end() ? 0 : s->second.size, on->second);
 }
 const std::vector<Area>& Session::areasNow(const std::shared_ptr<const Sketch>& s) {   // The interface asks for the areas, then makes a feature from them. Thus calculate them one time.
     if (areas_.first != s) { areas_.second = sketchAreas(*s, basePlane("XY")); areas_.first = s; }
@@ -113,6 +123,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         json h = json::array();
         for (auto& x : f->sketch->snap(pt(c.at("point")), c.value("radius", 2.0), num(c, "mask", 511), c.value("grid", 0.0), has ? &anchor : nullptr, &list)) {
             const int n = x.ref.geo - kSolidId, m = x.geo2 - kSolidId;   // Not negative: an edge of a solid
+            if (n >= 0 && !solid->source[n].second && solid->geos[n].type == Geo::Line && (x.ref.pos != Edge || x.kind == SnapMid)) continue;   // The ends and the middle of a construction line have no function.
             json r = jr(x.ref); r["kind"] = x.kind; if (x.geo2 && m < 0) r["geo2"] = x.geo2;
             if (n >= 0) { r["geo"] = 0; r["body"] = solid->source[n].first; r["edge"] = solid->source[n].second; }
             if (m >= 0) { r["body2"] = solid->source[m].first; r["edge2"] = solid->source[m].second; }
@@ -154,6 +165,12 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     auto lock = [&](const Geometry& g) { fixGeo(s, g); };
     // Gives the guide line for an edge of a solid. It makes the copy if the sketch does not have it. 0: the edge does not exist.
     auto copyOf = [&](int body, int edge) {
+        if (isDatum(doc_, body)) {
+            for (auto& f : doc_.features) { if (f.id == active_) return 0; if (f.id == body) break; }
+            for (auto& g : s.geos) if (g.extBody == body && !g.cut) return g.id;
+            auto k = guideOf(body); if (!k) return 0;
+            k->id = s.nextId++; k->construction = true; k->extBody = body; s.geos.push_back(*k); lock(*k); now.reset(); return k->id;
+        }
         auto r = result(); auto at = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& k) { return k.first == active_; });
         if (at == r->steps.end() || !r->planes.count(active_)) return 0;
         auto b = at->second.find(body); if (b == at->second.end()) return 0;
@@ -357,11 +374,12 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     }
     else if (op == "constrain") {
         Con t = conFrom(text(c, "type")); std::string e = text(c, "expr");
-        const bool dim = t >= Con::Distance && t != Con::Lock, reference = dim && flag(c, "reference"); if (reference) e.clear(); else if (dim && e.empty()) bad("Give a value for the dimension");
+        const bool dim = isDimension(t), reference = dim && flag(c, "reference"); if (reference) e.clear(); else if (dim && e.empty()) bad("Give a value for the dimension");
         if (t == Con::Distance && num(c.value("a", json::object()), "pos") == Edge && num(c.value("b", json::object()), "pos") == Edge)
             if (const Geometry *g = s.geo(ref(c, "a").geo), *h = s.geo(ref(c, "b").geo); g && h && g->type != Geo::Line && h->type != Geo::Line && g->type != Geo::Point && h->type != Geo::Point
                 && std::hypot(g->v[0] - h->v[0], g->v[1] - h->v[1]) > 1e-6) bad("This constraint cannot use the selected geometry");
         Ref ra = ref(c, "a"), rb = ref(c, "b");
+        if (t >= Con::Gap) { auto line = [&](Ref r) { const Geometry* g = s.geo(r.geo); return r.pos == Edge && (r.geo < 0 || (g && g->type == Geo::Line)); }; auto single = [&](Ref r) { const Geometry* g = s.geo(r.geo); return r.pos != Edge || (g && g->type == Geo::Point); }; if (rb.geo && (line(ra) || (single(rb) && !line(rb)))) std::swap(ra, rb); }   // The line or the circle is the second one.
         if (ra.geo && ra.geo == rb.geo && ra.pos == rb.pos) bad("This constraint cannot use the selected geometry");   // The same element two times
         if (t == Con::Tangent && ra.pos == Edge && rb.pos == Edge) {   // Two curves with a common end: the end is where they touch.
             const Geometry *g = s.geo(ra.geo), *h = s.geo(rb.geo);
@@ -369,23 +387,32 @@ json Session::sketchCmd(const std::string& op, const json& c) {
             if (!any && g && h && (g->type == Geo::Spline || h->type == Geo::Spline)) bad("A spline can only be tangent at its end. Connect the two ends first, or select the end point");
         }
         int id = s.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); s.cons.back().reference = reference; SolveResult r = s.solve(v);
+        if (!reference && (!r.ok || r.redundant.size() > oldRedundant)) {   // A size that the app made goes away.
+            Sketch q = *old; if (const auto gone = q.dropWeak(s.cons.back(), v); !gone.empty()) { const int n = q.addConstraint(t, ra, rb, ref(c, "c"), dim ? e : ""); if (const SolveResult z = q.solve(v); z.ok && z.redundant.size() <= oldRedundant) { s = q; id = n; r = z; out["removed"] = gone; } }
+        }
         if (const bool known = r.ok ? r.redundant.size() > oldRedundant : !r.conflicting.empty(); known && dim && flag(c, "or_reference")) {   // The sketch controls this size already.
             if (const auto l = against(r); !l.empty()) out["with"] = l;
-            s = *old; id = s.addConstraint(t, ref(c, "a"), ref(c, "b"), ref(c, "c")); s.cons.back().reference = true; r = s.solve(v); out["reference"] = true;
+            s = *old; id = s.addConstraint(t, ra, rb, ref(c, "c")); s.cons.back().reference = true; r = s.solve(v); out["reference"] = true;
         }
         if (!r.ok) refuse(r);
         if (r.redundant.size() > oldRedundant) bad("The sketch already has this constraint");
         now = r;
         out["constraint"] = id;
+    } else if (op == "complete") {
+        std::set<int> ids; if (c.contains("ids")) for (auto& i : c["ids"]) ids.insert(i.get<int>());
+        struct Limit { Limit() { Sketch::mostEquations = 2000; } ~Limit() { Sketch::mostEquations = 0; } } limit;
+        const auto q = s.complete(v, ids, c.value("constraints", true), c.value("sizes", true)); if (!q.result.ok) refuse(q.result);
+        if (q.constraints.empty() && q.sizes.empty()) bad(q.result.dof ? "The app finds no more constraints or sizes" : "The sketch is complete");
+        out["constraints"] = q.constraints; out["sizes"] = q.sizes; out["dof"] = q.result.dof; now = q.result;
     } else if (op == "set_value") {
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || it->expr.empty()) bad("Select a dimension");
-        it->expr = text(c, "expr"); if (it->expr.empty()) bad("Give a value for the dimension");
+        it->expr = text(c, "expr"); it->weak = false; if (it->expr.empty()) bad("Give a value for the dimension");
     } else if (op == "reference") {   // Only shows the size, or controls it again.
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || (it->expr.empty() && !it->reference)) bad("Select a dimension");
         if (const bool on = flag(c, "on"); on != it->reference) {
-            it->reference = on; it->expr.clear(); if (!on) { it->name.clear(); it->expr = s.control(*it); }
+            it->reference = on; it->weak = false; it->expr.clear(); if (!on) { it->name.clear(); it->expr = s.control(*it); }
             SolveResult r = s.solve(v); if (!r.ok) refuse(r); if (!on && r.redundant.size() > oldRedundant) bad("The sketch already has this constraint"); now = r;
         }
     } else if (op == "name_size") {

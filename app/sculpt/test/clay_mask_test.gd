@@ -121,8 +121,8 @@ func run() -> void:
 	wait(e)
 	# Stamps
 	e.action("clay_tip")
-	check(ui.buttons.size() == 4, "three shapes and a new stamp")
-	(ui.buttons[3][1] as Callable).call()
+	check(ui.buttons.size() == 8, "three shapes, four basic shapes and a new stamp")
+	(ui.buttons[7][1] as Callable).call()
 	check(e.tip == e.STAMP and e.stamps.size() == 1 and "stamp" in e.prompt(), "the only solid is the stamp: " + e.prompt())
 	e.put_stamp(Transform3D(Basis.from_scale(Vector3.ONE * 8.0), Vector3(0, 0, 30)))
 	wait(e)
@@ -154,8 +154,8 @@ func run() -> void:
 	var t: Transform3D = e._stamp_pose(Transform3D(Basis.IDENTITY, Vector3(5, 5, 5)), 3.0)
 	check(t.origin.distance_to(Vector3(0, 30, 0)) < 0.1 and t.basis.z.normalized().y > 0.99 and is_equal_approx(t.basis.x.length(), 3.0) and t.basis.determinant() > 0.0, "direction of the surface: %s" % t)
 	e.action("clay_tip")
-	check(ui.buttons.size() == 6 and "Letter" in ui.buttons[3][0], "the stamp is in the list")
-	(ui.buttons[5][1] as Callable).call()
+	check(ui.buttons.size() == 10 and "Letter" in ui.buttons[7][0], "the stamp is in the list")
+	(ui.buttons[9][1] as Callable).call()
 	t = e._stamp_pose(Transform3D(Basis.IDENTITY, Vector3(5, 5, 5)), 3.0)
 	check(t.origin == Vector3(5, 5, 5) and t.basis.is_equal_approx(Basis.from_scale(Vector3.ONE * 3.0)), "direction of the hand")
 	for i in 7:

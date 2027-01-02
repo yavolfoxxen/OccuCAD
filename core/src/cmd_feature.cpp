@@ -3,6 +3,7 @@
 #include "session_util.h"
 #include "screw_joint.h"
 #include "datum.h"
+#include "edge_dims.h"
 namespace vrcad {
 // The movement of a body in one step. A transform makes no faces, so the search for the feature goes through it.
 static gp_Trsf movedAt(const Result& r, size_t n, int body) {
@@ -132,7 +133,7 @@ json Session::faceHandle(int body, int face) {
         };
         axis(s); double want = flat ? at2.x * n2.x + at2.y * n2.y : now.radius, sign = 1; if (turn && flat) { want = (at2.x - q.x) * u.x + (at2.y - q.y) * u.y; sign = u.x * n2.x + u.y * n2.y > 0 ? 1 : -1; }
         const Geometry* g = nullptr; for (auto& x : s.geos) if (!g && !x.construction && std::fabs(place(x, true) - want) < 1e-4) g = &x;
-        if (g) for (auto& x : s.cons) if (x.type == Con::Distance || x.type == Con::DistanceX || x.type == Con::DistanceY || x.type == Con::Radius || x.type == Con::Diameter) {
+        if (g) for (auto& x : s.cons) if (isLength(x.type)) {
             double old; std::string e; if (!evalExpr(x.expr, v, old, e)) continue;
             Sketch t = s; const double d = std::max(0.01, std::fabs(old) * 1e-3); char b[40]; std::snprintf(b, sizeof b, "%.12g", old + d);
             for (auto& y : t.cons) if (y.id == x.id) y.expr = b;

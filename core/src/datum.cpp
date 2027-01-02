@@ -284,6 +284,18 @@ void datumCheck(const json& p) {   // Of a file or a command
     datumKind(p); const json& l = p.at("from"); if (!l.is_array() || l.empty() || l.size() > kMostFrom) bad("The construction object is not correct");
     for (auto& x : l) { if (!x.is_object()) bad("The construction object is not correct"); if (x.contains("body") && !x.contains("corner") && !x.contains("edge") && !x.contains("face")) bad("The construction object is not correct"); if (x.contains("face") && sig(x["face"]).kind == 11 && (!x.contains("o") || !x.contains("x"))) bad("The construction object is not correct"); }
 }
+std::optional<Geometry> datumGuide(const json& p, const gp_Ax3& a, double size, const gp_Ax3& sketch) {
+    const gp_Vec n(a.Direction()), up(sketch.Direction()), x(sketch.XDirection()), y(sketch.YDirection());
+    gp_Pnt o = a.Location(); gp_Vec d = n; Geometry g; g.type = Geo::Point; const int kind = datumKind(p);
+    if (kind == 0) {
+        d = n.Crossed(up); if (d.Magnitude() < kFlat) return {};
+        const gp_Vec w = d.Normalized().Crossed(n); o.Translate(w * (gp_Vec(o, sketch.Location()).Dot(up) / w.Dot(up)));   // In the plane, to the nearest position on the sketch plane
+    }
+    const gp_Vec at(sketch.Location(), o); const double u = at.Dot(x), v = at.Dot(y); if (std::hypot(u, v) > 1e6) return {};
+    g.v[0] = g.v[2] = u; g.v[1] = g.v[3] = v; if (kind == 2) return g;
+    double s = d.Dot(x), t = d.Dot(y); const double l = std::hypot(s, t), half = std::max(size, 100.0) / 2; if (l < kFlat) return g;   // An axis across the sketch is a point.
+    s *= half / l; t *= half / l; g.type = Geo::Line; g.v[0] = u - s; g.v[1] = v - t; g.v[2] = u + s; g.v[3] = v + t; return g;
+}
 FaceInfo datumFace(const gp_Ax3& a) {
     FaceInfo i; i.planar = true; i.kind = "plane"; const gp_Pnt o = a.Location(); const gp_Dir n = a.Direction(), x = a.XDirection(); i.origin = {o.X(), o.Y(), o.Z()}; i.normal = {n.X(), n.Y(), n.Z()}; i.xdir = {x.X(), x.Y(), x.Z()}; return i;
 }

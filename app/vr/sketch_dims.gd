@@ -4,7 +4,8 @@ extends RefCounted
 
 const U := preload("util.gd")
 const SketchView := preload("sketch_view.gd")
-const NAMES := {"distance": "Distance", "distance_x": "Distance in X", "distance_y": "Distance in Y", "radius": "Radius", "diameter": "Diameter", "angle": "Angle"}
+const DimensionTypes := preload("dimension_types.gd")
+const NAMES := DimensionTypes.NAMES
 const BUTTONS := ["dim"]
 
 var ui: Node3D
@@ -57,7 +58,7 @@ func press(_k: String, a: String) -> void:
 	var k: Dictionary = found[2]
 	var form: Dictionary = found[1].formula(k)
 	var e: String = form["value"]
-	var unit := "\u00b0" if k["type"] == "angle" else "mm"
+	var unit := DimensionTypes.unit(k["type"])
 	for v: Dictionary in ui.state.get("variables", []):
 		if v["name"] == e:   # The dimension has a name. A new value changes the variable, so that all sizes with it follow.
 			ui.ask_live("Value of %s" % e, str(v["expr"]), func(t: String) -> Dictionary: return {"cmd": "var.set", "name": e, "expr": t}, unit)

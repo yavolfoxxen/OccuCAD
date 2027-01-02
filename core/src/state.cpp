@@ -43,10 +43,10 @@ bool sameGeo(const Geometry& a, const Geometry& b) {
     for (size_t i = 0; i < a.outline.size(); ++i) if (!std::equal(a.outline[i].begin(), a.outline[i].end(), b.outline[i].begin(), b.outline[i].end(), same)) return false;
     return a.pace == b.pace && a.ring == b.ring;
 }
-json conState(const Constraint& k) { return {{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}, {"reference", k.reference}, {"name", k.name}}; }
+json conState(const Constraint& k) { return {{"id", k.id}, {"type", kCon[(int)k.type]}, {"a", jr(k.a)}, {"b", jr(k.b)}, {"c", jr(k.c)}, {"expr", k.expr}, {"value", k.value}, {"reference", k.reference}, {"weak", k.weak}, {"name", k.name}}; }
 bool sameCon(const Constraint& a, const Constraint& b) {
     auto ref = [](Ref x, Ref y) { return x.geo == y.geo && x.pos == y.pos; };
-    return a.id == b.id && a.type == b.type && ref(a.a, b.a) && ref(a.b, b.b) && ref(a.c, b.c) && a.expr == b.expr && a.value == b.value && a.reference == b.reference && a.name == b.name;
+    return a.id == b.id && a.type == b.type && ref(a.a, b.a) && ref(a.b, b.b) && ref(a.c, b.c) && a.expr == b.expr && a.value == b.value && a.reference == b.reference && a.weak == b.weak && a.name == b.name;
 }
 // True if the sketch has no curves, or if a curve has an end that touches no other curve. Then sketchFace cannot make a shape,
 // and the slow test is not necessary. This is the usual condition while the user draws. connect() in kernel.cpp uses the same ends.

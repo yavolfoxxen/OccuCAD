@@ -29,7 +29,8 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
-| `18` | `screws`, a fillet with `radius2`, a `linear` with `count2`, `both` or `full`, a pattern with `skip`, `measures`, or `views` |
+| `20` | `screws`, `measures`, or `views`. `screws` also in an inserted part |
+| `18` | A sketch with a guide line or a guide point of a `datum`. A sketch with a constraint type from 18 to 22. A fillet with `radius2`, a `linear` with `count2`, `both` or `full`, or a pattern with `skip`. Also in an inserted part |
 | `17` | A `datum`, a feature or a sketch that uses one, or a solid with `frame` |
 | `16` | A `remove`, also in an inserted part |
 | `15` | An expression with `floor`, `ceil`, `round`, `min` or `max`, or a `gear` with `mate`, `helix`, `herringbone`, `rack` or `bevel`, or a joint with `gear` where one of the two joints is a `slide`, also in an inserted part |
@@ -142,7 +143,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | `w` | Only for a spline, optional: for each part between two points, the parameter length divided by the distance of the points. Without it, all values are 1. |
 | `ring` | Only for a spline, optional: `true` if the spline is closed. Its first and last points have the same position, and the curve is smooth there. |
 | `tx`, `o` | Only for a text, with `t` = 1 (the base line): the words, and the outline of the letters. The drawing of an SVG file also has them, but without words. The format is that of `outline` in [INTERFACE.md](INTERFACE.md#sketch-commands). The file contains the shapes, so a part does not change if a different app version has a different font. |
-| `xb`, `xe` | Only for a copied model edge: the body, and the edge in the format of `edge_sigs`. If `xe` is a face (`k` is 10 or more), the geometry is a line where the sketch plane cuts this face. |
+| `xb`, `xe` | Only for a copied model edge: the body, and the edge in the format of `edge_sigs`. If `xe` is a face (`k` is 10 or more), the geometry is a line where the sketch plane cuts this face. If `xb` is a `datum`, the geometry follows this construction object, and `xe` has no function. |
 | `xk` | Only for a copied model edge after a trim: 1 if the start is free, 2 if the end is free, 3 for the two ends. For a line, `p` then has the two ends of the full edge. |
 | `xb`, `xc` | Only for a copied corner: the body, and the corner. A corner is `{"a": edge, "b": edge, "p": [x, y, z]}`: two edges that end there, and the last position. |
 
@@ -164,6 +165,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | `r` | Six numbers: geometry and position of `a`, `b` and `c`. [INTERFACE.md](INTERFACE.md#the-vrcad-node) has the positions. |
 | `e` | The expression of a dimension, or an empty text |
 | `v` | The last value |
+| `weak` | `true` for a size of "Complete sketch". An old app ignores it. |
 | `ref`, `n` | Only for a reference dimension: `true`, and its name (optional). `e` is then empty. The solver ignores the dimension. |
 
 | `t` | Type | `t` | Type |
@@ -177,6 +179,9 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | 6 | `tangent` | 14 | `angle` |
 | 7 | `equal` | 15 | `lock` |
 | 16 | `rotated`. `v` is the angle of the copy in degrees. | 17 | `shifted`. `v` is the number of steps from the initial curve. |
+| 18 | `gap` | 19 | `far` |
+| 20 | `axis_diameter` | 21 | `arc_length` |
+| 22 | `arc_angle` | | |
 
 ## Rules for changes
 

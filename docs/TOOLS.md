@@ -46,7 +46,7 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Dimension | Sets a length, distance, diameter, radius or angle. | Select one or two elements. For one element, then pull the trigger on an empty area. Type the value. | Dimension or Constrain > Dimension | "dimension", "measure", "size", "constrain" |
+| Dimension | Sets a length, distance, diameter, radius or angle, also from the edge of a circle. | Select one or two elements. For one element, then pull the trigger on an empty area. Type the value. | Dimension or Constrain > Dimension | "dimension", "measure", "size", "constrain" |
 | Horizontal | Makes a line horizontal, or puts two points at the same height. | Select a line or two points. | Constrain > Horizontal | "horizontal" |
 | Vertical | Makes a line vertical, or puts one point above the other. | Select a line or two points. | Constrain > Vertical | "vertical" |
 | Parallel | Gives two lines the same direction. | Select two lines. | Constrain > Parallel | "parallel" |
@@ -243,7 +243,7 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Solid snap | The snap also finds the edges, corners and hole centers of the solid. A point there makes a guide line that follows the solid. | Hand panel > Snap types | "solid snap" |
 | Snap types | Turns each type of snap on or off. The switches stay set. | Hand panel | "snap types", "snap settings", "kinds of snap" |
 | One type of snap | Turns this type on or off: point, middle, centre, quarter point, intersection, tangent, perpendicular, parallel, line, level, grid, scan or picture. | Hand panel > Snap types | The name and "snap", for example "tangent snap" or "grid snap" |
-| Model geometry | Shows the lines, corners, middles and centres of the model in a sketch, in violet. Select them, or snap to them. A selected element becomes a guide line that follows the solid. | Push A for a short time in a sketch, or Hand panel > Snap types | "model geometry", "show model", "hide model" |
+| Model geometry | Shows the lines, corners, middles and centres of the model in a sketch, in violet, and the construction objects, in blue-green. Select them, or snap to them. A selected element becomes a guide line that follows the solid or the construction object. | Push A for a short time in a sketch, or Hand panel > Snap types | "model geometry", "show model", "hide model" |
 | Lock view | Turns the sketch to you and stops its rotation. The same control unlocks the view. | Push the thumbstick of the second hand in, or use the hand panel | "lock view", "unlock view" |
 | Select | Stops the tool, so that you can select elements. | Push B | "select", "pointer tool" |
 | Continue | Goes to the next step of a tool in the part. In a sketch, it completes a spline or opens the number pad for a size. | A in the part. Push the thumbstick in, in the part or in a sketch. | "okay", "accept", "next" |
@@ -261,6 +261,12 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Measure many elements | Shows the full length of the edges, or the full area of the faces. | Select three or more edges, or three or more faces | |
 | Measure between two elements | Shows the shortest distance and the angle. For a round item, it also shows the distance from its centre. A line in the view shows the distance. | Select two faces, two edges, or one of each | |
 | Make variable | Makes a variable with the measured value. It uses the distance, or the angle if the two elements touch. | Select one or two elements. Push "Make variable" on the hand panel. Change the name if necessary, and push OK. | "make variable", "save measurement" |
+| Complete sketch | Adds the constraints and sizes that are missing. The sketch does not move. If you add a different size later, the app removes one of its own sizes. | Push "Complete sketch" on the hand panel. With selected curves, it uses only these. Look at the new items. Thumbstick left or right: only constraints, only sizes. Trigger: keep them. B: remove them. | "complete sketch", "complete the sketch", "auto constrain", "automatic dimensions", "add missing sizes" |
+| Nearest edge | Sets the distance from the nearest edge of a circle or an arc, for example the wall between a hole and a side. | Start "Dimension". Select a circle, then a line, a point or a second circle. Thumbstick left or right: nearest edge, centre, farthest edge. Pull the trigger. Type the value. | "nearest edge", "near edge", "closest edge", "wall size" |
+| Farthest edge | The same, from the farthest edge. | As for "Nearest edge". | "farthest edge", "far edge" |
+| Diameter to axis | Sets the full diameter of a shape for "Revolve". | Start "Dimension". Select a point or a line, then a guide line or an axis. Thumbstick left or right: diameter. Pull the trigger. Type the value. | "diameter to axis", "diameter to the axis", "axis diameter" |
+| Arc length | Sets the length along an arc. | Start "Dimension". Select an arc, then pull the trigger on an empty area. Thumbstick left or right: radius, diameter, angle, length. Pull the trigger. Type the value. | "arc length", "length of the arc" |
+| Arc angle | Sets the angle between the two ends of an arc. | As for "Arc length". | "arc angle", "angle of the arc" |
 | Reference | Makes a dimension that only shows its size, in parentheses, for example "(12.5)". It does not control the sketch. The same command makes the dimension control the sketch again. | Select a dimension, a line, a circle or two elements. Push "Reference" on the hand panel, or say the name. If the sketch already sets a size, "Dimension" makes a reference automatically. | "reference", "reference dimension", "show size" |
 | Name a dimension | Gives a name to a dimension of a sketch. Other sizes can use the name. If the dimension has a name, this changes the name in all sizes. | Select one dimension in the sketch. Push "Make variable" on the hand panel. Type the name, and push OK. | "name dimension", "make variable" |
 | Standard views | Turns the model to show the front, back, left, right, top, bottom or a corner. | Point to a side or a corner of the small cube above the hand panel. Pull the trigger. | "front view", "back view", "left view", "right view", "top view", "bottom view", "corner view" |
@@ -370,7 +376,7 @@ These tools are on the wheel while you sculpt. To start, select "Sculpture" in t
 | Twist | Turns the clay around the direction of the pointer. Push A to change the direction. | Shape > Twist | "twist", "swirl" |
 | Flatten | Makes the surface flat. The first contact gives the plane. | Shape > Flatten | "flatten", "flat" |
 | Cut clay | Cuts the clay at a plane. Move the plane with your hand and pull the trigger. Push A to select the other side. | Shape > Cut clay | "cut clay", "cut" |
-| Smooth clay | Makes the surface below the brush smooth. | Smooth clay | "smooth clay", "smooth" |
+| Smooth clay | Makes the surface below the brush smooth. Push A to sharpen: hills become higher and hollows deeper. | Smooth clay | "smooth clay", "smooth" |
 | Add solid to clay | Adds a copy of a solid to the clay. The solid does not change. "Add with a mask" also protects the area of this solid. | Solids > Add solid to clay | "add solid to clay", "add solid" |
 | Hollow | Makes an empty space in the clay. Type the thickness of the wall. Select it again to fill the clay. If the grid of the clay is too large for the wall, the app proposes finer clay. | Solids > Hollow | "hollow", "make hollow" |
 | Cut solid from clay | Cuts the shape of a solid out of the clay. The app asks for the space around the solid, for example 0.2 mm for a printed part. | Solids > Cut solid from clay | "cut solid from clay", "cut solid", "subtract" |
@@ -391,12 +397,30 @@ These tools are on the wheel while you sculpt. To start, select "Sculpture" in t
 | Mask | Protects the clay below the brush. Protected clay is dark, and the brushes and "Smooth all" do not change it. Push A to remove the mask with the brush. | Brush > Mask | "mask", "protect" |
 | Invert mask | Protects the free area, and makes the protected area free. | Brush > Invert mask | "invert mask", "invert" |
 | Grow mask | Makes the protected area larger by three steps of the grid. | Brush > Grow mask | "grow mask", "larger mask" |
-| Shape of the tip | Selects the tip of "Clay": ball, cube, cylinder or your own stamp. "My shape" makes a stamp from a solid. Pull the trigger one time for each stamp. The list keeps the last five stamps. | Brush > Shape of the tip | "shape of the tip", "tip", "change tip", "stamp", "my shape" |
+| Shape of the tip | Selects the tip of "Clay": ball, cube, cylinder, cone, ring, capsule, half ball or your own stamp. The last five make one shape for each pull. "My shape" makes a stamp from a solid. Pull the trigger one time for each stamp. The list keeps the last five stamps. | Brush > Shape of the tip | "shape of the tip", "tip", "change tip", "stamp", "my shape" |
 | Clear mask | Removes the full mask. | Brush > Clear mask | "clear mask", "remove mask" |
+| Build up | Adds layers that follow the surface. It fills hollows first. Push A to carve layers away. | Brush > Surface > Build up | "build up", "build", "add layers" |
+| Scrape | Removes the hills of an area. The plane follows the surface. Push A to fill only the hollows. | Brush > Surface > Scrape | "scrape", "scrape clay", "polish" |
+| Texture | Adds a pattern to the surface. Push A to press the pattern in. The size of the pattern follows the size of the brush. | Brush > Surface > Texture | "texture", "add texture" |
+| Pattern of the texture | Selects the pattern: bumps, scales, plates with cracks, stone, or an even layer. | Brush > Surface > Pattern of the texture | "pattern of the texture", "pattern" |
+| Nudge | Pushes the surface in the direction of your hand. | Brush > Surface > Nudge | "nudge", "push the surface", "smear" |
+| Line of clay | Makes a straight tube. Hold the trigger at the start and release it at the end. Change the size of the brush during the pull for a different size at the end. Start near the end of the last line to continue it. Push A to remove clay. | Brush > More > Line of clay | "line of clay", "straight line", "tube" |
+| Steady stroke | The brush follows your hand slowly, for clean lines. Select it again to stop. | Brush > More > Steady stroke | "steady stroke", "steady", "steady hand" |
+| Repeat around an axis | Makes each change at 2 to 16 places around the vertical axis of the clay. Select it again to stop. | Brush > More > Repeat around an axis | "repeat around an axis", "repeat around", "radial symmetry" |
+| Shell from the mask | Makes a new sculpture from the area with the mask, for example armor or a cover. Type the thickness. | Brush > More > Shell from the mask | "shell from the mask", "make shell", "make armor" |
+| Smaller mask | Makes the protected area smaller by three steps of the grid. | Brush > More > Smaller mask | "smaller mask", "shrink mask" |
+| Softer mask | Makes the border of the mask wider. "Pose" then gives a softer joint. | Brush > More > Softer mask | "softer mask", "soft mask", "blur mask" |
+| Pose | Moves and turns all clay without the mask. Hold the trigger: a copy follows your hand. Release the trigger to move the clay. | Sculpture > Deform > Pose | "pose", "pose clay", "move free clay" |
+| Bend clay | Bends all of the clay. Select the long direction and type the angle. An angle below 0 bends to the other side. | Sculpture > Deform > Bend clay | "bend clay", "bend" |
+| Stretch clay | Makes the clay longer or shorter in one direction. Type the factor. | Sculpture > Deform > Stretch clay | "stretch clay", "stretch" |
+| Twist all | Twists all of the clay. Select the axis and type the angle. | Sculpture > Deform > Twist all | "twist all" |
+| Taper clay | Makes the far end of the clay smaller or larger. Type its size as a factor. | Sculpture > Deform > Taper clay | "taper clay", "taper" |
+| Divide clay | Makes two sculptures with a plane. Move the plane with your hand and pull the trigger. You continue with the near side. Push A to select the other side. | Sculpture > Deform > Divide clay | "divide clay", "divide", "split clay" |
 
 These functions are not on the wheel. Say them while you sculpt:
 
 - "remove clay", "remove" or "erase": the brush removes clay.
+- "carve" or "carve clay": "Build up" removes layers. "fill hollows" or "fill the hollows": "Scrape" fills hollows. "sharpen" or "sharpen details": "Smooth clay" makes details stronger.
 - "larger brush" or "smaller brush" (also "larger", "bigger", "smaller"): changes the size of the brush.
 - "size of the brush" or "brush size": type or say the radius.
 - "delete sculpture", "delete", "delete clay", "delete all" or "clear all": deletes this sculpture. Undo gives it back.
