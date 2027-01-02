@@ -96,6 +96,14 @@ section_whole: the bolt should not be cut
 surface_angle: which slope is too flat
 surface_type: i want different colors for the surface check
 surface_way: the mold pulls out this way
+divide: put five points evenly on this arc
+even: make the gaps between the holes the same
+free_pull: let me move it even if it has a size
+middle_line: a line halfway between both sides
+same_centre: these circles should share their middle
+sketch_sizes: show every number in this drawing
+touch_circle: a circle that fits against three lines
+touch_line: a line along the top of both wheels
 [clay]
 say_larger: make the brush bigger; the brush is too small
 clay_smooth: make it smoother; take the bumps off
