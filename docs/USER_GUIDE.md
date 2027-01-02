@@ -1080,14 +1080,29 @@ To start:
 To change the shape:
 
 1. Move the thumbstick left or right to select points, edges or faces.
-2. Point to an element and pull the trigger. It becomes orange. Pull the trigger on more elements to add them. To select a group, start in an empty area, hold the trigger and move the pointer through the elements. Push B to select nothing.
+2. Point to an element and pull the trigger. It becomes orange. Pull the trigger on more elements to add them. Pull it two times quickly to select the full loop of points, edges or faces. Do this again to remove the loop. To select a group, start in an empty area, hold the trigger and move the pointer through the elements. Push B to select nothing.
 3. Hold the trigger on an element and move your hand. The element follows. Hold the grip for slow, exact movements. Hold A for full steps.
 4. While you hold the trigger, move the thumbstick left or right to permit only X, only Y, only Z, or straight out. Push the thumbstick in to type the distance.
-5. For new geometry, select a tool on the wheel. "Extrude" pulls new sides out of a face. "Loop cut" adds an edge around the shape. Move your hand to change the result, and pull the trigger to accept it.
+5. For new geometry, select a tool on the wheel. "Extrude" pulls new sides out of a face. "Loop cut" adds an edge around the shape. Move your hand to change the result, and pull the trigger to accept it. "Knife" cuts a face from point to point. "Slide" moves edges or points along the surface.
 6. Push X for undo and Y for redo.
 7. Select "Finish mesh".
 
 For a round shape, start with a box and select "Smooth surface". The app then calculates a round surface from the points. A small number of points is sufficient. "Sharp edge" keeps an edge sharp. "Soft movement" also moves the points near the selection.
+
+If you know Blender:
+
+| Blender | This app |
+|---|---|
+| Alt and click | Pull the trigger two times quickly |
+| Ctrl and click | Select the two ends, then "Select path" |
+| C | "Select with ball" |
+| Ctrl R | "Loop cut" |
+| K | "Knife" |
+| G, two times | "Slide" |
+| Alt S | Move the selection, and push the thumbstick until "straight out" shows |
+| S, Z, 0 | "Scale elements" for only Z, with 0 % |
+| To Circle | "Make circle" |
+| Poke Faces | "Point in face" |
 
 A mesh must be closed, or it is not a solid. Open edges are red. "Show open edges" selects them. "Close holes" closes all holes, and "Fill" closes one hole.
 

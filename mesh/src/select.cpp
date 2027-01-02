@@ -61,7 +61,10 @@ void selectLoop(const Mesh& m, Selection& s) {
         selectRing(m, e); for (auto& k : e.edges) for (int g : t.edges.at(k)) if (m.faces[(size_t)g].size() == 4) s.faces.insert(g);
         return;
     }
-    if (s.kind != Kind::Edge) return;
+    if (s.kind == Kind::Point) {
+        Selection e; e.kind = Kind::Edge; for (auto& [k, f] : t.edges) if (s.points.count(k.first) && s.points.count(k.second)) e.edges.insert(k);
+        if (e.edges.empty()) throw Error("Select two adjacent points"); selectLoop(m, e); const auto p = pointsOf(m, e); s.points.insert(p.begin(), p.end()); return;
+    }
     std::vector<Edge> start(s.edges.begin(), s.edges.end());
     for (const Edge& e0 : start) for (int way = 0; way < 2; ++way) {
         Edge e = e0; int at = way ? e.second : e.first;

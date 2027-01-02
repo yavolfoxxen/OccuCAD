@@ -2,7 +2,7 @@
 #include "mesh_node.h"
 #include <algorithm>
 #include <godot_cpp/core/class_db.hpp>
-using occumesh::Affine; using occumesh::Edge; using occumesh::Error; using occumesh::Face; using occumesh::Hit; using occumesh::Kind; using occumesh::Mover; using occumesh::Selection; using occumesh::Topology; using occumesh::V;
+using occumesh::Affine; using occumesh::Edge; using occumesh::Element; using occumesh::Error; using occumesh::Face; using occumesh::Hit; using occumesh::Kind; using occumesh::Mover; using occumesh::Selection; using occumesh::Topology; using occumesh::V;
 using namespace occumesh;
 namespace godot {
 namespace {
@@ -43,7 +43,7 @@ void VrMesh::_bind_methods() {
 Dictionary VrMesh::exec(const Dictionary& c) {
     const Selection was = sel_; const String cmd = c.get("cmd", "");
     // For the log. These commands come in each frame, or they only read the mesh, so they have no signal.
-    if (cmd != "pick" && cmd != "selection" && cmd != "get" && cmd != "move.to" && cmd != "loop.lines" && cmd != "bevel.most") emit_signal("command_started", cmd);
+    if (cmd != "pick" && cmd != "selection" && cmd != "get" && cmd != "move.to" && cmd != "loop.lines" && cmd != "bevel.most" && cmd != "circle.radius" && cmd != "select.sphere") emit_signal("command_started", cmd);
     try { Dictionary r = run(cmd, c); r["ok"] = true; return r; }
     catch (const std::exception& e) { sel_ = was; Dictionary d; d["ok"] = false; d["error"] = text(e.what()); emit_signal("command_failed", cmd, d["error"]); return d; }
 }
@@ -59,7 +59,7 @@ Dictionary VrMesh::run(const String& cmd, const Dictionary& c) {
     if (cmd == "get") return data(mesh_);
     if (cmd == "keep") { kept_ = mesh_; keptSel_ = sel_; return r; }                                       // For the preview of a tool
     if (cmd == "back") { mover_.reset(); mesh_ = kept_; sel_ = keptSel_; checked_ = false; return r; }
-    if (cmd == "kind") { sel_ = converted(mesh_, sel_, kindOf(c.get("kind", "face"))); return r; }
+    if (cmd == "kind") { const Kind was = sel_.kind; sel_ = converted(mesh_, sel_, kindOf(c.get("kind", "face"))); if (sel_.kind != was) picks_.clear(); return r; }
     if (cmd == "pick") {
         const Hit h = pick(mesh_, kindOf(c.get("kind", nameOf(sel_.kind))), v(c.get("from", Vector3())), v(c.get("direction", Vector3(0, 0, -1))), num("angle", 0.03)); if (!h) return r;
         r["item"] = h.item; r["edge"] = Vector2i(h.edge.first, h.edge.second); r["at"] = g(h.at); r["distance"] = h.distance; PackedVector3Array p;
@@ -71,8 +71,9 @@ Dictionary VrMesh::run(const String& cmd, const Dictionary& c) {
     if (cmd == "select") {   // mode: "toggle", "add", "remove" or "replace"
         const String mode = c.get("mode", "toggle"); if (mode == "replace") sel_.clear();
         auto put = [&](auto& s, auto i) { if (mode == "remove" || (mode == "toggle" && s.count(i))) s.erase(i); else s.insert(i); };
-        if (sel_.kind == Kind::Edge) { const Edge e = edge(c); if (!Topology(mesh_).edges.count(e)) throw occumesh::Error("Point to an edge"); put(sel_.edges, e); }
-        else { const int i = (int)num("item", -1); if (i < 0 || i >= (int)(sel_.kind == Kind::Point ? mesh_.points.size() : mesh_.faces.size())) throw occumesh::Error("Point to the mesh"); put(sel_.kind == Kind::Point ? sel_.points : sel_.faces, i); }
+        if (sel_.kind == Kind::Edge) { const Edge e = edge(c); if (!Topology(mesh_).edges.count(e)) throw occumesh::Error("Point to an edge"); put(sel_.edges, e); if (sel_.edges.count(e)) picks_.push_back({-1, e}); }
+        else { const int i = (int)num("item", -1); if (i < 0 || i >= (int)(sel_.kind == Kind::Point ? mesh_.points.size() : mesh_.faces.size())) throw occumesh::Error("Point to the mesh"); put(sel_.kind == Kind::Point ? sel_.points : sel_.faces, i); if ((sel_.kind == Kind::Point ? sel_.points : sel_.faces).count(i)) picks_.push_back({i}); }
+        if (picks_.size() > 2) picks_.erase(picks_.begin());
         r["count"] = (int64_t)sel_.size(); return r;
     }
     if (cmd == "select.sphere") { selectSphere(mesh_, sel_, v(c.get("center", Vector3())), num("radius", 1), c.get("mode", "add") != Variant("remove")); r["count"] = (int64_t)sel_.size(); return r; }
@@ -83,7 +84,20 @@ Dictionary VrMesh::run(const String& cmd, const Dictionary& c) {
     if (cmd == "select.shrink") { selectShrink(mesh_, sel_); return r; }
     if (cmd == "select.linked") { selectLinked(mesh_, sel_); return r; }
     if (cmd == "select.open") { selectOpen(mesh_, sel_); r["count"] = (int64_t)sel_.size(); return r; }
-    if (cmd == "select.loop") { if (sel_.kind == Kind::Point) throw occumesh::Error("Select an edge or a face first"); selectLoop(mesh_, sel_); return r; }
+    if (cmd == "select.loop") {
+        if (!c.has("from")) { selectLoop(mesh_, sel_); return r; }
+        Element at; if (sel_.kind == Kind::Edge) { at.edge = edge(c); if (!Topology(mesh_).edges.count(at.edge)) throw occumesh::Error("Point to an edge"); } else { at.item = (int)num("item", -1); if (at.item < 0 || at.item >= (int)(sel_.kind == Kind::Point ? mesh_.points.size() : mesh_.faces.size())) throw occumesh::Error("Point to the mesh"); }
+        const Selection l = loopAt(mesh_, sel_.kind, at, v(c.get("from", Vector3())), v(c.get("direction", Vector3(0, 0, -1)))); const bool add = c.get("mode", "add") != Variant("remove");
+        auto put = [&](auto& s, auto& o) { for (auto& i : o) if (add) s.insert(i); else s.erase(i); }; put(sel_.points, l.points); put(sel_.edges, l.edges); put(sel_.faces, l.faces); return r;
+    }
+    if (cmd == "select.flat") { selectFlat(mesh_, sel_, num("angle", 5)); return r; }
+    if (cmd == "select.corners") { selectCorners(mesh_, sel_, num("angle", 30)); return r; }
+    if (cmd == "select.border") { selectBorder(mesh_, sel_); return r; }
+    if (cmd == "select.path") {   // Between the last two elements that the user selected, or between the only two
+        std::vector<Element> p; for (auto& e : picks_) if (sel_.kind == Kind::Point ? sel_.points.count(e.item) : sel_.kind == Kind::Face ? sel_.faces.count(e.item) : sel_.edges.count(e.edge)) p.push_back(e);
+        if (p.size() < 2 && sel_.size() == 2) { p.clear(); for (int i : sel_.kind == Kind::Point ? sel_.points : sel_.faces) p.push_back({i}); if (sel_.kind == Kind::Edge) { p.clear(); for (auto& e : sel_.edges) p.push_back({-1, e}); } }
+        if (p.size() < 2) throw occumesh::Error("Select two elements"); selectPath(mesh_, sel_, p[0], p[1]); return r;
+    }
     if (cmd == "select.ring") { if (sel_.kind != Kind::Edge) throw occumesh::Error("Select an edge first"); selectRing(mesh_, sel_); return r; }
     if (cmd == "selection") {   // The middle, the direction and the box of the selection
         const auto p = pointsOf(mesh_, sel_); if (p.empty()) return r; V m, n, lo = mesh_.points[(size_t)*p.begin()], hi = lo; for (int i : p) { const V q = mesh_.points[(size_t)i]; m += q; for (int a = 0; a < 3; ++a) { lo[a] = std::min(lo[a], q[a]); hi[a] = std::max(hi[a], q[a]); } }
@@ -94,6 +108,7 @@ Dictionary VrMesh::run(const String& cmd, const Dictionary& c) {
         if (sel_.kind == Kind::Edge) r["sharp"] = std::all_of(sel_.edges.begin(), sel_.edges.end(), [&](const Edge& e) { return mesh_.sharp.count(e) > 0; }); return r;
     }
     if (cmd == "loop.lines") { Array all; for (auto& l : loopCutLines(mesh_, edge(c), (int)num("cuts", 1), num("position", 0.5))) { PackedVector3Array p; for (auto& q : l) p.push_back(g(q)); all.push_back(p); } r["lines"] = all; return r; }
+    if (cmd == "circle.radius") { r["value"] = circleRadius(mesh_, sel_); return r; }
     if (cmd == "bevel.most") { r["value"] = largestBevel(mesh_, sel_); return r; }
     if (cmd == "move.begin") {
         if (sel_.empty()) throw occumesh::Error("Select one element or more"); if (mover_) throw occumesh::Error("A movement operates now"); before_ = mesh_; mover_ = std::make_unique<Mover>(mesh_, sel_, num("radius", 0), axis, v(c.get("grab", Vector3())));
@@ -123,6 +138,11 @@ Dictionary VrMesh::run(const String& cmd, const Dictionary& c) {
         const V first = m.points[(size_t)e.first]; const size_t old = m.points.size(); loopCut(m, s, e, cuts, p);
         for (auto& k : o.edges) if (k != e && k.second < (int)old && Topology(m).edges.count(k)) { V q = first; q[axis] = -q[axis]; Selection x; loopCut(m, x, k, cuts, length(m.points[(size_t)k.first] - q) < length(m.points[(size_t)k.second] - q) ? p : 1 - p); s.edges.insert(x.edges.begin(), x.edges.end()); break; }
     }
+    else if (cmd == "slide") r["value"] = slide(m, s, v(c.get("grab", Vector3())), v(c.get("to", Vector3())), num("part", -1), axis);
+    else if (cmd == "knife") { const Edge e = c.has("edge") ? edge(c) : Edge{-1, -1}; const int i = (int)num("item", -1); if (i < 0 && e.first < 0) throw occumesh::Error("Point to an edge"); r["point"] = knife(m, s, (int)num("from", -1), i, e, num("position", 0.5), axis); r["changed"] = m.faces != mesh_.faces; }
+    else if (cmd == "circle") circle(m, s, num("radius", 1));
+    else if (cmd == "poke") poke(m, s);
+    else if (cmd == "split.triangles") splitTriangles(m, s);
     else if (cmd == "connect") occumesh::connect(m, s);
     else if (cmd == "divide") divide(m, s);
     else if (cmd == "cut") planeCut(m, s, v(c.get("point", Vector3())), v(c.get("normal", Vector3(0, 0, 1))));
@@ -147,6 +167,7 @@ Dictionary VrMesh::run(const String& cmd, const Dictionary& c) {
     else if (cmd == "smooth") { const int n = (int)num("levels", 1); if (m.triangles() * 6 > 40000) throw occumesh::Error("The mesh would have too many faces"); m = smoothed(m, std::clamp(n, 1, 2)); const Kind k = s.kind; s = {}; s.kind = k; }
     else throw occumesh::Error("Unknown command");
     if (m.points.size() > 100000) throw occumesh::Error("The mesh would have too many points");
+    if (m.faces != mesh_.faces) picks_.clear();
     mesh_ = std::move(m); sel_ = std::move(s); checked_ = false; return r;
 }
 Dictionary VrMesh::get_state() {
