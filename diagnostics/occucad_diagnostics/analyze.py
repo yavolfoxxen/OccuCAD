@@ -215,6 +215,7 @@ def messages(lines):
         if not m and re.match(r"(\[\d+\]|GDScript backtrace)", text):   # Lines of a call list
             continue
         row = found.setdefault((kind, text), {"kind": kind, "text": text, "place": "", "count": 0, "first": l["time"]})
+        row["last"] = l["time"]
         row["count"] += 1
         row["last"] = l["time"]
         last[l["pid"]] = row
@@ -279,8 +280,28 @@ def examine(files):
          "exits": exits(files.get("exits.txt", "")), "headset_frames": vrapi(lines, our_processes(lines)),
          "memory_mb": round(int(m[1]) / 1024) if (m := re.search(r"TOTAL PSS:\s+(\d+)", files.get("memory.txt", ""))) else 0,
          "ended": "No process found" in files.get("memory.txt", "")}   # The app did not run when the report was made.
-    r["problems"] = problems(r)
+    r["problems"] = problems(newest(r))
     return r
+
+
+def newest(r):
+    """Only the results of the newest version in the log. A later version possibly corrected the problems of an earlier one."""
+    if not r["sessions"]:
+        return r
+    version = r["sessions"][-1]["version"]
+    n = len(r["sessions"])
+    while n and r["sessions"][n - 1]["version"] == version:
+        n -= 1
+    if n == 0:
+        return r
+    begin = r["sessions"][n]["start"]
+
+    def later(rows, key):   # The Android log has no year.
+        new_year = lambda t: (t[:2] == "01") - (t[:2] == "12")
+        return [x for x in rows if (d := new_year(x[key]) - new_year(begin[5:])) == 2 or d != -2 and x[key] >= begin[5:]]
+
+    return {**r, "sessions": r["sessions"][n:], "exits": [e for e in r["exits"] if e["time"] >= begin], "crashes": later(r["crashes"], "time"),
+            "messages": later(r["messages"], "last"), "headset_frames": later(r["headset_frames"], "time")}
 
 
 def _hand(text):
@@ -452,6 +473,8 @@ def summary(r, missing=()):
     o += [f"- App: {r['app_version'] or 'not known'}", f"- Headset: {r['model'] or 'not known'}, Android {r['android'] or 'not known'}, system {r['system'] or 'not known'}"]
     o += ([f"- Memory of the app at the time of the report: {r['memory_mb']} MB"] if r["memory_mb"] else []) + [""]
     o += ["## Problems", ""]
+    if len({s["version"] for s in r["sessions"]}) > 1:
+        o += [f"Only for the newest version, {r['sessions'][-1]['version']}. The tables below also have earlier versions.", ""]
     if r["problems"]:
         o += [f"{i}. {p}" for i, p in enumerate(r["problems"], 1)]
     elif r["sessions"] or r["headset_frames"]:
@@ -482,11 +505,14 @@ def summary(r, missing=()):
         seen = {(b["hand"], b["button"]) for b in r["sessions"][-1]["buttons"]}
         if seen:
             o += ["Buttons touched without a push, newest start:", ""] + _table(["Hand", "In the log", "Not in the log"], [[h, *(", ".join(n for b, n in BUTTONS.items() if ((h, b) in seen) == yes) for yes in (True, False))] for h in ("left", "right")])
-    pulls = [p for s in r["sessions"] for p in s["pulls"]]
-    if pulls:
-        o += ["## Movement of the pointer during a pull of the trigger", "", f"Number of pulls: {len(pulls)}", ""]
-        o += _table(["Distance", "Usual (mm)", "Maximum (mm)", "More than 3 mm"], [[name, f"{statistics.median(d):.1f}", f"{max(d):.1f}", sum(x > 3 for x in d)]
-                                                                                 for name, d in (("In the sketch", [p["sketch_mm"] for p in pulls]), ("In the headset", [p["headset_mm"] for p in pulls]))])
+    pulls = {}
+    for s in r["sessions"][::-1]:
+        pulls.setdefault(s["version"], []).extend(s["pulls"])
+    if any(pulls.values()):
+        o += ["## Movement of the pointer during a pull of the trigger", ""]
+        o += _table(["Version", "Pulls", "Distance", "Usual (mm)", "Maximum (mm)", "More than 3 mm"],
+                    [[v, len(p), name, f"{statistics.median(d):.1f}", f"{max(d):.1f}", sum(x > 3 for x in d)]
+                     for v, p in pulls.items() if p for name, d in (("In the sketch", [x["sketch_mm"] for x in p]), ("In the headset", [x["headset_mm"] for x in p]))])
     modes = [m for s in r["sessions"] for m in s["modes"]]
     if modes:
         o += ["## Clay, mesh and scan", ""] + _table(["Mode", "Start", "End", "Longest frame at the start (ms)", "Seconds after the start"], [[m["mode"], m["start"], m["end"][11:], "" if m["ms"] is None else m["ms"], m["after"]] for m in modes[-30:]])

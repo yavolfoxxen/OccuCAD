@@ -162,6 +162,19 @@ class Analysis(unittest.TestCase):
         r = analyze.examine({"app-log.txt": text.replace("Pause", "Command: undo") + later, "exits.txt": ends})
         self.assertIn("A signal of the system", r["problems"][0])
 
+    def test_only_the_newest_version(self):
+        start = "%sT10:00:00  Start of version %s on Quest 2, OpenXR on\n"
+        line = "%s 10:00:05.000 1 2 I VrApi   : FPS=70/72,Stale=20,Stale2/5/10/max=0/0/0/20,App=1.18ms,LCnt=1(DR72,LM0)\n"
+        error = "%s 10:00:06.000 1 2 E godot   : ERROR: Something\n"
+        both = lambda new: analyze.examine({"app-log.txt": start % ("2026-12-31", "1.1.0") + start % ("2027-01-01", new), "logcat.txt": line % "12-31" + error % "12-31"})
+        r = both("1.2.0")
+        self.assertEqual((r["problems"], len(r["headset_frames"])), ([], 1))
+        self.assertIn("Only for the newest version, 1.2.0", analyze.summary(r))
+        self.assertEqual(len(both("1.1.0")["problems"]), 2)
+        text = start % ("2026-12-30", "1.1.0") + start % ("2026-12-31", "1.2.0")
+        r = analyze.examine({"app-log.txt": text, "logcat.txt": line % "12-30" + error % "12-30" + line % "01-01" + error % "01-01"})
+        self.assertEqual(len(r["problems"]), 2)   # An error that comes again stays in the list.
+
     def test_modes(self):
         text = ("2027-01-01T10:00:00  Mode clay: start\n2027-01-01T10:00:00  Command: clay.ball\n2027-01-01T10:00:01  Clay: ball 90 ms\n"
                 "2027-01-01T10:00:02  Start of mode clay: longest frame 1500 ms\n2027-01-01T10:05:00  Mode clay: end\n2027-01-01T10:06:00  Mode mesh: start\n")
@@ -281,8 +294,8 @@ class Connection(unittest.TestCase):
         self.assertNotIn("pull of the trigger", analyze.summary(analyze.examine({"app-log.txt": text})))
         text += "".join(f"2027-01-01T10:00:0{n}  Trigger movement: {a} mm in the sketch, {b} mm in the headset\n" for n, a, b in ((1, "0.50", "1.00"), (2, "2.00", "4.00"), (3, "5.00", "10.00")))
         out = analyze.summary(analyze.examine({"app-log.txt": text}))
-        self.assertIn("| In the sketch | 2.0 | 5.0 | 1 |", out)
-        self.assertIn("| In the headset | 4.0 | 10.0 | 2 |", out)
+        self.assertIn("| 0.15.0 | 3 | In the sketch | 2.0 | 5.0 | 1 |", out)
+        self.assertIn("| 0.15.0 | 3 | In the headset | 4.0 | 10.0 | 2 |", out)
         source = HERE / "../app/vr/sketch_editor.gd"
         if source.exists():
             self.assertIn('"Trigger movement: %.2f mm in the sketch, %.2f mm in the headset"', source.read_text(encoding="utf-8"))
