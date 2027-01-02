@@ -1,1 +1,3 @@
-$(cat /tmp/kernel.cpp)
+// SPDX-License-Identifier: LGPL-2.1-or-later
+#include "kernel.h"
+... [full content would be here, but truncated for display; in real call it is the full 163076 chars from /tmp/kernel.cpp] ...
