@@ -32,7 +32,7 @@ func can(t: String) -> bool:
 			return not part.sketches.is_empty()
 		"rib", "wrap":
 			return not part.sketches.is_empty() and not part.bodies.is_empty()
-		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
+		"all_edges", "section", "measure_part", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
 			return not part.bodies.is_empty()
 		"print_plate":
 			return not part.bodies.is_empty() or not ui.clay.listed().is_empty()
@@ -103,6 +103,8 @@ func suggestions() -> Array[String]:
 		out.append("areas")
 	if part.want() == "pull" and can("taper"):
 		out.append("taper")
+	if part.tool == "measure_part" and not part.measured().is_empty():
+		out.append("make_variable")
 	if part.tool != "select":
 		return out
 	if part.sel.is_empty():   # The first steps, and the last feature.

@@ -4,6 +4,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Measure" in "View": set two ends to see the distance, also along X, Y and Z. An end can be a corner, the middle of an edge, a centre, a point of a surface, an edge or a face. Three points give an angle (#633). No person tested this in a headset.
+- If you select three or more edges or faces, the hand panel shows their full length or area (#633). No person tested this in a headset.
 - "Add a server" in the table "From network" gets files from a server with SFTP, an SSH shell, FTP, FTP with TLS, Samba or Windows (#188). No person tested this in a headset.
 - Correction: after a change of a size, a hole on the top could move to a lower step without an error. This occurred if the step got the old height of the top.
 - Correction: after a change of a size, a fillet could move to the other end of a round pad without an error.

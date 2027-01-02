@@ -257,6 +257,10 @@
 			"{body: 0, edges: [], faces: [], path_edges: []}"
 		]
 	},
+	"measure_part": {
+		"asked": [],
+		"features": []
+	},
 	"mirror3d": {
 		"asked": [],
 		"features": [

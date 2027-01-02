@@ -20,6 +20,8 @@ var _ahead_key := ""
 func _find(o: Vector3, d: Vector3) -> Variant:
 	var w: String = part.want()
 	match w:
+		"ends":
+			return part.own[part.tool].find(o, d)
 		"way":
 			return part.pipe.find(o, d, ui.main.low)
 		"points":
