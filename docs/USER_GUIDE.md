@@ -15,6 +15,7 @@ Buttons A and B are on the first hand. Buttons X and Y are on the second hand. I
 | Trigger | Set a point, select, or push a key on a panel |
 | B, hold | Open the tool wheel. Move the hand to a tool. Release B. |
 | B, push | Go back one step. If there is nothing to stop, the wheel opens and stays. |
+| A, short push | In a sketch: show or hide the geometry of the model |
 | A, hold | In a sketch: snap. In a pad or a pocket: stop at a face |
 | A, push | In the part: continue to the next step. If there is no tool, start the last tool again. |
 | Grip, hold | Slow, accurate pointer |
@@ -591,7 +592,18 @@ In a free view, the same thumbstick turns the model by 15 degrees. When you rele
 
 The pointer goes to near points automatically. To stop this, push "Auto snap" on the hand panel.
 
-In a sketch on a solid, the pointer also goes to the edges, corners and hole centers of the solid. If you set a point there, the app copies the edge as a guide line and connects the point to it. The guide line follows the solid. The pointer finds the edges on the sketch plane. If the plane has no edges, it finds all edges of the solids before the sketch. To stop this, push "Solid snap" on the hand panel.
+In a sketch on a solid, the pointer also goes to the edges, corners and hole centers of the solid. If you set a point there, the app copies the edge as a guide line and connects the point to it. The guide line follows the solid. The pointer finds the edges on the sketch plane. If the plane has no edges, it finds all edges of the solids before the sketch. To stop this, use the switch "Solid snap" in "Snap types".
+
+To turn one type of snap on or off, push "Snap types" on the hand panel. The switches are for points, middles, centres, quarter points, intersections, tangents, right angles, parallels, lines, level lines, the grid, the scan and the picture. The switches stay set. You can also say "tangent snap".
+
+To use all geometry of the model, push A for a short time. This shows the lines, corners, middles and centres of all visible solids before the sketch, in violet. The app shows them at a right angle to the sketch plane, also if they are above or below it. A line that is at a right angle to the plane is a point.
+
+1. Point to a violet element. The app shows its length or its diameter.
+2. Pull the trigger to select it. It becomes a guide line that follows the solid.
+3. Select a tool, for example "Dimension", "Tangent" or "Mirror". You can also start the tool first.
+4. Push A again to hide the geometry. The selected elements stay.
+
+While the geometry shows, the drawing tools also snap to it.
 
 1. Hold A to select a snap yourself. The app shows all the possible points.
 2. Move the thumbstick left or right to go to the next point.
@@ -604,6 +616,7 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 |---|---|
 | Blue line | The line can move. |
 | Green line | The line cannot move. |
+| Violet line | The line is from the model and follows it. |
 | Red constraint | The constraint is in conflict, or it is not necessary. Select it and delete it. After an error, the red constraints are those that do not agree with the last change. They stay red until the sketch changes. |
 
 - To move a point or a line, pull it with the trigger. To stop the pull and put it back, push B. To change the radius of a circle or an arc, pull its edge.

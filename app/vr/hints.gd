@@ -179,8 +179,6 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"again": "Starts the last tool again.",
 	"select": "Selects items.",
 	"select_all": "Selects all curves of the sketch.",
-	"auto_snap": "Finds points and lines near the pointer automatically.",
-	"solid_snap": "Finds the edges of the solid in a sketch.",
 	# Scan
 	"scan_sphere": "Selects points with a sphere in your hand.",
 	"scan_box": "Selects the points in a box.",

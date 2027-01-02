@@ -15,6 +15,7 @@ json geoState(const Geometry& g, bool free) {
     else for (size_t i = 0; i < g.pts.size(); ++i) add(i == 0 ? Start : i + 1 == g.pts.size() ? End : Knot + (int)i);
     json o = {{"id", g.id}, {"type", kGeo[(int)g.type]}, {"construction", g.construction}, {"free", free}, {"line", l}, {"points", p}};
     if (g.type == Geo::Circle || g.type == Geo::Arc) o["radius"] = g.v[2];
+    if (g.extBody) o["model"] = true;
     if (!g.outline.empty()) {   // For display: one polyline for each contour
         json all = json::array();
         for (auto& k : g.outline) {

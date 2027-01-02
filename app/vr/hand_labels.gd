@@ -189,6 +189,7 @@ func main_lines() -> PackedStringArray:
 		if SketchEditor.DRAW.has(s.tool):
 			l.append("Trigger: set a point")
 			l.append("%s, hold: snap" % a)
+			l.append("%s: %s the model" % [a, "hide" if s.model.on else "show"])
 			l.append("Thumbstick, push in: %s" % ("complete the curve" if s.tool == "spline" else "type the size"))
 			if s.tool == "polygon":
 				l.append("Thumbstick up or down: number of sides")
@@ -200,6 +201,7 @@ func main_lines() -> PackedStringArray:
 			l.append("Trigger: select, or pull to move")
 			l.append("Trigger on an empty area: box")
 			l.append("%s, hold: snap" % a)
+			l.append("%s: %s the model" % [a, "hide" if s.model.on else "show"])
 			if ui._last["sketch"] != "":
 				l.append("Thumbstick, push in: %s" % Actions.label(ui._last["sketch"]))
 		elif s.tool == "picture_sizes":

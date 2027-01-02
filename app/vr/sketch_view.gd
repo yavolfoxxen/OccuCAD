@@ -17,6 +17,8 @@ var boxes := {}          # Geometry id -> Rect2 around the line
 var types := {}          # Geometry id -> type
 var fixed := {}          # Geometry id -> true for geometry that cannot move
 var texts := {}          # Geometry id -> {text, lines} for a text. Its line in `lines` is the base line.
+var models := {}         # Geometry id -> true for a copy of an edge or a corner of a solid
+var under: U.Ribbons     # Lines below the sketch: the geometry of the model
 var guides := {}         # Geometry id -> true for construction geometry
 var points: Array[Dictionary] = []   # {geo, pos, p}
 var tags: Array[Dictionary] = []     # Constraint marks: {id, type, p, text}
@@ -110,6 +112,7 @@ func load_sketch(sk: Dictionary) -> void:
 	var was_text := texts
 	texts = {}
 	guides.clear()
+	models.clear()
 	fixed.clear()
 	points.clear()
 	var was_at := _at
@@ -130,6 +133,8 @@ func load_sketch(sk: Dictionary) -> void:
 		types[id] = g["type"]
 		if not g.get("free", int(sk.get("dof", 1)) != 0):
 			fixed[id] = true
+		if g.get("model", false):
+			models[id] = true
 		if g.get("construction", false):
 			guides[id] = true
 		if g.has("outline"):
@@ -326,6 +331,9 @@ func _line_of(g: int) -> PackedVector2Array:
 ## w is the line width in millimetres on the plane.
 func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = false) -> void:
 	var r := U.Ribbons.new()
+	if under != null:
+		r.v.append_array(under.v)
+		r.c.append_array(under.c)
 	var sel := {}
 	for s: Dictionary in selected:
 		if s.has("geo"):
@@ -333,7 +341,7 @@ func rebuild(w: float, selected: Array, dimmed: bool = false, show_ends: bool = 
 	var now := {}
 	for id: int in lines:
 		var s := sel.has("%d:0" % id)
-		var base := Color(0.55, 0.62, 0.72, 0.8) if dimmed else U.C_FULL if fixed.has(id) else U.C_FREE
+		var base := Color(0.55, 0.62, 0.72, 0.8) if dimmed else U.C_MODEL if models.has(id) else U.C_FULL if fixed.has(id) else U.C_FREE
 		var c := U.C_ACCENT if s else (Color(base.r, base.g, base.b, 0.6) if guides.has(id) else base)
 		var look := [lines[id], w * (1.7 if s else 1.0), c, guides.has(id), texts.get(id, {})]
 		var old: Array = _drawn.get(id, [])

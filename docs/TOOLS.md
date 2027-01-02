@@ -229,8 +229,11 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Undo | Removes the last step. The text tells what the step changed, for example "Undo: Fillet 2". | X on the second hand, or the hand panel. Hold X for many steps. | "undo" |
 | Redo | Does the removed step again. | Y on the second hand, or the hand panel. Hold Y for many steps. | "redo" |
 | Snap | Puts the pointer on a point, a line, a tangent point or the grid. | Hold A in a sketch. Move the thumbstick left or right for the next point, and up or down for the type. | |
-| Auto snap | Turns the automatic snap on or off. | Hand panel | "snap" |
-| Solid snap | The snap also finds the edges, corners and hole centers of the solid. A point there makes a guide line that follows the solid. | Hand panel (on or off) | "solid snap" |
+| Auto snap | Turns the automatic snap on or off. | Hand panel | "snap", "auto snap" |
+| Solid snap | The snap also finds the edges, corners and hole centers of the solid. A point there makes a guide line that follows the solid. | Hand panel > Snap types | "solid snap" |
+| Snap types | Turns each type of snap on or off. The switches stay set. | Hand panel | "snap types", "snap settings", "kinds of snap" |
+| One type of snap | Turns this type on or off: point, middle, centre, quarter point, intersection, tangent, perpendicular, parallel, line, level, grid, scan or picture. | Hand panel > Snap types | The name and "snap", for example "tangent snap" or "grid snap" |
+| Model geometry | Shows the lines, corners, middles and centres of the model in a sketch, in violet. Select them, or snap to them. A selected element becomes a guide line that follows the solid. | Push A for a short time in a sketch, or Hand panel > Snap types | "model geometry", "show model", "hide model" |
 | Lock view | Turns the sketch to you and stops its rotation. The same control unlocks the view. | Push the thumbstick of the second hand in, or use the hand panel | "lock view", "unlock view" |
 | Select | Stops the tool, so that you can select elements. | Push B | "select", "pointer tool" |
 | Continue | Goes to the next step of a tool in the part. In a sketch, it completes a spline or opens the number pad for a size. | A in the part. Push the thumbstick in, in the part or in a sketch. | "okay", "accept", "next" |

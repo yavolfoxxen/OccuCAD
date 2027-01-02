@@ -2,8 +2,7 @@
 # The panel on the second hand. It shows the next step, the commands that fit the selection, and "My tools": the favorites and the last used tools.
 extends "panel.gd"
 
-const FIXED := ["undo", "redo", "lock_view", "auto_snap", "solid_snap", "variables", "history", "help", "magnifier"]
-const TOGGLES := {"auto_snap": "Auto snap", "solid_snap": "Solid snap"}
+const FIXED := ["undo", "redo", "lock_view", "auto_snap", "snap_types", "variables", "history", "help", "magnifier"]
 const MOST := 7   # Commands for the selection.
 const KEY := 80.0  # Height of the row "My tools"
 var _key := ""
@@ -43,9 +42,6 @@ func show_state(prompt: String, bad: bool, fits: Array[String], flags: Dictionar
 		if id == "auto_snap":
 			it["text"] = "Auto snap"
 			it["icon"] = Actions.LIST["coincident"]["icon"]
-		elif id == "solid_snap":
-			it["text"] = "Solid snap"
-			it["icon"] = Actions.LIST["project"]["icon"]
 		else:
 			it["text"] = Actions.label(id)
 			it["icon"] = Actions.LIST[id]["icon"]
