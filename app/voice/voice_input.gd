@@ -33,6 +33,9 @@ const TEXT_NOT_CLEAR := "\"%s\" is not clear. Say it again."
 @export var tail_seconds := 0.25
 @export var threads := 2
 
+## What the model heard in the last sound without the list of words, for the voice training. Do not write it to the log.
+var heard := ""
+
 var _engine: RefCounted
 var _mic := Microphone.new()
 var _was_ready := false
@@ -143,6 +146,7 @@ func set_commands(phrases: Dictionary) -> void:
 
 func _begin(mode: String, rate: int, use_microphone: bool) -> void:
 	_mode = mode
+	heard = ""
 	_rate = rate
 	_use_microphone = use_microphone
 	_id += 1
@@ -268,6 +272,7 @@ func _read_results() -> void:
 		_note("Voice: loudest %.4f, noise %.4f, longest frame %d ms" % [_loud, _noise, _longest])
 		_busy = false
 		_after = 2.0
+		heard = r.get("heard", r.words)
 		if not r.ok:   # Only the number of words, because the words are private.
 			_note("Voice: refused with %d words" % r.words.split(" ", false).size())
 			if r.loss >= 0.0:

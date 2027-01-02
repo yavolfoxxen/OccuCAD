@@ -7,6 +7,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Save" of a part with a sculpture or a picture does not stop the picture of the headset (#571). No person tested this in a headset.
 - The first solid and the first save do not stop the picture, because the app prepares them at the start (#571). No person tested this in a headset.
 - The texts at X and Y tell which step Undo or Redo changes. If there is no step for Y, the app tells that X is Undo (#571). No person tested this in a headset.
+- "Did you mean...?": if the app does not know your words, it shows the tools with the nearest meaning. Push a tool, or say "okay". Pull the voice trigger to try again. No person tested this in a headset.
+- Voice training: say the words that the app shows, and the app learns how it hears your voice. The panel also tells what each tool does. You can train again only the words with problems, or one tool. Say "voice training", or push "Help", then "Voice". The app keeps only words, and no sound. No person tested this in a headset.
 - Voice in a sculpture: "delete sculpture", "new sculpture", "remove clay", "larger brush" and other new words. If you say a tool of the part, the app tells you to close the sculpture first. Before, it told only that the words are not clear. No person tested this in a headset.
 - Very large sculptures: if a stroke fills the memory for the clay, the app makes the clay less fine immediately, and not after the stroke. The stroke then continues, and a text shows the progress. This is also two times faster (#510). No person tested this in a headset.
 - A long stroke needs less memory.

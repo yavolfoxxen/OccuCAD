@@ -20,12 +20,18 @@ func message_rows() -> Array:
 	var foot: Array = []
 	var title := ""
 	title = _message["title"]
-	for l: String in ui.hand_panel._wrap(_message["text"], 730.0, 28):
-		rows.append([{"text": l, "w": 1.0}])
+	for t: String in str(_message["text"]).split("\n"):
+		for l: String in ui.hand_panel._wrap(t, 730.0, 28):
+			rows.append([{"text": l, "w": 1.0}])
 	var b: Array = _message["buttons"]
 	for i in b.size():
-		if b.size() > 4:   # A long list has one row for each answer.
-			rows.append([{"id": "answer:%d" % i, "text": b[i][0], "w": 1.0, "bg": b[i][2] if b[i].size() > 2 else U.C_KEY}])
+		var columns: int = _message.get("columns", 0)
+		if b.size() > 4 or columns > 0:   # A long list has one row for each answer, or for two of them.
+			var cell := {"id": "answer:%d" % i, "text": b[i][0], "w": 1.0 / maxi(1, columns), "bg": b[i][2] if b[i].size() > 2 else U.C_KEY}
+			if columns > 1 and i % columns > 0:
+				rows[-1].append(cell)
+			else:
+				rows.append([cell])
 			continue
 		foot.append({"id": "answer:%d" % i, "text": b[i][0], "w": 1.0 / b.size(), "align": 1, "bg": b[i][2] if b[i].size() > 2 else U.C_KEY})
 	return [title, rows, foot]

@@ -13,6 +13,7 @@ tests/sketch_tools_test
 tests/sketch_sizes_test
 tests/solid_sizes_test
 tests/voice_fields_test
+tests/voice_training_test
 tests/start_test
 cloud/test/cloud_node_test
 sculpt/test/clay_keep_test

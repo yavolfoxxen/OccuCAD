@@ -201,10 +201,12 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 	_build()
 	cad.connect("state_changed", _on_state)
 	cad.connect("model_changed", _on_model)
+	if not simulated:
+		spoken.training.read()
 	if voice != null:
 		voice.connect("result", spoken._on_voice)
 		voice.connect("partial", func(t: String) -> void: toast("\"%s\"" % t))
-		voice.connect("failed", func(t: String) -> void: toast(t, true))
+		voice.connect("failed", spoken._on_failed)
 		if voice.has_signal("listening_changed"):
 			voice.connect("listening_changed", spoken._on_listening)
 		if voice.has_signal("level"):
@@ -212,7 +214,7 @@ func setup(cad_node: Node, voice_node: Node = null) -> void:
 		if "auto_stop" in voice:   # The user holds the trigger, so a pause must not stop the microphone.
 			voice.auto_stop = false
 		if voice.has_method("set_commands"):
-			voice.set_commands(Actions.phrases(false))
+			voice.set_commands(spoken._phrases())
 	_on_state(cad.get_state())
 	part.load_bodies(state.get("bodies", []))
 	var c := ConfigFile.new()
@@ -541,6 +543,7 @@ func finish_for(id: String) -> void:
 		action("finish_sketch")
 
 func action(id: String) -> void:
+	spoken.training.used(id)
 	finish_for(id)
 	tick(0.5)
 	sketch.drop()   # A command during a pull is a different undo step.
@@ -1034,6 +1037,9 @@ func _on_help(id: String) -> void:
 				lesson.stop(true)
 			else:
 				_show_table("lessons")
+		"train":
+			help.visible = false
+			spoken.training.open()
 		"swap":
 			_swap()
 			help.show_page()
