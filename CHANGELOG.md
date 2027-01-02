@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- Correction: in a sketch, "Same point" on the ends of the two axes of an ellipse made the ellipse almost zero. Now the app refuses it.
+
 ## 0.24.0 (2027-01-02)
 
 - Correction: a chamfer or a fillet at the end of a screw thread does not stop the app (#560).
