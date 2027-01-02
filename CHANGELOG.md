@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- "OccuCAD diagnostics" 1.15.0: the report shows how often the user wanted to undo or redo without a step (#571).
+
 ## 0.24.0 (2027-01-02)
 
 - Correction: in a sketch, "Same point" on the ends of the two axes of an ellipse made the ellipse almost zero. Now the app refuses it.
