@@ -8,7 +8,7 @@ No person has tested the module in a headset. The limits for the Quest 2 are est
 
 | Folder | Contents |
 |---|---|
-| `sculpt/src/` | The library in C++. It does not use Godot. `clay.cpp` has the brushes and undo, `full.cpp` the functions for the full clay, `hollow.cpp` the empty space, `mask.cpp` the mask, `mesh.cpp` the surface, and `combine.cpp` the final combination. |
+| `sculpt/src/` | The library in C++. It does not use Godot. `clay.cpp` has the brushes and undo, `full.cpp` the functions for the full clay, `hollow.cpp` the empty space, `mask.cpp` the mask, `mesh.cpp` the surface, `levels.cpp` the levels for the display, `file.cpp` the file data, and `combine.cpp` the final combination. |
 | `sculpt/gdext/` | The node `VrClay`: commands and display |
 | `sculpt/tests/` | Tests of the library. `clay_tests bench` measures the speed. |
 | `app/sculpt/` | The sculpt mode for the headset (`sculpt_editor.gd`), the shader and the tests |
@@ -35,11 +35,11 @@ Positions and lengths are in millimetres, in the space of the node.
 | `ball` | `center`, `radius` | Adds a ball. This is not an undo step. |
 | `stroke.begin` | `tool` ("clay", "smooth", "inflate", "move", "flatten", "crease", "pinch", "twist", "mask"), `tip` ("ball", "cube", "cylinder"), `reverse`, `mirror`, `mirror_x` | Starts a stroke. `mirror` also does each change on the other side of the plane X = `mirror_x`. |
 | `stroke.move` | `pose` (`Transform3D`), `radius`, `strength` (pressure from 0 to 1, multiplied by the time in seconds) | The next position of the brush. This command has no signal. |
-| `stroke.end` | | Ends the stroke |
+| `stroke.end` | | Ends the stroke. If the memory for the clay is full, the step becomes two times larger, and `coarser` is true. There is then no undo. |
 | `solid` | `faces` (from `Mesh.get_faces()`), `how` ("add", "cut", "common"), `gap`, `protect`, `masked`, `mirror`, `mirror_x` | Adds a closed mesh, removes it, or keeps only the common volume. `gap` makes the mesh larger, up to 2.5 steps. With `protect`, the area of the mesh gets the mask. With `masked`, protected clay does not change: a stamp uses this. `mirror` also uses the mesh on the other side of the plane X = `mirror_x`. All of it is one undo step. |
 | `cut` | `point`, `normal` | Removes the clay on the side of the normal |
 | `smooth` | `times` | Makes all of the clay smooth |
-| `resolution` | `step` | Changes the size of the grid |
+| `resolution` | `step` | Changes the size of the grid. Two times the step is much faster than other values. |
 | `place` | `transform` | Moves, turns and scales the clay. The scale is the same in all directions. |
 | `mask.invert`, `mask.clear` | | Changes the full mask |
 | `mask.grow` | `steps` (1 to 32) | Makes the protected area larger, in steps of the grid |
@@ -49,9 +49,9 @@ Positions and lengths are in millimetres, in the space of the node.
 | `inside` | `most` | The surface with the empty space: `mesh` (for an `ArrayMesh`), `space` (false if the wall is too thick), `closed` (the number of empty spaces without an opening), `unused` (the openings that find no empty space) and `version` |
 | `point` | `from`, `direction` | Finds the surface on this line. This command has no signal. `get_state()` has the result. |
 | `loose` | | Keeps only the largest piece. `count` is the number of pieces that it removed. |
-| `data` | | `data`: the clay as text for the part file. `format`: 2 if the clay has an empty space or a mask, or 1. `version`: see `get_state()`. |
-| `load` | `data` | Reads this text again |
-| `write` | `path`, `most` | Writes a PLY file with triangles. `most` is the largest number of triangles. If it is necessary, the file gets a lower resolution. The result has `closed` (see `inside`). Hollow clay with a lower resolution is full, and `full` is then true. |
+| `data` | `path` | `data`: the clay as text for the part file. With `path`, the text goes to this file, and the result has no `data`. `format`: 3 for clay with more than 8000 blocks, 2 if the clay has an empty space or a mask, or 1. `version`: see `get_state()`. |
+| `load` | `data` or `path`, `remove` | Reads this text again. `remove` deletes the file after that. |
+| `write` | `path`, `most` | Writes a PLY file with triangles. `most` is the largest number of triangles. If it is necessary, the file gets a lower resolution. Without `most`, clay with more than 4 million triangles also gets a lower resolution, and the result has its `step`. The result has `closed` (see `inside`). Hollow clay with a lower resolution is full, and `full` is then true. |
 | `mesh` | `most` | Gives the surface as `points` (each point one time), `sizes` (the number of corners of each face, always 3) and `corners` (the point numbers, counterclockwise from outside). `closed` and `full` are the same as for `write`. |
 | `combine` | `parts` (Array of `id`, `path`, `solid`, `how`), `folder`, `show`, `most` | The final combination, see below |
 | `undo`, `redo` | | The clay has its own list of steps |
@@ -63,10 +63,12 @@ With `most`, the `mesh` in the result of `inside` and `combine` has a maximum of
 
 `look(eye, forward, most) -> int` selects the triangles of the display, and gives their number in the view. `app/sculpt/clay_display.gd` calls it 10 times each second:
 
-- Each group of 64 steps has three levels: all triangles, 1/4 and 1/16 of them. Levels 1 and 2 use each second or fourth value of the grid.
-- A group gets a higher level if its triangles are smaller than a pixel. If the view still has more than `most` triangles, the groups that are far from the eye get a higher level first.
+- The surface is a tree of areas. An area of level 0 has 64 steps on each side and all triangles. An area of the next level is two times larger and uses each second value of the grid. Thus it has approximately the same number of triangles. Level 4 is the highest.
+- The selection starts with level 4. It divides the area with the largest triangles in the view, until they are smaller than a pixel or the view has `most` triangles.
+- The library makes the triangles of the selected areas in its thread. Until they are ready, the display shows other areas at the same place.
+- Areas behind the user get fewer triangles. The display removes an area 5 seconds after its last use.
 - The limit for all sculptures is 250 000 triangles. If the picture has less than 45 frames per second for 2 seconds, the limit decreases, to a minimum of 50 000. It stays until the app stops.
-- The clay, the files and the final part always have all triangles.
+- The selection does not change the clay or the files.
 
 If `load` cannot read the data, for example from a newer version, it gives an error. The app then does not edit this sculpture, and the part keeps the data.
 
@@ -125,8 +127,10 @@ We measured these times on a PC with one thread. A Quest 2 is possibly four time
 | Empty space, ball of 100 mm with 566 000 triangles | 3 to 4 s |
 | Combination of a box and clay with 377 000 triangles | 3.6 s |
 
-- The app does not make the clay finer if it then has more than 600 000 triangles. A stroke has no such limit. With more than approximately 4 million triangles, also the highest level of the display is more than the limit.
-- The surface can use a maximum of 32 000 blocks (16 x 16 x 16 steps each). Approximately 256 MB of clay data is the limit of a part file. If a change of all the clay (for example "Finer", "Solid to clay" or "Smooth all") makes more blocks, the app gives an error and the clay stays as it was. A stroke of a brush does not examine this limit.
+- The app does not make the clay finer if it then has more than 10 million triangles, because the calculation would take too long.
+- The surface can use a maximum of 100 000 blocks (16 x 16 x 16 steps each). This is approximately 40 million triangles and 800 MB. The headset does not have much more memory for an app.
+- If a change of all the clay (for example "Finer", "Solid to clay" or "Smooth all") makes more blocks, the app gives an error and the clay stays as it was. If a stroke makes more blocks, the app halves the resolution after the stroke.
+- Clay with 26 million triangles needs approximately 0.8 GB for the full app on a PC. The first file data needs 3 s, and the next one 0.3 s, because only the changed parts are new.
 - The memory has only the blocks near the surface. The air near a stroke needs no blocks.
 - The library divides a long movement of the brush into parts. Thus the memory for one movement stays small.
 - If the thread is too slow for the movement of the hand, it joins some positions of the brush. The clay does not come later and later.

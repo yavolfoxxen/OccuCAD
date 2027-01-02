@@ -129,11 +129,13 @@ void Clay::read(const Blocks& from, const Box& b, Dense& out) const {
     out.assign(b.size(), kBand);
     const I3 e = b.hi();
     for (int bz = floorDiv(b.lo.z); bz <= floorDiv(e.z - 1); ++bz) for (int by = floorDiv(b.lo.y); by <= floorDiv(e.y - 1); ++by) for (int bx = floorDiv(b.lo.x); bx <= floorDiv(e.x - 1); ++bx) {
-        const auto it = from.find(keyOf(bx, by, bz));
-        if (it == from.end()) continue;
+        const Block* q0 = nullptr; const Key k = keyOf(bx, by, bz);
+        if (const auto it = from.find(k); it != from.end()) q0 = it->second.get();
+        else if (&from == &base_) { const auto now = blocks.find(k); if (now != blocks.end()) q0 = now->second.get(); }   // base_ has only the blocks that changed.
+        if (!q0) continue;
         const int x0 = std::max(b.lo.x, bx * kN), x1 = std::min(e.x, (bx + 1) * kN);
         for (int z = std::max(b.lo.z, bz * kN); z < std::min(e.z, (bz + 1) * kN); ++z) for (int y = std::max(b.lo.y, by * kN); y < std::min(e.y, (by + 1) * kN); ++y) {
-            const int16_t* p = &it->second->v[(z & 15) * kNN + (y & 15) * kN + (x0 & 15)];
+            const int16_t* p = &q0->v[(z & 15) * kNN + (y & 15) * kN + (x0 & 15)];
             float* q = &out[(size_t(z - b.lo.z) * size_t(b.n.y) + size_t(y - b.lo.y)) * size_t(b.n.x) + size_t(x0 - b.lo.x)];
             for (int x = 0; x < x1 - x0; ++x) q[x] = p[x] * kBack;
         }
@@ -183,6 +185,9 @@ void Clay::put(Key k, BlockPtr b) {
     const I3 c = cellOf(k);
     for (int z = lo[2] < 2 ? -1 : 0; z <= (hi[2] > 13); ++z) for (int y = lo[1] < 2 ? -1 : 0; y <= (hi[1] > 13); ++y) for (int x = lo[0] < 2 ? -1 : 0; x <= (hi[0] > 13); ++x) dirty_.insert(keyOf(c.x + x, c.y + y, c.z + z));
     if (stepping_) now_.old.emplace(k, old);     // Only the first value stays.
+    if (drawing_) base_.emplace(k, old);
+    if (!packs_.empty()) { const I3 c = cellOf(k); unsaved_.insert(keyOf(c.x >> 4, c.y >> 4, c.z >> 4)); }
+    surface_ += b && b != full(); surface_ -= old && old != full();
     if (b) blocks[k] = std::move(b); else if (it != blocks.end()) blocks.erase(it);
 }
 
@@ -253,7 +258,7 @@ Pose Clay::mirrored(const Pose& p) const {
 void Clay::begin(const Stroke& s) {
     if (drawing_) end();
     stroke_ = s; first_ = true; has_plane_ = false; saved_ = 0; drawing_ = true;
-    base_ = blocks; tool_.clear();
+    base_.clear(); tool_.clear();
     startStep();
 }
 void Clay::end() {
@@ -491,7 +496,7 @@ void Clay::drag(const Pose& p) {
     const float turn = std::max((a - b).length(), (c - d).length());
     if (way < 0.02f && turn < 0.002f) return;
     const int n = std::clamp(int(std::ceil(std::max(way / (r * 0.3f), turn / 0.3f))), 1, 12);
-    if (n == 1) { applyDrag(last_, q); if (way > r * 0.15f || turn > 0.15f) { base_ = blocks; last_ = q; } return; }
+    if (n == 1) { applyDrag(last_, q); if (way > r * 0.15f || turn > 0.15f) { base_.clear(); last_ = q; } return; }
     const Pose start = last_;
     for (int i = 1; i <= n; ++i) {
         Pose m = q; const float t = float(i) / float(n);
@@ -503,7 +508,7 @@ void Clay::drag(const Pose& p) {
             m.turn = {x, z.cross(x), z};
         }
         applyDrag(last_, m);
-        base_ = blocks; last_ = m;
+        base_.clear(); last_ = m;
     }
 }
 

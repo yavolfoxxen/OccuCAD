@@ -131,7 +131,7 @@ json Session::sculptureCmd(const std::string& op, const json& c) {
     if (id && it == doc_.sculptures.end()) bad("The sculpture does not exist");
     if (op == "set") {
         const json look = solidLook(c); Sculpture s; if (id) s = *it;
-        if (c.contains("data")) { s.data = sculptData(c["data"]); s.format = sculptFormat(c); s.stamp = ++sculptStamp; } else if (!id) bad("The sculpture has no data");
+        if (c.contains("data") || c.contains("data_file")) { s.data = c.contains("data") ? sculptData(c["data"]) : sculptFile(text(c, "data_file")); s.format = sculptFormat(c); s.stamp = ++sculptStamp; } else if (!id) bad("The sculpture has no data");
         if (look.contains("name")) s.name = text(look, "name");
         if (c.contains("color")) s.color = text(look, "color");
         if (c.contains("hidden")) s.hidden = flag(c, "hidden");
@@ -141,7 +141,11 @@ json Session::sculptureCmd(const std::string& op, const json& c) {
         doc_.sculptures.push_back(s); return {{"sculpture", s.id}, {"stamp", s.stamp}};
     }
     if (!id) bad("Select a sculpture");
-    if (op == "get") return {{"data", *it->data}};
+    if (op == "get") {   // "path": in a file. Large data is then not in the answer.
+        const std::string path = text(c, "path"); if (path.empty()) return {{"data", *it->data}};
+        std::ofstream f(path, std::ios::binary); f.write(it->data->data(), (std::streamsize)it->data->size()); f.close(); if (!f) bad("The app cannot write the file");
+        return json::object();
+    }
     if (op == "delete") { doc_.sculptures.erase(it); return json::object(); }
     bad("Unknown command");
 }
