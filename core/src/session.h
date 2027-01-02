@@ -27,6 +27,7 @@ namespace vrcad {
 using json = nlohmann::json;
 
 class Inserted;
+struct Measured;   // measures.h
 struct Feature {
     int id = 0;
     std::string type, name;
@@ -75,6 +76,8 @@ struct Document {
     std::vector<Sculpture> sculptures;
     std::vector<Picture> pictures;   // One or none for each sketch
     json joints = json::array();     // The joints between solids. The movement is only for the view.
+    json measures = json::array();   // The kept measurements: id, name, of, the ends a, b and c, and v, the last value
+    json views = json::array();      // The kept views: name, data. The core only keeps the data.
     json plate = json::object();     // The print plate: the id of a solid or a sculpture, and the places of its copies, [[x, y, angle], ...]
     size_t visible() const;       // The number of visible features
     void show(size_t n);          // Puts the marker after n features
@@ -99,6 +102,7 @@ struct Result {
     std::map<int, std::array<double, 6>> stretched;   // A scale with different factors: the feature, its factors and the point that stays
     std::map<int, Cut> cuts;               // The flat splits that keep the two sides
     std::map<int, std::vector<CopyPlace>> copies;   // For each pattern: where its copies are
+    std::map<int, std::pair<json, std::shared_ptr<const Measured>>> measures;   // For each kept measurement: its data in the document, and the result
     struct Follow { json from; int item = 0; EdgeSig now; };   // "from" is the data in the document. item: the number of the face or the edge now, or 0
     bool early = false;                    // The bodies are from an earlier point of the history. Then the document keeps its data of the joints and the print sides.
     std::map<int, Follow> joints, prints;  // The axis of each joint, and the print side of each solid
@@ -129,6 +133,9 @@ private:
     static std::vector<Track::Past> movedPast(const std::vector<Past>& all, const Moves& moved);
     std::map<int, std::pair<std::shared_ptr<const Sketch>, std::string>> keys_;   // The key text of each sketch, for the same pointer.
     std::map<int, std::pair<TopoDS_Shape, std::shared_ptr<const Mesh>>> meshes_;
+    struct Kept { json from; std::vector<Past> past; std::map<int, TopoDS_Shape> on; std::shared_ptr<const Measured> r; bool used = false; };
+    std::map<std::pair<int, int>, Kept> kept_;   // For each measurement and each place in the history where a feature uses it (0: the end)
+    std::shared_ptr<const Measured> measured(const json& m, int place, const std::map<int, TopoDS_Shape>& solids, const Moves& moved);
     OwnCopies copies_;                     // The solids of a result are copies, because a different thread reads them.
     TopoDS_Shape beforePattern(const Document& d, int body, const std::map<std::string, double>& vars, double& deep) const;
     void apply(const Document& d, const Feature& f, const std::map<std::string, double>& vars, Step& s, const std::map<int, gp_Ax3>& planes, const std::map<int, std::shared_ptr<const Sketch>>& solved);
@@ -257,6 +264,8 @@ private:
     std::map<int, gp_Ax1> jointAxis_;      // The axes in the newest result. An axis that is gone is not here.
     std::vector<Joint> joints(const json& all);
     json jointCmd(const std::string& op, const json& c);
+    json measureCmd(const std::string& op, const json& c);   // measures.cpp
+    json viewCmd(const std::string& op, const json& c);
     json printSides(int body);   // print_sides.cpp
     void datumFields(Feature& f, const json& c, bool edit);   // cmd_datum.cpp
     json datumPreview(const json& c);

@@ -37,6 +37,7 @@ Each file in `core/src/` has one function group. The session has these files:
 | `evaluate.cpp` | `Evaluator`: it calculates the solids from the features |
 | `own_copy.h`, `own_copy.cpp` | The copies of the solids for the main thread |
 | `line_pattern.h`, `line_pattern.cpp` | The positions of the copies in a line pattern with one or two directions |
+| `measures.h`, `measures.cpp` | Measurements, kept measurements and kept views |
 | `keep_data.h`, `keep_data.cpp` | The data of the solids before a feature, because OpenCASCADE changes it |
 | `inserted.cpp` | A saved part in the open part |
 | `screws.cpp` | The sizes of screws, nuts and bolts |
@@ -381,6 +382,14 @@ With a gap, each surface of the thread moves into the material by this distance.
 
 - A boolean with many bent sides is slow: 100 openings in a tube needed 13 seconds. Thus a small shape has straight sides, and one boolean with a layer gives the exact depth. This needs 1.5 seconds.
 - To the axis, the space between the shapes becomes smaller. Thus the shapes also become smaller when the depth is large.
+
+## Kept measurements
+
+`core/src/measures.cpp` measures on the solids at the end of the history. The evaluator calculates a measurement again only if one of its solids changed.
+
+A size can use the name of a measurement. The evaluator then measures on the solids before that feature. After each later feature, it compares the value. If a feature changes the value, this feature has no effect and shows an error. Thus the value in the size and the value on the screen are always the same, and there can be no loop. A more simple rule, "the solid must not change", also refused a hole in the measured solid.
+
+**The longest distance.** The two farthest points are at the ends of the items in two opposite directions. Thus `farthest()` examines 300 directions first. Then it improves one point at a time on its curve or its surface.
 
 ## Construction objects
 

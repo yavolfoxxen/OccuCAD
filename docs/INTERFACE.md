@@ -77,6 +77,11 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `joint.set` | `joint` (the id, to change a joint) or `body` (the solid that moves), `to` (the solid that holds it, 0: none), `on` with `face` or `edge` (the solid and the element that give the axis); `kind` (`hinge`, `slide` or `cylinder`), `angle` and `distance` (optional limits: two numbers that contain 0, or an empty list to remove them), `flip` (bool: the opposite direction), `gear` (a second joint that turns with this one, 0: none), `ratio` (0: from the teeth of two gears, or of a gear and a rack) | Gives `joint`. See "Joints" |
 | `joint.teeth` | `feature` (a gear with `mate`) | Makes the joints of this gear and of its first gear, and connects them. A rack gets a slide. Joints that are there already stay. |
 | `joint.delete` | `joint` | Deletes a joint. |
+| `measure.add` | `a`, `b`, optionally `c`, `name`, `of` | Keeps a measurement in the part. `id`, `name`, `value`. See "Kept measurements". |
+| `measure.set` | `id`, and `name`, `hidden` (bool) or `of` | Changes a kept measurement. A new name also changes in all sizes that use it. |
+| `measure.delete` | `id` | Deletes a kept measurement. There is an error if a size uses its name. |
+| `view.set` | `name`, `data` (Dictionary, 20 kB or less) | Keeps a view in the part. The core only keeps the data. The same name replaces the view. |
+| `view.rename`, `view.delete` | `name`, and `to` (the new name) | Changes the name of a view, or deletes it. |
 | `joint.axis` | `on`, and `face` or `edge` | `at` and `dir` of the axis, and `flat`. It gives an error if the element has no axis. |
 | `joint.move` | `values` (joint to `[angle, distance]`), and optional `joint` with `angle` or `distance`, and `touch` (bool) | The new `values` in their limits, and `poses`: the solids that are not at their normal position, with 12 numbers (a matrix with 3 rows). With `touch`, the core also looks for solids that go into each other. |
 | `touch.state` | | `serial` (a new number for each result), `running`, and `pairs` of solids. `touch_triangles()` gives the red parts. |
@@ -89,7 +94,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `thin.state` | | `running`, `progress` (0 to 1), `total`, `objects` |
 | `thin.stop` | `clear` (optional bool) | Stops the calculation. The objects until now stay, but not with `clear`. |
 | `part_info` | `body` or `skip` (optional, the same as for `export`) | `solids` (the number of separate solids) and, if there is a solid, `min` and `max` of the full part in mm. Use it before an export. |
-| `measure_between` | `a`, `b`: each one is `{body, face}` or `{body, edge}` | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. If an item is round, `centers` and `center_points` are the same from its axis. The other item must have an axis, or be a straight edge or a parallel flat face. |
+| `measure_between` | `a`, `b`: each one is `{body, face}`, `{body, edge}`, `{body, edge, at}` with `at` = `middle` or `center`, or `{point: [x, y, z]}`. Optionally `c` (three points), `longest` (bool) | `distance` (the shortest), `points` (the two nearest points), `angle` (0 to 90 degrees). There is no `angle` if an item has no direction, for example a sphere. If an item is round, `centers` and `center_points` are the same from its axis. The other item must have an axis, or be a point, a straight edge or a parallel flat face. With `longest`: the greatest distance `longest`, and `longest_points`. With `c`: only `angle` at the point `b` (0 to 180 degrees), and three `points`. |
 | `face_info` | `body`, `face` | `feature` (the feature that made the face, or 0), `radius` (0 if the face is not a cylinder or a sphere), `planar`, `kind`, `area`, `origin`, `normal`, `xdir`, `centers`. A sketch on a flat face has its origin at `origin` and its X axis along `xdir`. `centers` has the centers of the round edges of a flat face. |
 | `feature.copies` | `feature` (a line, round or path pattern) | `copies`. See [Line pattern](#line-pattern) |
 | `face_corners` | `body`, `face` (flat) | `corners` of the outline, in the axes of a sketch on this face. Each one has `at`, `edges` (the two straight edges) and `in` (for each edge, the direction into the face). A fillet can be between the two edges. `most` is the largest distance from the edges for a point at each corner. `centers` has the `edge` and the center (`at`) of each round edge of the face. If the outline is one circle, `round` has `edge`, `center` and `radius`. |
@@ -98,6 +103,24 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `face_features` | `body` | `features`: for each face of the body, the feature that made it, or 0. The first number is for face 1. Use this for many faces. It is much faster than `face_info` for each face. |
 | `edge_info` | `body`, `edge` | `feature` (the feature that made the edge, or 0), `kind` (`line`, `circle` or `curve`), `radius` (0 if the edge is not a circle), `length`, `middle` |
 | `eval` | `expr` | `value`. Use it to examine text from voice or the number pad. |
+
+### Kept measurements
+
+An end `a`, `b` or `c` is one of these:
+
+- `{body, face}` or `{body, edge}`.
+- `{body, edge, at}`. `at` is `start`, `end`, `middle` or `center`.
+- `{body, point: [x, y, z]}`: a corner, or the middle or the center of an edge, at this position. Other positions give an error.
+- `{point: [x, y, z]}`: a fixed position.
+
+The ends follow their solids, in the same way as the edges of a fillet. `c` is only for an angle between three points.
+
+`of` selects the value: `shortest`, `longest`, `centers`, `angle` (degrees), or `x`, `y` or `z` (the distance along this axis). Without `of`, the core uses `centers` for round items, `angle` for items that touch, and `shortest` for all others.
+
+Without `name`, the core gives a name, for example `distance_1`. Each `expr` of a sketch or a feature can use the name. A variable cannot. These rules prevent a loop:
+
+- The feature gets the value of the solids before this feature.
+- The value must not change after that. If this feature or a later feature changes it, that feature has no effect and shows an error.
 
 ### Sketch commands
 
@@ -747,6 +770,8 @@ A pad or a pocket can have a second end on the other side of the sketch. Give on
   "solids": {"1": {"name", "color", "hidden", "print_face", "frame"}},   # only the solids and the fields that have a value. The key is the body.
   "plate": {"1": [[x, y, angle], ...]},   # the places on the print plate. Empty if the user did not use it.
   "joints": [{"id", "body", "to", "kind", "angle", "distance", "flip", "gear", "ratio", "at", "dir", "gone"}],   # Only the fields that have a value. gone: the axis does not exist now.
+  "measurements": [{"id", "name", "hidden", "of", "value", "bodies", "distance", "angle", "centers", "center_points", "longest", "longest_points", "points", "error"}],   # The fields of measure_between that apply. With "error", "value" is the last correct value.
+  "views": [{"name", "data"}],
   "scan": {"file", "unit", "origin"},        # the link to a scan, or an empty Dictionary
   "sculptures": [{"id", "name", "color", "hidden", "how", "replaces", "stamp"}],   # "stamp" is different after each change of the data
   "pictures": [{"sketch", "x", "y", "width", "height", "angle", "strength", "hidden", "stamp", "camera", "sizes"}],

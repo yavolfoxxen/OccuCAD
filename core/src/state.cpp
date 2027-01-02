@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The state for the interface, and the search for the place where the user points.
 #include "session_util.h"
+#include "measures.h"
 #include "datum.h"
 #include <numbers>
 namespace vrcad {
@@ -81,7 +82,7 @@ static bool sameCurves(const Sketch& a, const Sketch& b) {
 json Session::state(std::map<int, SketchShown>* sketches) {
     absorb();
     auto r = result(); json vs = json::array(), fs = json::array(), ss = json::object(), bs = json::array();
-    std::map<std::string, double> v; std::string e; evalVariables(doc_.vars, v, e);
+    std::map<std::string, double> v; std::string e; evalVariables(doc_.vars, v, e); addMeasures(doc_, v);
     for (auto& x : doc_.vars) vs.push_back({{"name", x.name}, {"expr", x.expr}, {"value", v.count(x.name) ? v[x.name] : 0.0}});
     json sizes = json::array(); for (auto& f : doc_.features) if (f.sketch) for (auto& k : f.sketch->cons) if (!k.name.empty()) sizes.push_back({{"name", k.name}, {"value", k.value}, {"sketch", f.id}, {"constraint", k.id}});
     for (auto& [id, b] : r->bodies) bs.push_back(id);
@@ -140,9 +141,13 @@ json Session::state(std::map<int, SketchShown>* sketches) {
     json jl = json::array(); if (!doc_.joints.empty()) { const auto all = joints(doc_.joints); for (size_t i = 0; i < all.size(); ++i) if (r->bodies.count(all[i].body) && (!all[i].to || r->bodies.count(all[i].to))) {
         json o = doc_.joints[i]; for (auto* k : {"sig", "t", "face", "on"}) o.erase(k); const gp_Pnt p = all[i].axis.Location(); const gp_Dir v = all[i].axis.Direction(); o["at"] = {p.X(), p.Y(), p.Z()}; o["dir"] = {v.X(), v.Y(), v.Z()}; o["gone"] = !all[i].good; if (all[i].gear) o["ratio"] = all[i].ratio; jl.push_back(std::move(o));
     } }
+    json ms = json::array(); for (auto& m : doc_.measures) {
+        json o = json::object(); auto q = r->measures.find(num(m, "id")); if (q != r->measures.end()) { o = q->second.second->data; if (const std::string& e = q->second.second->error; !e.empty()) o["error"] = e; else o["value"] = q->second.second->value; }
+        o["id"] = m["id"]; o["name"] = m["name"]; o["of"] = m["of"]; o["hidden"] = flag(m, "hidden"); if (!o.contains("value")) o["value"] = m.value("v", 0.0); json on = json::array(); for (auto* k : {"a", "b", "c"}) if (m.contains(k) && num(m[k], "body")) on.push_back(m[k]["body"]); o["bodies"] = on; ms.push_back(o);
+    }
     json clays = json::array(); for (auto& s : doc_.sculptures) clays.push_back({{"id", s.id}, {"name", s.name}, {"color", s.color}, {"hidden", s.hidden}, {"how", s.how}, {"replaces", s.replaces}, {"stamp", s.stamp}});
     json pictures = json::array(); for (auto& p : doc_.pictures) pictures.push_back({{"sketch", p.sketch}, {"x", p.x}, {"y", p.y}, {"width", p.w}, {"height", p.h}, {"angle", p.angle}, {"strength", p.strength}, {"hidden", p.hidden}, {"stamp", p.stamp}, {"camera", {p.eyeX, p.eyeY, p.eye}}, {"sizes", sizesOf(p)}});
-    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"undo_name", undo_.empty() ? "" : undo_.back().name}, {"redo_name", redo_.empty() ? "" : redo_.back().name}, {"sizes", sizes}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"sculptures", clays}, {"pictures", pictures}, {"solids", look}, {"plate", doc_.plate}, {"joints", jl}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
+    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"undo_name", undo_.empty() ? "" : undo_.back().name}, {"redo_name", redo_.empty() ? "" : redo_.back().name}, {"sizes", sizes}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"sculptures", clays}, {"pictures", pictures}, {"solids", look}, {"plate", doc_.plate}, {"joints", jl}, {"measurements", ms}, {"views", doc_.views}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
 }
 int Session::pickFace(int body, int t) { auto r = result(); auto it = r->bodies.find(body); return it == r->bodies.end() || t < 0 || t >= (int)it->second.mesh->triFace.size() ? 0 : it->second.mesh->triFace[t]; }
 std::vector<float> Session::faceTriangles(int body, int face) {

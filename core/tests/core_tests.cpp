@@ -4216,6 +4216,38 @@ static void threadChamferTest() {
     }
 }
 // Balls and rings with other features
+static void measuresTest() {   // Measurements and views that stay in the part
+    auto fails = [](Session& s, const json& c, const std::string& error) { const json r = s.exec(c); CHECK(r["ok"] == false && r.value("error", "") == error); if (r.value("error", "") != error) std::printf("  %s\n", r.dump().c_str()); };
+    Session s; setVar(s, "w", "40"); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "w"}, {"y", "30"}, {"z", "10"}})["feature"]; noErrors(s);
+    auto shape = [&](int i) { return s.wait()->bodies.at(i).shape; }; auto faceTo = [&](int i, Vec3 n) { const TopoDS_Shape k = shape(i); for (int f = 1; f < 50; ++f) { const FaceInfo q = faceInfo(k, f); if (q.planar && q.normal.x * n.x + q.normal.y * n.y + q.normal.z * n.z > 0.99) return f; } return 0; };
+    auto side = [&](double x) { return json{{"body", b}, {"face", faceTo(b, {x, 0, 0})}}; }; auto state = [&](const std::string& n) { s.wait(); const json all = s.state(); for (auto& m : all["measurements"]) if (m["name"] == n) return m; return json{{"value", -1}}; };
+    json r = ok(s, {{"cmd", "measure_between"}, {"a", {{"point", {0, 0, 20}}}}, {"b", {{"body", b}, {"face", faceTo(b, {0, 0, 1})}}}, {"longest", true}}); NEAR(r["distance"], 10, 1e-9); NEAR(r["longest"], std::sqrt(400 + 225 + 100), 1e-6);
+    r = ok(s, {{"cmd", "measure_between"}, {"a", {{"point", {5, 0, 0}}}}, {"b", {{"point", {0, 0, 0}}}}, {"c", {{"point", {0, 3, 0}}}}}); NEAR(r["angle"], 90, 1e-9);
+    r = ok(s, {{"cmd", "measure.add"}, {"a", side(-1)}, {"b", side(1)}, {"name", "wide"}}); NEAR(r["value"], 40, 1e-9); const int wide = r["id"]; NEAR(state("wide")["value"], 40, 1e-9); CHECK(state("wide")["of"] == "shortest" && state("wide")["points"].size() == 2);
+    r = ok(s, {{"cmd", "measure.add"}, {"a", {{"body", b}, {"point", {-20, -15, 0}}}}, {"b", {{"body", b}, {"point", {20, 15, 10}}}}}); CHECK(r["name"] == "distance_1"); NEAR(r["value"], std::sqrt(1600 + 900 + 100), 1e-9);
+    ok(s, {{"cmd", "measure.set"}, {"id", r["id"]}, {"of", "y"}}); NEAR(state("distance_1")["value"], 30, 1e-9);
+    fails(s, {{"cmd", "measure.add"}, {"a", {{"body", b}, {"point", {-20, -15, 3}}}}, {"b", side(1)}}, "Select a corner, or the middle or the center of an edge"); fails(s, {{"cmd", "measure.add"}, {"a", side(-1)}, {"b", side(1)}, {"name", "w"}}, "This name is in use"); fails(s, {{"cmd", "var.set"}, {"name", "wide"}, {"expr", "3"}}, "This name is in use");
+    fails(s, {{"cmd", "var.set"}, {"name", "v"}, {"expr", "wide*2"}}, "wide is a measurement. A sketch or a feature can use it, but a variable cannot");
+    // A second solid with a size from the measurement
+    const int peg = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "new"}, {"radius", "wide/10"}, {"height", "wide/2"}, {"at", {100, 0, 0}}})["feature"]; noErrors(s); const double pi = std::numbers::pi; NEAR(volume(shape(peg)), pi * 16 * 20, 1e-3);
+    setVar(s, "w", "60"); noErrors(s); NEAR(state("wide")["value"], 60, 1e-9); NEAR(volume(shape(peg)), pi * 36 * 30, 1e-3); NEAR(state("distance_1")["value"], 30, 1e-9);
+    // A hole in the measured solid does not change the measurement. A later cut of the side does.
+    const int hole = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "cut"}, {"body", b}, {"radius", "wide/20"}, {"height", "10"}, {"at", {0, 0, 0}}})["feature"]; noErrors(s); NEAR(volume(shape(b)), 60 * 300 - pi * 90, 1e-3);
+    const int cut = ok(s, {{"cmd", "feature.add"}, {"type", "move_faces"}, {"body", b}, {"faces", {faceTo(b, {1, 0, 0})}}, {"distance", "5"}})["feature"]; auto e = s.wait()->errors; CHECK(e.count(cut) && e[cut].find("changes the measurement wide") != std::string::npos); NEAR(volume(shape(b)), 60 * 300 - pi * 90, 1e-3); NEAR(state("wide")["value"], 60, 1e-9);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", cut}, {"distance", "wide/10"}}); e = s.wait()->errors; CHECK(e.count(cut) && e[cut].find("also changes it") == std::string::npos); ok(s, {{"cmd", "feature.move"}, {"feature", cut}, {"before", peg}}); e = s.wait()->errors; CHECK(e.count(cut) && e[cut].find("also changes it") != std::string::npos);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", cut}, {"distance", "5"}}); noErrors(s); NEAR(state("wide")["value"], 65, 1e-9); NEAR(volume(shape(peg)), pi * 42.25 * 32.5, 1e-3);
+    // File, undo, name and delete
+    ok(s, {{"cmd", "view.set"}, {"name", "Top"}, {"data", {{"a", 1}}}}); ok(s, {{"cmd", "view.set"}, {"name", "Top"}, {"data", {{"a", 2}}}}); ok(s, {{"cmd", "view.rename"}, {"name", "Top"}, {"to", "Above"}}); fails(s, {{"cmd", "view.delete"}, {"name", "Top"}}, "The view does not exist");
+    ok(s, {{"cmd", "save"}, {"path", "measures.vrcad"}}); CHECK(json::parse(fileText("measures.vrcad"))["version"] == 18);
+    { Session z; ok(z, {{"cmd", "load"}, {"path", "measures.vrcad"}}); noErrors(z); z.wait(); const json j = z.state(); CHECK(j["measurements"].size() == 2 && j["views"] == json::parse("[{\"name\":\"Above\",\"data\":{\"a\":2}}]")); NEAR(j["measurements"][0]["value"], 65, 1e-9); setVar(z, "w", "35"); noErrors(z); z.wait(); NEAR(z.state()["measurements"][0]["value"], 40, 1e-9); NEAR(volume(z.wait()->bodies.at(peg).shape), pi * 16 * 20, 1e-3); }
+    ok(s, {{"cmd", "measure.set"}, {"id", wide}, {"name", "full"}, {"hidden", true}}); noErrors(s); CHECK(state("full")["hidden"] == true); setVar(s, "w", "45"); noErrors(s); NEAR(volume(shape(peg)), pi * 25 * 25, 1e-3);
+    fails(s, {{"cmd", "measure.delete"}, {"id", wide}}, "Cylinder 1 uses this variable"); ok(s, {{"cmd", "feature.delete"}, {"feature", peg}}); ok(s, {{"cmd", "feature.delete"}, {"feature", hole}}); ok(s, {{"cmd", "measure.delete"}, {"id", wide}}); s.wait(); CHECK(s.state()["measurements"].size() == 1); ok(s, {{"cmd", "undo"}}); s.wait(); CHECK(s.state()["measurements"].size() == 2);
+    // The longest distance
+    Session q; const int ball = ok(q, {{"cmd", "feature.add"}, {"type", "sphere"}, {"op", "new"}, {"radius", "5"}})["feature"], tube = ok(q, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "new"}, {"radius", "4"}, {"height", "10"}, {"at", {30, 0, -5}}})["feature"]; noErrors(q);
+    int round = 0; for (int i = 1; i < 4 && !round; ++i) if (!faceInfo(q.wait()->bodies.at(tube).shape, i).planar) round = i;
+    r = ok(q, {{"cmd", "measure_between"}, {"a", {{"body", ball}, {"face", 1}}}, {"b", {{"body", tube}, {"face", round}}}, {"longest", true}}); NEAR(r["longest"], 5 + std::sqrt(34 * 34 + 25), 1e-6); NEAR(r["distance"], 21, 1e-6);
+    r = ok(q, {{"cmd", "measure.add"}, {"a", {{"body", ball}, {"face", 1}}}, {"b", {{"body", tube}, {"face", round}}}, {"of", "longest"}}); NEAR(r["value"], 5 + std::sqrt(34 * 34 + 25), 1e-6);
+}
 static void rowsTest() {   // A line pattern with two directions, two sides, the full length, and copies that the user leaves out
     Session s; setVar(s, "n", "4"); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "100"}, {"y", "60"}, {"z", "5"}})["feature"];
     const int h = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "cut"}, {"body", b}, {"radius", "2"}, {"height", "5"}, {"at", {-40, -20, 0}}})["feature"]; noErrors(s); const double hole = std::numbers::pi * 20; const int axis = ok(s, {{"cmd", "feature.add"}, {"type", "datum"}, {"kind", "axis"}, {"from", {{{"axis", "Z"}}}}})["feature"];
@@ -5237,7 +5269,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"measurements", measuresTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},

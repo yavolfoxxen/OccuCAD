@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The document: the version of the file, and how the core reads and writes it.
 #include "session_util.h"
+#include "measures.h"
 #include "datum.h"
 namespace vrcad {
 json areasJson(const std::vector<AreaRef>& v) { json o = json::array(); for (auto& a : v) o.push_back({{"edges", a.edges}, {"at", {a.at.x, a.at.y}}}); return o; }
@@ -107,6 +108,7 @@ static const std::set<std::string> kNew9 = {
 };
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
+    if (!d.measures.empty() || !d.views.empty()) return 18;
     for (auto& f : d.features) if ((f.type == "fillet" && f.p.contains("radius2")) || f.p.contains("skip") || (f.type == "linear" && (f.p.contains("count2") || f.p.contains("full") || f.p.contains("both"))) || (f.part && fileVersion(f.part->doc()) > 17)) return 18;
     if (!frames(d).empty()) return 17;
     for (auto& f : d.features) if (f.type == "datum" || (f.part && fileVersion(f.part->doc()) > 16)) return 17;
@@ -169,6 +171,8 @@ json documentToJson(const Document& d) {
     if (!d.solids.empty()) out["solids"] = d.solids;
     if (!d.plate.empty()) out["plate"] = d.plate;
     if (!d.joints.empty()) out["joints"] = d.joints;
+    if (!d.measures.empty()) out["measures"] = d.measures;
+    if (!d.views.empty()) out["views"] = d.views;
     for (auto& s : d.sculptures) { json o = {{"id", s.id}, {"name", s.name}, {"data", *s.data}}; if (!s.color.empty()) o["color"] = s.color; if (s.hidden) o["hidden"] = true; if (s.format > 1) o["format"] = s.format; if (!s.how.empty()) o["how"] = s.how; if (!s.replaces.empty()) o["replaces"] = s.replaces; out["sculptures"].push_back(std::move(o)); }
     for (auto& p : d.pictures) { json o = {{"sketch", p.sketch}, {"data", *p.data}, {"at", {p.x, p.y, p.w, p.h, p.angle}}, {"strength", p.strength}}; if (p.hidden) o["hidden"] = true; if (p.eye > 0) o["camera"] = {p.eyeX, p.eyeY, p.eye}; if (!p.sizes.empty()) o["sizes"] = sizesOf(p); out["pictures"].push_back(std::move(o)); }
     return out;
@@ -279,6 +283,11 @@ Document documentFromJson(const json& j, int level) {
         if (!j["joints"].is_array() || j["joints"].size() > 1000) bad("The file is damaged"); std::set<int> seen;
         for (auto& x : j["joints"]) { json o = jointData(x); const int id = o["id"]; if (id < 1 || id >= d.nextId || d.find(id) || !seen.insert(id).second) bad("The file is damaged"); d.joints.push_back(std::move(o)); }
     }
+    if (j.contains("measures")) {
+        if (!j["measures"].is_array() || j["measures"].size() > 500) bad("The file is damaged"); std::set<int> seen;
+        for (auto& x : j["measures"]) { json o = measureData(x); const int id = o["id"]; if (id < 1 || id >= d.nextId || d.find(id) || !seen.insert(id).second || measureOf(d, o["name"])) bad("The file is damaged"); d.measures.push_back(std::move(o)); }
+    }
+    if (j.contains("views")) { if (!j["views"].is_array() || j["views"].size() > 100) bad("The file is damaged"); for (auto& x : j["views"]) d.views.push_back(viewData(x)); }
     if (j.contains("plate")) d.plate = platePlaces(j["plate"]);
     d.marker = j.value("marker", 0); d.show(d.visible());
     return d;
