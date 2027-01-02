@@ -3970,6 +3970,18 @@ static void screws() {   // Issue 13
     NEAR(edit({{"diameter", "5"}}), cut(5, 10), 1e-3); NEAR(edit({{"screw", "M4"}}), cut(4.5, 10), 1e-3); NEAR(edit({{"screw", ""}, {"diameter", "5"}}), cut(5, 10), 1e-3); NEAR(edit({{"head_diameter", "9"}, {"head_depth", "2"}}), cut(5, 8) + cut(9, 2), 1e-3);
     NEAR(edit({{"screw", "M5"}}), cut(5.5, 10), 1e-3);   // The screw replaces the sizes of the head too.
 }
+static void sameEdgesTest() {   // The vertical edges of a box with a pocket: the outer and the inner corners are different.
+    Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "10"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "cut"}, {"x", "20"}, {"y", "10"}, {"z", "10"}}); noErrors(s);
+    auto at = [&](double x, double y, double z) { for (int i = 1; i <= 24; ++i) { const Vec3 m = edgeSig(s.wait()->bodies.at(b).shape, i).mid; if (std::hypot(m.x - x, m.y - y, m.z - z) < 1e-6) return i; } return 0; };
+    auto same = [&](int e) { return ok(s, {{"cmd", "edge_group"}, {"body", b}, {"edges", {e}}, {"same", true}})["edges"].get<std::vector<int>>(); };
+    const int out = at(20, 15, 5), in = at(10, 5, 5); CHECK(out && in); auto q = same(out); CHECK(q.size() == 4); for (double x : {-20, 20}) for (double y : {-15, 15}) CHECK(std::count(q.begin(), q.end(), at(x, y, 5)) == 1);
+    q = same(in); CHECK(q.size() == 4); CHECK(std::count(q.begin(), q.end(), out) == 0); CHECK(same(at(0, 15, 10)).size() == 4);
+    ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", same(out)}, {"radius", "3"}}); noErrors(s); NEAR(vol(s), (40 * 30 - 200 - 9 * (4 - PI)) * 10, 1e-4);
+    Session z; const int p = ok(z, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "5"}})["feature"];
+    for (double x : {-10, 0, 10}) ok(z, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "cut"}, {"radius", x == 0 ? "2" : "3"}, {"height", "5"}, {"at", {x, 0, 0}}}); noErrors(z);
+    int ring = 0; for (int i = 1; i <= 24 && !ring; ++i) if (const ItemInfo k = itemInfo(z.wait()->bodies.at(p).shape, {0, i}); k.kind == "circle" && k.radius == 3) ring = i; CHECK(ring);
+    CHECK(ok(z, {{"cmd", "edge_group"}, {"body", p}, {"edges", {ring}}, {"same", true}})["edges"].size() == 4);   // The two ends of two holes
+}
 static void edgeGroups() {   // Issue 49
     Session s; int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "10"}})["feature"]; noErrors(s);
     auto group = [&](json c) { c["cmd"] = "edge_group"; c["body"] = b; return ok(s, c)["edges"].get<std::vector<int>>(); };
@@ -4789,6 +4801,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"face lines", faceLines},
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
+        {"same edges", sameEdgesTest},
         {"point pattern", pointPattern},
         {"many tools", manyTools},
         {"gears", gears},

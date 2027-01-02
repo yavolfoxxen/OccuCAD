@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Same edges" on the hand panel, for "Fillet" and "Chamfer": one edge selects all edges with the same length and direction, for example the four vertical edges of a box (#506). No person tested this in a headset.
 - A measurement between two holes, or between a hole and an edge or a face, gives the distance from the centre (#504). No person tested this in a headset.
 - If a new constraint does not agree with the sketch, the constraints that are the cause become red (#502). No person tested this in a headset.
 - "Delete" of a variable that is in use can put its value in all sizes that use it (#500). No person tested this in a headset.

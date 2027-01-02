@@ -347,7 +347,7 @@ func action(t: String) -> void:
 				ui._shown = target()
 				ui._show_table("feature")
 			return
-		"smooth_edges", "all_edges":
+		"smooth_edges", "same_edges", "all_edges":
 			_more_edges(t)
 			return
 		"hide_feature":
@@ -999,10 +999,10 @@ func _more_edges(t: String) -> void:
 		body = edges[-1]["body"]
 	elif body == 0 and bodies.size() == 1:
 		body = bodies.keys()[0]
-	if body == 0 or (t == "smooth_edges" and edges.is_empty()):
+	if body == 0 or (t != "all_edges" and edges.is_empty()):
 		ui.toast("Select one edge first.", true)
 		return
-	_add_edges(body, {} if t == "all_edges" else {"edges": edges.map(func(s: Dictionary) -> int: return s["n"])})
+	_add_edges(body, {} if t == "all_edges" else {"edges": edges.map(func(s: Dictionary) -> int: return s["n"]), "same": t == "same_edges"})
 	ui.toast("%d edges selected." % _edges_of_list().size())
 	ui.tick(0.5)
 
