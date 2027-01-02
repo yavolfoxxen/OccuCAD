@@ -144,6 +144,7 @@ const LIST := {
 	# Panels and view
 	"variables": {"label": "Variables", "icon": [["l", 1,2, 4,6.5], ["l", 4,2, 1,6.5], ["l", 5.4,3.6, 7.2,3.6], ["l", 5.4,5.2, 7.2,5.2]]},
 	"history": {"label": "History", "icon": [["d", 1.4,1.8], ["l", 3,1.8, 7,1.8], ["d", 1.4,4], ["l", 3,4, 7,4], ["d", 1.4,6.2], ["l", 3,6.2, 7,6.2]]},
+	"find_feature": {"label": "Find feature", "icon": [["d", 1.4,1.8], ["l", 3,1.8, 7,1.8], ["d", 1.4,4], ["c", 4.6,4.8,1.6], ["l", 5.8,6, 7.2,7.4]]},
 	"lock_view": {"label": "Lock view", "icon": [["l", 0.7,4, 2.4,2.2, 5.6,2.2, 7.3,4, 5.6,5.8, 2.4,5.8, 0.7,4], ["c", 4,4,1.2]]},
 	"fit_view": {"label": "Fit view", "icon": [["l", 1,3, 1,1, 3,1], ["l", 5,1, 7,1, 7,3], ["l", 7,5, 7,7, 5,7], ["l", 3,7, 1,7, 1,5], ["d", 4,4]]},
 	"apart": {"label": "Apart", "icon": [["l", 2,5.6, 6,5.6, 6,7, 2,7, 2,5.6], ["l", 2.6,3.4, 5.4,3.4, 5.4,4.6, 2.6,4.6, 2.6,3.4], ["l", 2,1, 6,1, 6,2.4, 2,2.4, 2,1]]},
@@ -285,6 +286,8 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"edit spline": "spline_points",
 	"add a point": "spline_points",
 	"remove a point": "spline_points",
+	"search the history": "find_feature",
+	"search feature": "find_feature",
 	"zebra": "surface_check",
 	"zebra stripes": "surface_check",
 	"stripes": "surface_check",

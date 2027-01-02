@@ -796,6 +796,7 @@ Push "History" on the hand panel. The list shows each feature of the part. It op
 - When you point to a row, the model shows this feature in pink.
 - If you selected a face or an edge in the model, the row of its feature is blue.
 - A red name shows that the feature has an error. Point to the row to read the reason on the hand panel. The table of the feature also shows it.
+- In a long list, push "Find" and type a word, for example "lid" or "fillet". The list shows only the features with this word in the name or the type. If features have an error, a red button shows only these. "Show all" shows all rows again.
 - If a change causes an error, the app tells you the reason. While nothing is selected, the hand panel also shows it. Its red button opens the table of the first feature with an error. Change the size there, or push X to undo.
 
 ## Files

@@ -168,6 +168,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"save_as": "Saves the part with a new name.",
 	"fit_view": "Moves the full model in front of you.",
 	"apart": "Moves all solids apart, so that you see how they go together.",
+	"find_feature": "Shows the features with a word in their name or type.",
 	"surface_check": "Shows with stripes or colors if a surface is smooth.",
 	"surface_type": "Changes between stripes, curvature and angle.",
 	"surface_way": "The selected flat face gives the direction for the angle.",

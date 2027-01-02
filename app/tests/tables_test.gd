@@ -80,6 +80,7 @@ func run() -> void:
 	await _delete_solid(v)
 	await _joint_of_selection(v)
 	_apart(v)
+	_find(v)
 	await _insert_on_face(v)
 	await _space_for_fit(v)
 	await _nut_of_bolt(v)
@@ -726,6 +727,26 @@ func _joint_of_selection(v: Node) -> void:
 	var all: Array = v.state["joints"]
 	check(v.joint.active and all.size() == 1 and int(all[0]["body"]) == b and int(all[0]["to"]) == a and v._table_kind == "joint", "a joint from the selection: %s" % [all])
 	v.joint.finish()
+
+
+## The history with a filter. The part has two boxes.
+func _find(v: Node) -> void:
+	var second := int(v.state["features"][1]["id"])
+	v.exec({"cmd": "feature.rename", "feature": second, "name": "Lid"})
+	var features := func() -> Array: return v.history_table.history_rows()[1].filter(func(r: Array) -> bool: return str(r[0].get("id", "")).begins_with("fname:"))
+	v.history_table.find = "lid"
+	check(features.call().size() == 1 and features.call()[0][0]["id"] == "fname:%d" % second, "find by the name")
+	v.history_table.find = "BOX"
+	check(features.call().size() == 2, "find by the type")
+	v._show_table("history")
+	v._on_table("find_all")
+	check(features.call().size() == 2 and v.history_table.find == "", "all rows")
+	v.history_table.find = "x"
+	v.action("history")
+	check(v.history_table.find == "", "the history opens without a filter")
+	v.action("find_feature")
+	check(v.keypad.visible, "the letter pad opens")
+	v.keypad.cancel()
 
 
 ## "Apart" uses the two solids of the joint test. The part does not change.

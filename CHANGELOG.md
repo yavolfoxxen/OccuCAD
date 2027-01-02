@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Find" in the history shows only the features with a word in the name or the type, or only those with an error (#634). No person tested this in a headset.
 - Joints: "Play" moves a joint between its limits. "Stop at contact" stops a solid where it touches a different one, and tells the values of the contacts (#636). No person tested this in a headset.
 - "Examine surface" in "View", "Examine" shows stripes, the curvature or the angle to a direction on solids, meshes and sculptures (#638). No person tested this in a headset.
 - "Section view" can also cut a corner with two or three planes, or show only the inside of a box. Move the thumbstick left or right while you move the cut. "Do not cut" shows selected solids complete, for example screws. "Look at cut" turns the model to you (#637). No person tested this in a headset.

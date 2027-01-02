@@ -267,6 +267,7 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Type of colors | Changes "Examine surface": stripes, curvature or angle. | Push the button on the hand panel while "Examine surface" is on. | "type of colors", "curvature" |
 | Set direction | Uses the direction of the selected flat face for the angle. Without it, the direction is Z. | Select the face. Push the button on the hand panel. | "set direction" |
 | Smallest angle | Sets the angle to the direction. Faces with less are red. | Push the button on the hand panel while "Angle" is on. | "smallest angle" |
+| Find feature | Shows only the rows of the history with a word in the name or the type, for example "lid" or "fillet". "Errors" shows only the features with an error. | Push "Find" or "Errors" below the history, or say the command. Then type or say the word. "Show all" shows all rows again. | "find feature", "search the history", "search feature" |
 | Type of cut | Changes the section view: one plane, a corner of two or three planes, or a box. | Push the button on the hand panel while the section view is on. | "type of cut", "kind of cut", "quarter cut", "corner cut" |
 | Move cut | Moves the planes of the section view again. | Push the button on the hand panel while the section view is on. | "move cut", "move the cut" |
 | Look at cut | Turns the model, so that you look straight at the cut. | Push the button on the hand panel while the section view is on. | "look at cut", "look at the cut", "face the cut" |

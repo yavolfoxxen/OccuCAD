@@ -623,8 +623,12 @@ func action(id: String) -> void:
 				clay.view_final()
 		"variables":
 			_show_table("variables")
-		"history":
+		"history", "find_feature":
+			history_table.find = ""
+			history_table.only_bad = false
 			_show_table("history")
+			if id == "find_feature":
+				history_table.press("find", "")
 		"files", "open_part":
 			_show_table("files")
 		"solids":
