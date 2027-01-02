@@ -9,6 +9,7 @@ struct Combination { std::vector<Object> objects; std::vector<int> unused; };   
 // Clay has an effect only on the objects that it touches. The sequence of the parts is the sequence of the operations.
 Combination combine(const std::vector<Part>& parts, const std::atomic<bool>& stop, std::atomic<float>& progress);
 Mesh readPly(const std::string& path);                       // Only the binary files of this app
-void writePly(const Mesh& m, const std::string& path);
+void writePly(const Mesh& m, const std::string& path);         // With colors, if the mesh has them. The core reads "bare" too.
+void mixTint(Mesh& m, const Rgba& base);                     // Places without paint get this color.
 void sharpNormals(Mesh& m, float degrees);                   // For the display: normals that are smooth only below this angle. Each triangle then has its own corners.
 }

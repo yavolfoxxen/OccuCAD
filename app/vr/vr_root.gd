@@ -1200,8 +1200,8 @@ func _cut_lines() -> void:
 		tick(0.6)
 
 
-func message(title: String, text: String, buttons: Array) -> void:
-	questions.message(title, text, buttons)
+func message(title: String, text: String, buttons: Array, columns := 0) -> void:
+	questions.message(title, text, buttons, columns)
 
 ## Name of the current part for the start scene. Gives "" if the name is not certain.
 func part_name() -> String:

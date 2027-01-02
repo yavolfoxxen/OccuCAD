@@ -16,7 +16,7 @@ set(MANIFOLD_CROSS_SECTION OFF CACHE BOOL "" FORCE)
 set(MANIFOLD_TEST OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${MANIFOLD}" manifold EXCLUDE_FROM_ALL)
-add_library(clay_core STATIC src/clay.cpp src/brush.cpp src/pattern.cpp src/full.cpp src/deform.cpp src/mesh.cpp src/levels.cpp src/file.cpp src/hollow.cpp src/mask.cpp src/combine.cpp)
+add_library(clay_core STATIC src/clay.cpp src/brush.cpp src/pattern.cpp src/full.cpp src/deform.cpp src/mesh.cpp src/levels.cpp src/file.cpp src/hollow.cpp src/mask.cpp src/paint.cpp src/combine.cpp)
 target_link_libraries(clay_core PUBLIC Threads::Threads PRIVATE manifold)
 # -fno-math-errno lets the compiler calculate some square roots at the same time.
 target_compile_options(clay_core PRIVATE -Wall -Wextra -O3 -fno-math-errno -fno-trapping-math)

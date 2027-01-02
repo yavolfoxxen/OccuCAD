@@ -183,10 +183,11 @@ func offer(title: String, value: String, done: Callable, unit: String = "mm", co
 	if not confirm:
 		ui._place_panel(ui.keypad, 0.45, 0.35, -0.16)
 
-func message(title: String, text: String, buttons: Array) -> void:
+## columns: 2 or more puts the buttons beside each other.
+func message(title: String, text: String, buttons: Array, columns := 0) -> void:
 	if not ui._toast_bad:   # A text such as "Wait" is not correct now.
 		ui._toast_t = 0.0
-	_message = {"title": title, "text": text, "buttons": buttons}
+	_message = {"title": title, "text": text, "buttons": buttons, "columns": columns}
 	ui._show_table("message")
 
 func _check(t: String, is_name: bool) -> Dictionary:

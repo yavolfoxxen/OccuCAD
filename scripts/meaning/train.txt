@@ -205,7 +205,7 @@ snap_types: choose what it sticks to; which things can i catch; turn off some ki
 [clay]
 clay_add: put more clay here; build it up; add some material; make more clay; grow it here; stick clay on; lay clay on top; draw with clay
 clay_coarser: make it faster; fewer details; it is too slow; lower the resolution; less detailed; bigger clay blocks; make the clay lighter for the computer; coarse clay
-clay_color: paint with another color; change the color; make it green; paint brush; different color please; use yellow; color it; choose a color; i want to paint
+clay_color: change the base color; next color for the sculpture; different color for the whole sculpture; the clay itself should look different; other clay color; change how the clay looks
 clay_crease: make a sharp line; carve a thin groove; draw a wrinkle; scratch a line; sharp valley; make a fold; line for the mouth; cut a fine line
 clay_cut: slice the clay; cut it in half; cut off this side; chop the end off; straight cut through the clay; remove everything on this side; trim the clay with a plane
 clay_done: i am ready; back to solids; close the clay; exit sculpting; stop sculpting; finished sculpting; leave the clay; return to the part; keep it and go back; that is all
@@ -259,6 +259,22 @@ clay_divide: make two pieces; separate the head from the body; cut it in two and
 say_carve: carve into it; dig out a layer; take layers away; hollow out this spot; remove a strip
 say_fill: fill the dents; close the small holes in the surface; fill the gaps; level out the low spots; fill up the scratches
 say_sharpen: make the details crisper; bring the details back; more contrast in the surface; stronger wrinkles; enhance the details
+clay_paint: color the surface; draw with a color; put color on the clay; make this area a different color; paint the eyes; use the paint tool
+clay_ink: which colors are there; I want a different paint; change the paint; show me the colors; make the paint lighter; darker paint please
+clay_pick: use the same color as here; copy the color from the clay; eyedropper; sample the color; take the paint from this spot; which color is this
+clay_blend: mix the colors here; smudge the paint; make the color border smooth; fade one color into the other; soft transition between colors; blur the paint
+clay_paint_all: color the whole thing; fill everything with this color; give all of it one color; paint the complete figure; put the color on all clay; fill the free area with color
+say_no_paint: take the paint off; clean the color away; erase the paint; wipe the color off; back to plain clay here; rub out the color
+say_red: use red; make it red; switch to red; I want red color; red brush please; color this red
+say_orange: use orange; make it orange; switch to orange; I want orange color; orange brush please; color this orange
+say_yellow: use yellow; make it yellow; switch to yellow; I want yellow color; yellow brush please; color this yellow
+say_green: use green; make it green; switch to green; I want green color; green brush please; color this green
+say_blue: use blue; make it blue; switch to blue; I want blue color; blue brush please; color this blue
+say_purple: use purple; make it purple; switch to purple; I want purple color; purple brush please; color this purple
+say_pink: use pink; make it pink; switch to pink; I want pink color; pink brush please; color this pink
+say_brown: use brown; make it brown; switch to brown; I want brown color; brown brush please; color this brown
+say_white: use white; make it white; switch to white; I want white color; white brush please; color this white
+say_black: use black; make it black; switch to black; I want black color; black brush please; color this black
 [mesh]
 mesh_point: select corners; pick points; point mode; choose the vertices; work with points; select single points; i want to move a corner
 mesh_edge: pick edges; edge mode; select lines; choose the edge lines; work with edges; select the border lines; lines of the mesh

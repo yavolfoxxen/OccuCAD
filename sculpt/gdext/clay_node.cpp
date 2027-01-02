@@ -38,12 +38,18 @@ Array arrays(const occuclay::Mesh& m) {          // For the display
     int32_t* t = tri.ptrw();                    // Godot has the corners clockwise.
     for (size_t i = 0; i < m.tri.size(); i += 3) { t[i] = int32_t(m.tri[i]); t[i + 1] = int32_t(m.tri[i + 2]); t[i + 2] = int32_t(m.tri[i + 1]); }
     Array a; a.resize(RenderingServer::ARRAY_MAX);
-    if (!m.shade.empty()) {                     // The shader makes protected clay dark.
-        PackedColorArray c; c.resize(int64_t(n)); Color* q = c.ptrw(); for (size_t i = 0; i < n; ++i) { const float v = 1 - float(m.shade[i]) / 255.f; q[i] = Color(v, v, v); }
+    if (!m.shade.empty() || !m.tint.empty()) {  // For clay.gdshader: the paint, and in place of the opacity 1 - mask. The opacity of the paint is in UV.
+        PackedColorArray c; c.resize(int64_t(n)); Color* q = c.ptrw();
+        for (size_t i = 0; i < n; ++i) { const float v = m.shade.empty() ? 1 : 1 - float(m.shade[i]) / 255.f; if (m.tint.empty()) q[i] = Color(1, 1, 1, v); else { const occuclay::Rgba& t = m.tint[i]; q[i] = Color(t[0] / 255.f, t[1] / 255.f, t[2] / 255.f, v); } }
         a[RenderingServer::ARRAY_COLOR] = c;
     }
+    if (!m.tint.empty()) { PackedVector2Array u; u.resize(int64_t(n)); Vector2* q = u.ptrw(); for (size_t i = 0; i < n; ++i) q[i] = Vector2(m.tint[i][3] / 255.f, 0); a[RenderingServer::ARRAY_TEX_UV] = u; }
     a[RenderingServer::ARRAY_VERTEX] = pos; a[RenderingServer::ARRAY_NORMAL] = normal; a[RenderingServer::ARRAY_INDEX] = tri;
     return a;
+}
+occuclay::Rgba inkOf(const Dictionary& c) {      // "color" of a command. Without it: no paint
+    if (!c.has("color")) return {}; const Color q = c["color"]; const auto b = [](float v) { return uint8_t(std::max(0.f, std::min(255.f, v * 255 + 0.5f))); };
+    return {b(q.r), b(q.g), b(q.b), 255};
 }
 constexpr int64_t kLargest = 256 << 20;         // Bytes of one part of the data without compression
 constexpr int64_t kParts = -1;                  // In place of the size: the data has many parts.
@@ -51,7 +57,7 @@ constexpr size_t kFile = 4000000;               // Triangles in a file for other
 // A copy with fewer triangles, for a function that cannot use very large clay. Gives false if the clay is small enough.
 bool smaller(const Clay& k, size_t most, Clay& s, bool mask = false) {
     size_t n = k.triangles(); if (n <= most) return false;
-    s.step = k.step; s.origin = k.origin; s.blocks = k.blocks; s.hollow = k.hollow; if (mask) s.mask = k.mask;
+    s.step = k.step; s.origin = k.origin; s.blocks = k.blocks; s.hollow = k.hollow; s.tints = k.tints; if (mask) s.mask = k.mask;
     for (; n > most; n /= 4) s.halve();
     return true;
 }
@@ -63,10 +69,11 @@ occuclay::Mesh fewer(Clay& k, int64_t most, Dictionary& d) {
     if (hollow && less) m = c.mesh();           // A lower resolution has no space for the wall.
     d["closed"] = int64_t(hollow && !less ? in.closed : 0); d["full"] = hollow && (less || !(c.hollow.wall > 0)); if (large) d["step"] = s.step;
     if (most > 0 && int64_t(m.tri.size() / 3) > most) {
-        if (!large) { s.step = k.step; s.origin = k.origin; s.blocks = k.blocks; }
+        if (!large) { s.step = k.step; s.origin = k.origin; s.blocks = k.blocks; s.tints = k.tints; }
         s.hollow = {};
         for (int i = 0; i < 8 && int64_t(m.tri.size() / 3) > most; ++i) { s.resample(s.step * std::max(1.1f, std::sqrt(float(m.tri.size() / 3) / float(most)) * 1.03f)); s.forget(); m = s.mesh(); }
-    }
+        m.tint = s.colors(m.pos);
+    } else m.tint = c.colors(m.pos);
     if (m.tri.empty()) throw occuclay::Error("There is no clay.");
     return m;
 }
@@ -240,15 +247,16 @@ Dictionary VrClay::run(const Dictionary& c) {
         return good();
     }
     if (cmd == "stroke.begin") {
-        static const char* names[] = {"clay", "smooth", "inflate", "move", "flatten", "crease", "pinch", "twist", "mask", "build", "scrape", "nudge", "texture"};
+        static const char* names[] = {"clay", "smooth", "inflate", "move", "flatten", "crease", "pinch", "twist", "mask", "build", "scrape", "nudge", "texture", "paint", "blend"};
         static const char* tips[] = {"ball", "cube", "cylinder"}; static const char* patterns[] = {"even", "bumps", "scales", "cracks", "stone"};
         Stroke s; const String t = c.get("tool", "clay"), p = c.get("tip", "ball"); bool known = false;
-        for (int i = 0; i < 13; ++i) if (t == names[i]) { s.tool = Tool(i); known = true; }
+        for (int i = 0; i < 15; ++i) if (t == names[i]) { s.tool = Tool(i); known = true; }
         if (!known) return fail("The tool is not known: " + t);
         for (int i = 0; i < 3; ++i) if (p == tips[i]) s.tip = Tip(i);
         s.reverse = c.get("reverse", false); s.mirror = c.get("mirror", false); s.mirror_x = num("mirror_x", 0);
         const Vector2 axis = c.get("axis", Vector2()); s.around = std::max(1, std::min(32, int(num("around", 1)))); s.axis_x = float(axis.x); s.axis_y = float(axis.y);
         const String look = c.get("pattern", "bumps"); for (int i = 0; i < 5; ++i) if (look == patterns[i]) s.pattern = occuclay::Pattern(i);
+        s.ink = inkOf(c);
         s.grain = num("grain", 1); if (!(s.grain > 0) || !std::isfinite(s.grain)) return fail("The size of the pattern is not correct.");
         return add(cmd, [s](Clay& k) { k.begin(s); return good(); });
     }
@@ -265,7 +273,7 @@ Dictionary VrClay::run(const Dictionary& c) {
     }
     if (cmd == "ball") { const V3 p = v3(c.get("center", Vector3())); const float r = num("radius", 10); return add(cmd, [p, r](Clay& k) { if (!(r > 0) || r / k.step > 400) throw occuclay::Error("The ball is too large for this resolution."); k.ball(p, r); return good(); }); }
     if (cmd == "solid") {                       // Godot has the corners of a triangle in the opposite sequence. Here, the sequence has no effect.
-        const PackedVector3Array f = c.get("faces", PackedVector3Array()); const String how = c.get("how", "add"); const float gap = num("gap", 0), mx = num("mirror_x", 0); const bool mirror = c.get("mirror", false), protect = c.get("protect", false), masked = c.get("masked", false);
+        const PackedVector3Array f = c.get("faces", PackedVector3Array()); const String how = c.get("how", "add"); const occuclay::Rgba ink = inkOf(c); const float gap = num("gap", 0), mx = num("mirror_x", 0); const bool mirror = c.get("mirror", false), protect = c.get("protect", false), masked = c.get("masked", false);
         const Vector2 axis = c.get("axis", Vector2()); const int around = std::max(1, std::min(32, int(num("around", 1))));
         if (f.size() < 12) return fail("The solid has no surface.");
         return add(cmd, [=](Clay& k) {
@@ -278,7 +286,7 @@ Dictionary VrClay::run(const Dictionary& c) {
                 for (V3& o : q) o = {ax + co * (o.x - ax) - si * (o.y - ay), ay + si * (o.x - ax) + co * (o.y - ay), o.z};
                 all.push_back(std::move(q));
             }
-            k.solid(all, how == "cut" ? Join::Cut : how == "common" ? Join::Common : Join::Add, gap, protect, masked);
+            k.ink = ink; k.solid(all, how == "cut" ? Join::Cut : how == "common" ? Join::Common : Join::Add, gap, protect, masked);
             return good();
         });
     }
@@ -300,6 +308,10 @@ Dictionary VrClay::run(const Dictionary& c) {
     if (cmd == "mask.clear") return add(cmd, [](Clay& k) { k.clearMask(); return good(); });
     if (cmd == "mask.grow") { const int n = std::max(-32, std::min(32, int(num("steps", 3)))); return add(cmd, [n](Clay& k) { k.growMask(n); return good(); }); }
     if (cmd == "mask.soft") { const int n = std::max(1, std::min(32, int(num("steps", 3)))); return add(cmd, [n](Clay& k) { k.softMask(n); return good(); }); }
+    if (cmd == "paint.all") { const occuclay::Rgba ink = inkOf(c); return add(cmd, [ink](Clay& k) { k.paintAll(ink); return good(); }); }
+    if (cmd == "paint.pick") {                  // The color at a position. "color" is not in the result if there is no paint.
+        const V3 p = v3(c.get("point", Vector3())); return add(cmd, [p](Clay& k) { Dictionary d = good(); const occuclay::Rgba t = k.colorAt(p); if (t[3] > 127) d["color"] = Color(t[0] / 255.f, t[1] / 255.f, t[2] / 255.f); return d; });
+    }
     if (cmd == "pose") { const Transform3D t = c.get("transform", Transform3D()); const occuclay::M3 b = turnOf(t.basis); const V3 o = v3(t.origin); return add(cmd, [b, o](Clay& k) { k.pose(b, o); return good(); }); }
     if (cmd == "free") { const size_t most = size_t(std::max(0.f, num("most", 20000))); return add(cmd, [this, most](Clay& k) {
         Clay s(k.pool.threads()); const bool less = smaller(k, kFile / 2, s, true); occuclay::Mesh m = (less ? s : k).freePart(); occuclay::thin(m, most); Dictionary d = good(); d["version"] = int64_t(version_);
@@ -327,7 +339,7 @@ Dictionary VrClay::run(const Dictionary& c) {
     if (cmd == "inside") { const size_t most = size_t(std::max(0.f, num("most", 0))); return add(cmd, [this, most](Clay& k) {
         Clay s(k.pool.threads()); occuclay::Inside i = (smaller(k, kFile / 2, s) && (s.hollow.wall > 0 || !(k.hollow.wall > 0)) ? s : k).inside(); occuclay::thin(i.mesh, most); Dictionary d = good();
         d["closed"] = int64_t(i.closed); d["unused"] = int64_t(i.unused); d["space"] = i.empty; d["version"] = int64_t(version_);
-        if (!i.mesh.tri.empty()) d["mesh"] = arrays(i.mesh);
+        i.mesh.tint = (s.tints.empty() ? k : s).colors(i.mesh.pos); if (!i.mesh.tri.empty()) d["mesh"] = arrays(i.mesh);
         return d;
     }); }
     if (cmd == "loose") return add(cmd, [](Clay& k) { const size_t n = k.removeLoose(); Dictionary d = good(); d["count"] = int64_t(n); return d; });
@@ -365,9 +377,9 @@ Dictionary VrClay::run(const Dictionary& c) {
         });
     }
     if (cmd == "write") {                       // A PLY file with all triangles. most: a lower resolution, if there are too many triangles
-        const std::string path = String(c.get("path", "")).utf8().get_data(); const int64_t most = int64_t(num("most", 0));
-        return add(cmd, [path, most](Clay& k) {
-            Dictionary d = good(); const occuclay::Mesh m = fewer(k, most, d);
+        const std::string path = String(c.get("path", "")).utf8().get_data(); const int64_t most = int64_t(num("most", 0)); const bool color = c.has("color"); const occuclay::Rgba base = inkOf(c);   // color: of the places without paint. Without it, the file has no colors.
+        return add(cmd, [path, most, color, base](Clay& k) {
+            Dictionary d = good(); occuclay::Mesh m = fewer(k, most, d); if (color) occuclay::mixTint(m, base); else m.tint.clear();
             occuclay::writePly(m, path);
             d["triangles"] = int64_t(m.tri.size() / 3);
             return d;

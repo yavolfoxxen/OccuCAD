@@ -109,6 +109,7 @@ static const std::set<std::string> kNew9 = {
 static int fileVersion(const Document& d) {
     if (!frames(d).empty()) return 17;
     for (auto& f : d.features) if (f.type == "datum" || (f.part && fileVersion(f.part->doc()) > 16)) return 17;
+    for (auto& s : d.sculptures) if (s.format > 3) return 17;
     for (auto& f : d.features) if (f.type == "remove" || (f.part && fileVersion(f.part->doc()) > 15)) return 16;
     for (auto& v : d.vars) if (newFunction(v.expr)) return 15;
     for (auto& x : d.joints) if (const int g = num(x, "gear")) for (auto& y : d.joints) if ((y["id"] == x["id"] || y["id"] == g) && y["kind"] == "slide") return 15;

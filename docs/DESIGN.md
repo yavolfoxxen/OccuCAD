@@ -82,6 +82,7 @@ To add a feature:
 | The mask is a second grid with one byte for each value, and only near the surface | It uses half of the memory of the clay, and most clay has no mask. For a value far from the surface, the protection is the same as at the nearest surface. Thus a large brush leaves no clay above a protected area. |
 | "Pose" moves the triangles of the surface and then calculates the grid again | The parts can overlap, and the protected part stays exact. A movement of the grid values can fold them. |
 | "Repeat around an axis" puts near places together in one box, or changes them one after the other if the box is too large | One box gives an exactly equal result, but its size can be much larger than the brush. |
+| The paint is a grid with half of the resolution, near the surface | A color for each grid value needs 8 times the memory. A picture on the triangles is not possible, because the triangles are new after each change. |
 | A stamp is a mesh that the library adds to the clay, not a grid of its own | It has the full resolution of the clay in each size and direction. |
 | The grid always has the full clay. The empty space is only a thickness and a list of openings | The empty space follows each change of the surface, and the user can fill the clay again. The app calculates the empty space for a view and for a file. |
 | The empty space uses the distance to the corners of the surface | The grid has distances only up to 4 steps. A wall can have more steps. |

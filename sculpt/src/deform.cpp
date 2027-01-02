@@ -75,7 +75,7 @@ void Clay::pose(const M3& turn, V3 shift) {
         const I3 a{blockOf(lo.x - kBand), blockOf(lo.y - kBand), blockOf(lo.z - kBand)}, e{blockOf(hi.x + kBand), blockOf(hi.y + kBand), blockOf(hi.z + kBand)};
         if (double(e.x - a.x + 1) * (e.y - a.y + 1) * (e.z - a.z + 1) > 1e6) throw Error("The clay is too fine for this function. Select \"Less fine clay\".");
         std::vector<Key> keys; for (int z = a.z; z <= e.z; ++z) for (int y = a.y; y <= e.y; ++y) for (int x = a.x; x <= e.x; ++x) keys.push_back(keyOf(x, y, z));
-        const Blocks old = blocks; std::vector<Key> edge(near.begin(), near.end());
+        const Blocks old = blocks; const Tints colors = tints; std::vector<Key> edge(near.begin(), near.end());
         over(keys, [&](Key k) -> std::pair<bool, BlockPtr> {
             float d[kN * kNN]; v.block(k, d); const auto it = old.find(k); const bool there = it != old.end();
             if (!near.count(k)) {
@@ -87,6 +87,27 @@ void Clay::pose(const M3& turn, V3 shift) {
             BlockPtr b = packed(d); const bool made = b != nullptr; return {there || made, std::move(b)};
         });
         repair(edge);                            // Where two parts of the surface overlap, the distances to the hidden triangles are not correct.
+        if (!colors.empty()) {                   // Each corner of the surface brings its color to the grid points around its new position.
+            std::unordered_map<Key, std::vector<float>, KeyHash> sum; for (Key k : edge) { const auto b = blocks.find(k); if (b != blocks.end() && b->second != full()) sum[k].assign(5 * kTint * kTint * kTint, 0); }
+            Ink ink(old, colors); float c[4];
+            for (size_t i = 0; i < now.size(); ++i) {
+                if (!ink.line(grid(m.pos[i]), c)) continue;
+                const V3 g = now[i] * 0.5f; const int x = int(std::floor(g.x)), y = int(std::floor(g.y)), z = int(std::floor(g.z));
+                for (int j = 0; j < 8; ++j) {
+                    const int a = x + (j & 1), b = y + (j >> 1 & 1), d = z + (j >> 2); const auto to = sum.find(keyOf(a >> 3, b >> 3, d >> 3)); if (to == sum.end()) continue;
+                    const float w = (j & 1 ? g.x - float(x) : 1 - g.x + float(x)) * (j & 2 ? g.y - float(y) : 1 - g.y + float(y)) * (j & 4 ? g.z - float(z) : 1 - g.z + float(z)); float* q = &to->second[size_t(((d & 7) * kTint + (b & 7)) * kTint + (a & 7)) * 5];
+                    for (int k = 0; k < 4; ++k) q[k] += w * c[k];
+                    q[4] += w;
+                }
+            }
+            settle(edge, 3, [&] { return [&, was = Ink(old, colors)](I3 p, float* o) mutable {
+                const auto q = sum.find(keyOf(floorDiv(p.x), floorDiv(p.y), floorDiv(p.z))); if (q == sum.end()) return was.get(p.x, p.y, p.z, o);
+                const float* s = &q->second[size_t((((p.z & 15) >> 1) * kTint + ((p.y & 15) >> 1)) * kTint + ((p.x & 15) >> 1)) * 5]; if (s[4] < 0.05f) return false;
+                for (int k = 0; k < 4; ++k) o[k] = s[k] / s[4];
+                return true;
+            }; });
+        }
+        moved_.clear();
         for (Hole& h : hollow.holes) { const float w = 1 - shadeAt(grid(h.at)); const V3 to = move(h.at + h.into, w); h.at = move(h.at, w); h.into = to - h.at; }
     });
 }
@@ -125,7 +146,7 @@ void Clay::deform(Deform how, int axis, float amount) {
     };
     const auto old = [&](V3 g) { return grid(back(origin + g * step)); };
     change([&] {
-        const Blocks was = blocks; const Shades shades = mask; std::unordered_set<Key, KeyHash> near; V3 l{1e30f, 1e30f, 1e30f}, h{-1e30f, -1e30f, -1e30f}; size_t edges = 0;
+        const Blocks was = blocks; const Shades shades = mask; const Tints colors = tints; std::unordered_set<Key, KeyHash> near; V3 l{1e30f, 1e30f, 1e30f}, h{-1e30f, -1e30f, -1e30f}; size_t edges = 0;
         for (auto& b : was) edges += b.second != full();
         for (auto& [k, b] : was) if (b != full()) {
             const I3 c = cellOf(k); V3 a{1e30f, 1e30f, 1e30f}, e{-1e30f, -1e30f, -1e30f};
@@ -139,6 +160,7 @@ void Clay::deform(Deform how, int axis, float amount) {
         std::vector<Key> edge(near.begin(), near.end()), all = edge; for (int z = a.z; z <= e.z; ++z) for (int y = a.y; y <= e.y; ++y) for (int x = a.x; x <= e.x; ++x) if (!near.count(keyOf(x, y, z))) all.push_back(keyOf(x, y, z));
         for (auto& [k, b] : was) put(k, nullptr);
         for (auto& [k, b] : shades) putShade(k, nullptr);
+        for (auto& [k, b] : colors) putTint(k, nullptr);
         over(all, [&](Key k) -> std::pair<bool, BlockPtr> {
             const I3 c = cellOf(k); Reader r(was);
             if (!near.count(k)) return r.line(old({(c.x + 0.5f) * kN, (c.y + 0.5f) * kN, (c.z + 0.5f) * kN})) < 0 ? std::pair<bool, BlockPtr>{true, full()} : std::pair<bool, BlockPtr>{false, nullptr};
@@ -150,14 +172,14 @@ void Clay::deform(Deform how, int axis, float amount) {
             }
             return {true, packed(d)};
         });
-        repair(edge); carry(shades, edge, old);
+        repair(edge); carry(shades, edge, old); carry(was, colors, edge, old);
         for (Hole& o : hollow.holes) { const V3 to = there(o.at + o.into); o.at = there(o.at); o.into = to - o.at; o.into = o.into * (1 / std::max(1e-6f, o.into.length())); }
     });
 }
 
 void Clay::divide(V3 point, V3 normal, Clay& other) {
     const V3 n = normal * (1 / std::max(1e-9f, normal.length())); V3 lo, hi; if (!bounds(lo, hi)) throw Error("There is no clay.");
-    other.clear(); other.step = step; other.origin = origin; other.blocks = blocks; other.mask = mask; other.hollow = hollow;
+    other.clear(); other.step = step; other.origin = origin; other.blocks = blocks; other.mask = mask; other.tints = tints; other.hollow = hollow;
     const auto keep = [&](Hollow& h, float side) { h.holes.erase(std::remove_if(h.holes.begin(), h.holes.end(), [&](const Hole& q) { return (q.at - point).dot(n) * side < 0; }), h.holes.end()); };
     keep(other.hollow, 1); other.cut(point, n * -1.f); other.forget(); other.allChanged(); other.changed();
     const auto none = [](const Clay& c) { V3 a, b; return !c.bounds(a, b); }; if (none(other)) throw Error("The plane does not cut the clay.");

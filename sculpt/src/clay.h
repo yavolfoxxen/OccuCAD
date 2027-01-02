@@ -6,6 +6,7 @@
 #include "levels.h"
 #include "pool.h"
 #include "vector.h"
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -32,6 +33,11 @@ using BlockPtr = std::shared_ptr<const Block>;
 struct Shade { uint8_t v[kN * kN * kN]; };             // The mask: 0 is free, 255 is protected.
 using ShadePtr = std::shared_ptr<const Shade>;
 using Shades = std::unordered_map<Key, ShadePtr, KeyHash>;   // No block: free
+constexpr int kTint = kN / 2;
+using Rgba = std::array<uint8_t, 4>;      // Opacity 0: no paint. The clay then has the color of the sculpture.
+struct Tint { uint8_t v[kTint * kTint * kTint][4]; };  // The paint at each second grid point of each direction: color x opacity, then the opacity
+using TintPtr = std::shared_ptr<const Tint>;
+using Tints = std::unordered_map<Key, TintPtr, KeyHash>;     // No block: no paint
 using Blocks = std::unordered_map<Key, BlockPtr, KeyHash>;   // No block: air. full(): only clay.
 const BlockPtr& full();
 
@@ -43,11 +49,11 @@ struct Box {
 };
 using Dense = std::vector<float>;
 
-struct Mesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint8_t> shade; };   // shade: the mask, only from area(), and empty if all of it is free. Positions in millimetres. Corners counterclockwise from outside.
+struct Mesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint8_t> shade; std::vector<Rgba> tint; std::vector<uint8_t> bare; };   // shade: the mask, only from area(), and empty if all of it is free. tint: the paint, or empty. bare: 1 for each triangle without paint, only from combine(). Positions in millimetres. Corners counterclockwise from outside.
 // Joins corners that are near each other, until the mesh has not more than "most" triangles. Only for the display of a result.
 void thin(Mesh& m, size_t most);
 
-enum class Tool { Clay, Smooth, Inflate, Move, Flatten, Crease, Pinch, Twist, Mask, Build, Scrape, Nudge, Texture };
+enum class Tool { Clay, Smooth, Inflate, Move, Flatten, Crease, Pinch, Twist, Mask, Build, Scrape, Nudge, Texture, Paint, Blend };
 enum class Tip { Ball, Cube, Cylinder };
 struct Pose { V3 at; M3 turn; float radius = 1, strength = 1; };   // Millimetres. strength: pressure (0 to 1) x time in seconds, for the tools that work continuously.
 enum class Pattern { Even, Bumps, Scales, Cracks, Stone };
@@ -55,6 +61,7 @@ struct Stroke {
     Tool tool = Tool::Clay; Tip tip = Tip::Ball; bool reverse = false, mirror = false; float mirror_x = 0;
     int around = 1; float axis_x = 0, axis_y = 0;                           // The number of places around an axis with the direction Z
     Pattern pattern = Pattern::Bumps; float grain = 1;                      // For Texture. grain: the size of the pattern in millimetres
+    Rgba ink{};                                                             // The color for Paint, and for new clay
 };
 enum class Deform { Bend, Twist, Taper, Stretch };
 enum class Join { Add, Cut, Common };
@@ -71,6 +78,8 @@ public:
     V3 origin;
     Blocks blocks;
     Shades mask;                            // Only in blocks with a surface. The brushes and smoothAll() do not change protected clay.
+    Tints tints;                            // Only in blocks with a surface
+    Rgba ink{};                             // The color of new clay from solid()
     Hollow hollow;
     Pool pool;
     std::atomic<bool> stop{false};          // Stops a slow function. The clay is then as before.
@@ -97,6 +106,10 @@ public:
     void clearMask();
     void growMask(int steps);                                               // Less than 0: smaller
     void softMask(int steps);                                               // Makes the border of the mask wider.
+    // paint.cpp
+    void paintAll(const Rgba& ink);                                         // Protected clay keeps its color. Opacity 0 removes the paint.
+    Rgba colorAt(V3 p) const;
+    std::vector<Rgba> colors(const std::vector<V3>& at) const;              // Empty if there is no paint
     // deform.cpp
     void pose(const M3& turn, V3 shift);                                    // Moves the clay without the mask: new position = turn * old + shift. A soft border of the mask gives a soft joint.
     Mesh freePart() const;                                                  // The surface without the mask, for the display of pose()
@@ -125,9 +138,9 @@ public:
     Inside inside();                                                        // The surface with the empty space and its openings
     bool ray(V3 from, V3 direction, V3& point, V3& normal) const;           // The first point of the surface on this line
     bool large() const { return surface_ > kLarge; }
-    uint32_t format() const { return large() ? 3 : hollow.wall > 0 || !mask.empty() ? 2 : 1; }   // Of the file data. An app before version 9 of the part file reads only 1, and before version 14 only 1 and 2.
-    std::vector<uint8_t> save() const;                                      // Format 1 or 2
-    // Format 3: "out" gets the compressed parts. The next call compresses only the parts that changed.
+    uint32_t format() const { return !tints.empty() ? 4 : large() ? 3 : hollow.wall > 0 || !mask.empty() ? 2 : 1; }   // Of the file data. An app before version 9 of the part file reads only 1, and before version 14 only 1 and 2. 4: with paint, from version 17. Large clay then also has parts.
+    std::vector<uint8_t> save() const;                                      // For clay that is not large
+    // For large clay: "out" gets the compressed parts. The next call compresses only the parts that changed.
     void saveParts(const std::function<std::vector<uint8_t>(const std::vector<uint8_t>&)>& compress, const std::function<void(const std::vector<uint8_t>&)>& out);
     void load(const uint8_t* data, size_t size);
     void load(const std::function<bool(std::vector<uint8_t>&)>& next);      // All parts. next gives false after the last part.
@@ -135,13 +148,21 @@ public:
     float at(V3 g) const;                                                   // Value between the grid points. g is in grid steps.
     V3 grid(V3 p) const { return (p - origin) * (1 / step); }
 private:
-    struct Step { Blocks old; float step; V3 origin; Hollow hollow; Shades shades; };                     // A block pointer can be null: the block did not exist.
+    struct Step { Blocks old; float step; V3 origin; Hollow hollow; Shades shades; Tints tints; };                     // A block pointer can be null: the block did not exist.
     void read(const Blocks& from, const Box& b, Dense& out) const;
     std::vector<uint8_t> write(std::vector<Key> part, std::vector<Key> solid, uint32_t version, bool rest) const;
-    static void read(const uint8_t* data, size_t size, Blocks& m, Hollow& hole, Shades& shades, float& s, V3& o);
+    static void read(const uint8_t* data, size_t size, Blocks& m, Hollow& hole, Shades& shades, Tints& tints, float& s, V3& o);
     void write(const Box& b, const Dense& d, int margin = 0);               // Does not write the outer "margin" layers.
     void put(Key k, BlockPtr b);
     void putShade(Key k, ShadePtr s);
+    void putTint(Key k, TintPtr s);
+    template <class F> void settle(const std::vector<Key>& keys, int rounds, const F& make);   // paint.h
+    void follow(bool flow);
+    void tintShape(const Box& b, const Dense& start, const Dense& shape, const Dense& safe, bool add);
+    void carry(const Blocks& old, const Tints& colors, const std::vector<Key>& edge, const std::function<V3(V3)>& back);
+    std::vector<Key> blocksIn(V3 lo, V3 hi) const;
+    void color(const Pose& from, const Pose& to);
+    void blendColors(const Pose& p, float amount);
     std::vector<Key> besideMask(const std::vector<Key>& keys) const;        // The blocks where guard() can have an effect
     void paint(const Pose& a, const Pose& b);
     void spread(int steps, int way);
@@ -181,7 +202,7 @@ private:
     void each(const std::vector<Pose>& c, int margin, const std::function<void(const Box&, Dense&)>& change);   // change() uses only the places in who_.
     void surface(const Pose& p, float amount);                              // brush.cpp
     void keepShape(const Box& b, const Dense& d);                           // Writes tool_.
-    struct BlockMesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint16_t> cell; std::vector<uint8_t> shade; };
+    struct BlockMesh { std::vector<V3> pos, normal; std::vector<uint32_t> tri; std::vector<uint16_t> cell; std::vector<uint8_t> shade; std::vector<Rgba> tint; };
     void meshBlock(const Blocks& from, Key k, BlockMesh& m) const;
     void coarse(const Blocks& from, float size, int side, Key k, int level, BlockMesh& m) const;
     void shadeOf(BlockMesh& m) const;
@@ -201,6 +222,9 @@ private:
     std::vector<V3> plane_, plane_normal_;
     V3 push_;
     Blocks base_, tool_;                                                    // base_: the old blocks of those that the stroke changed. With "blocks", they are the clay at the start of the stroke. tool_: the shape of the stroke
+    Tints tint_base_;                                                       // The same for the paint
+    Blocks moved_;                                                          // The old blocks since the last call of follow()
+    using Cover = std::array<uint8_t, kTint * kTint * kTint>; std::unordered_map<Key, Cover, KeyHash> cover_;
     size_t tool_surface_ = 0;                                               // Blocks of tool_ that use memory
     std::unordered_set<Key, KeyHash> dirty_;                                // Blocks that changed
     bool all_dirty_ = true;
@@ -213,6 +237,7 @@ private:
     std::unordered_map<Key, std::vector<uint8_t>, KeyHash> packs_;          // Compressed file data. Each part has 16 x 16 x 16 blocks.
     std::unordered_set<Key, KeyHash> unsaved_;
 };
+Rgba plain(const float c[4]);               // From color x opacity
 // The file data as text, because the part file is a text.
 void writeBase64(const std::vector<uint8_t>& data, const std::string& path);
 std::vector<uint8_t> readBase64(const std::string& path);

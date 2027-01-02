@@ -129,15 +129,18 @@ TriMesh readPly(const std::string& d) {
     };
     TriMesh m; Polygons polygons;
     for (auto& e : els) for (size_t i = 0; i < e.n; ++i) {
-        Vec3 v; bool any = false;
+        Vec3 v; bool any = false, color = false; std::array<uint8_t, 3> paint{}; const size_t before = m.tri.size() / 3;
         for (auto& p : e.p) {
-            if (!p.count) { double x = read(p.size, p.real, p.sign); any = true; if (p.name == "x") v.x = x; else if (p.name == "y") v.y = x; else if (p.name == "z") v.z = x; continue; }
+            if (!p.count) {
+                double x = read(p.size, p.real, p.sign); any = true;
+                if (p.size == 1 && !p.real) { const int k = p.name == "red" ? 0 : p.name == "green" ? 1 : p.name == "blue" ? 2 : -1; if (k >= 0) { paint[(size_t)k] = (uint8_t)x; color = true; } if (p.name == "bare") m.bare.resize(std::max(before, m.tri.size() / 3), x != 0); }
+                if (p.name == "x") v.x = x; else if (p.name == "y") v.y = x; else if (p.name == "z") v.z = x; continue; }
             any = true; double n = read(p.count, false, false); if (n < 0 || n > 1000) damaged();
             std::vector<int> c; for (int k = 0; k < (int)n; ++k) c.push_back((int)read(p.size, p.real, p.sign));
             if (e.name == "face" && p.name.rfind("vert", 0) == 0) polygons.add(m, c);
         }
         if (!any) break;
-        if (e.name == "vertex") m.pos.push_back(v);
+        if (e.name == "vertex") { m.pos.push_back(v); if (color) m.paint.push_back(paint); }
     }
     for (int i : m.tri) if (i < 0 || i >= (int)m.pos.size()) damaged();
     polygons.divide(m);
@@ -373,22 +376,26 @@ void writeMesh(const Named& bodies, const std::string& format, const std::string
     Colors colors = solidColors; colors.resize(bodies.size()); for (auto& m : meshes) colors.push_back(m.color);
     std::string o; char b[500];
     if (format == "glb") {   // Binary glTF 2.0. Its unit is the metre, and Y is up.
-        std::string bin, views, acc, shapes, nodes, list, materials; int k = 0; size_t at = 0;
+        std::string bin, views, acc, shapes, nodes, list, materials; int k = 0, count = 0; size_t at = 0;   // count: accessors. Each has its own view.
         auto view = [&](const std::string& data, int target) { std::snprintf(b, sizeof b, "%s{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu,\"target\":%d}", at ? "," : "", at, data.size(), target); views += b; bin += data; at += data.size(); };
-        auto add = [&](const std::string& name, const Mesh& m) {
+        auto add = [&](const std::string& name, const Mesh& m, const std::vector<std::array<uint8_t, 3>>& paint = {}) {
             std::string p((const char*)m.pos.data(), m.pos.size() * 4), q((const char*)m.nrm.data(), m.nrm.size() * 4), t; for (int i : m.tri) put(t, (uint32_t)i);
             float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f}; for (size_t i = 0; i < m.pos.size(); ++i) { lo[i % 3] = std::min(lo[i % 3], m.pos[i]); hi[i % 3] = std::max(hi[i % 3], m.pos[i]); }
-            view(p, 34962); view(q, 34962); view(t, 34963); size_t n = m.pos.size() / 3; const char* c = k ? "," : "";
-            std::snprintf(b, sizeof b, "%s{\"bufferView\":%d,\"componentType\":5126,\"count\":%zu,\"type\":\"VEC3\",\"min\":[%.9g,%.9g,%.9g],\"max\":[%.9g,%.9g,%.9g]}", c, 3 * k, n, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]); acc += b;
-            std::snprintf(b, sizeof b, ",{\"bufferView\":%d,\"componentType\":5126,\"count\":%zu,\"type\":\"VEC3\"},{\"bufferView\":%d,\"componentType\":5125,\"count\":%zu,\"type\":\"SCALAR\"}", 3 * k + 1, n, 3 * k + 2, m.tri.size()); acc += b;
-            std::snprintf(b, sizeof b, "\",\"primitives\":[{\"attributes\":{\"POSITION\":%d,\"NORMAL\":%d},\"indices\":%d,\"material\":%d}]}", 3 * k, 3 * k + 1, 3 * k + 2, k); shapes += c + ("{\"name\":\"" + escaped(name, true)) + b;
+            const int f = count; count += paint.empty() ? 3 : 4; view(p, 34962); view(q, 34962); view(t, 34963); size_t n = m.pos.size() / 3; const char* c = k ? "," : "";
+            std::snprintf(b, sizeof b, "%s{\"bufferView\":%d,\"componentType\":5126,\"count\":%zu,\"type\":\"VEC3\",\"min\":[%.9g,%.9g,%.9g],\"max\":[%.9g,%.9g,%.9g]}", c, f, n, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]); acc += b;
+            std::snprintf(b, sizeof b, ",{\"bufferView\":%d,\"componentType\":5126,\"count\":%zu,\"type\":\"VEC3\"},{\"bufferView\":%d,\"componentType\":5125,\"count\":%zu,\"type\":\"SCALAR\"}", f + 1, n, f + 2, m.tri.size()); acc += b; std::string color;
+            if (!paint.empty()) {   // glTF uses linear colors.
+                std::string v; for (auto& x : paint) for (int i = 0; i < 4; ++i) put(v, (uint16_t)std::lround(i < 3 ? 65535 * std::pow(x[(size_t)i] / 255.0, 2.2) : 65535));
+                view(v, 34962); std::snprintf(b, sizeof b, ",{\"bufferView\":%d,\"componentType\":5123,\"normalized\":true,\"count\":%zu,\"type\":\"VEC4\"}", f + 3, n); acc += b; color = ",\"COLOR_0\":" + std::to_string(f + 3);
+            }
+            std::snprintf(b, sizeof b, "\",\"primitives\":[{\"attributes\":{\"POSITION\":%d,\"NORMAL\":%d%s},\"indices\":%d,\"material\":%d}]}", f, f + 1, color.c_str(), f + 2, k); shapes += c + ("{\"name\":\"" + escaped(name, true)) + b;
             nodes += ",{\"name\":\"" + escaped(name, true) + "\",\"mesh\":" + std::to_string(k) + "}";
-            double rgb[3] = {0.7, 0.72, 0.75}; if ((size_t)k < colors.size() && !colors[(size_t)k].empty()) for (int i = 0; i < 3; ++i) rgb[i] = std::pow(std::stoi(colors[(size_t)k].substr(1 + 2 * (size_t)i, 2), nullptr, 16) / 255.0, 2.2);   // glTF uses linear colors.
+            double rgb[3] = {0.7, 0.72, 0.75}; if (!paint.empty()) rgb[0] = rgb[1] = rgb[2] = 1; else if ((size_t)k < colors.size() && !colors[(size_t)k].empty()) for (int i = 0; i < 3; ++i) rgb[i] = std::pow(std::stoi(colors[(size_t)k].substr(1 + 2 * (size_t)i, 2), nullptr, 16) / 255.0, 2.2);
             std::snprintf(b, sizeof b, "%s{\"pbrMetallicRoughness\":{\"baseColorFactor\":[%.4f,%.4f,%.4f,1],\"metallicFactor\":0.1,\"roughnessFactor\":0.6}}", c, rgb[0], rgb[1], rgb[2]); materials += b;
             list += (k ? "," : "") + std::to_string(k + 1); ++k;
         };
         for (auto& [name, s] : bodies) add(name, tessellate(ownEdges(s), 0.02));
-        for (auto& m : meshes) add(m.name, shaded(m.mesh));
+        for (auto& m : meshes) { if (m.mesh.paint.empty()) { add(m.name, shaded(m.mesh)); continue; } const TriMesh own = ownColors(m.mesh, m.color); add(m.name, shaded(own), own.paint); }
         std::string j = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"OccuCAD\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"Part\",\"rotation\":[-0.70710678,0,0,0.70710678],\"scale\":[0.001,0.001,0.001],\"children\":[" + list + "]}" + nodes +
             "],\"meshes\":[" + shapes + "],\"materials\":[" + materials + "],\"accessors\":[" + acc + "],\"bufferViews\":[" + views + "],\"buffers\":[{\"byteLength\":" + std::to_string(bin.size()) + "}]}";
         while (j.size() % 4) j += ' ';
@@ -397,13 +404,15 @@ void writeMesh(const Named& bodies, const std::string& format, const std::string
         std::vector<TriMesh> all; size_t nv = 0, nt = 0; for (auto& [name, s] : bodies) { all.push_back(weldedMesh(s, 0.02)); nv += all.back().pos.size(); nt += all.back().tri.size() / 3; }
         std::vector<std::string> names; for (auto& x : bodies) names.push_back(x.first);
         for (auto& m : meshes) { all.push_back(m.mesh); names.push_back(m.name); nv += m.mesh.pos.size(); nt += m.mesh.tri.size() / 3; }
-        const bool ply = format == "ply"; if (ply) o = "ply\nformat binary_little_endian 1.0\ncomment OccuCAD. Unit: millimetre\nelement vertex " + std::to_string(nv) + "\nproperty float x\nproperty float y\nproperty float z\nelement face " + std::to_string(nt) + "\nproperty list uchar int vertex_indices\nend_header\n";
+        const bool paint = std::any_of(meshes.begin(), meshes.end(), [](auto& m) { return !m.mesh.paint.empty(); });   // Without paint, the file has no colors.
+        if (paint) { nv = 0; for (size_t i = 0; i < all.size(); ++i) { all[i] = ownColors(all[i], colors[i]); nv += all[i].pos.size(); } }
+        const bool ply = format == "ply"; if (ply) o = "ply\nformat binary_little_endian 1.0\ncomment OccuCAD. Unit: millimetre\nelement vertex " + std::to_string(nv) + "\nproperty float x\nproperty float y\nproperty float z\n" + (paint ? "property uchar red\nproperty uchar green\nproperty uchar blue\n" : "") + "element face " + std::to_string(nt) + "\nproperty list uchar int vertex_indices\nend_header\n";
         else o = "# OccuCAD. Unit: millimetre\n";
-        if (ply) for (auto& m : all) for (auto& p : m.pos) { put(o, (float)p.x); put(o, (float)p.y); put(o, (float)p.z); }
+        if (ply) for (auto& m : all) for (size_t i = 0; i < m.pos.size(); ++i) { const Vec3& p = m.pos[i]; put(o, (float)p.x); put(o, (float)p.y); put(o, (float)p.z); if (paint) for (uint8_t v : m.paint[i]) put(o, v); }
         int base = 0;
         for (size_t i = 0; i < all.size(); ++i) {
             auto& m = all[i];
-            if (!ply) { o += "o " + escaped(names[i], true) + "\n"; for (auto& p : m.pos) { std::snprintf(b, sizeof b, "v %.9g %.9g %.9g\n", p.x, p.y, p.z); o += b; } }
+            if (!ply) { o += "o " + escaped(names[i], true) + "\n"; for (size_t k = 0; k < m.pos.size(); ++k) { const Vec3& p = m.pos[k]; std::snprintf(b, sizeof b, "v %.9g %.9g %.9g", p.x, p.y, p.z); o += b; if (paint) { std::snprintf(b, sizeof b, " %.4g %.4g %.4g", m.paint[k][0] / 255.0, m.paint[k][1] / 255.0, m.paint[k][2] / 255.0); o += b; } o += '\n'; } }
             for (size_t k = 0; k < m.tri.size(); k += 3) { if (ply) { put(o, (uint8_t)3); for (int j = 0; j < 3; ++j) put(o, (int32_t)(base + m.tri[k + j])); } else { std::snprintf(b, sizeof b, "f %d %d %d\n", base + m.tri[k] + 1, base + m.tri[k + 1] + 1, base + m.tri[k + 2] + 1); o += b; } }
             base += (int)m.pos.size();
         }
