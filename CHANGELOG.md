@@ -9,7 +9,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Buttons for a turn of 90 degrees in the table of a moved solid, a copy or an import (#540). No person tested this in a headset.
 - A size change of a part with many curved faces is quicker. For a gear with slanted teeth and a hole, it needs about a third of the time.
 - Lid with clips: if a hole or a rib is at the usual place of a clip, the clips move along the wall or become shorter. Before, this gave an error. Nobody printed it.
-- Correction: if you hid a feature that divides a face, and then showed it again, a thread could go to a different part of the face without an error.
+- Correction: if you hid a feature that divides a face, and then showed it, a thread could move to a different part of the face. The app showed no error.
 - Correction: a round pattern could lose its axis ("The face of the axis is lost") after other features divided the round face.
 - "3MF again" in the table "Export" makes the last export again and copies it to Download (#536). No person tested this in a headset.
 - The table "Solids" can delete a solid with all its features (#534). No person tested this in a headset.
