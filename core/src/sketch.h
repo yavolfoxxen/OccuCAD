@@ -151,6 +151,8 @@ struct Sketch {
     struct Completed { SolveResult result; std::vector<int> constraints, sizes; };
     // Adds the missing constraints, then the missing sizes. It uses only these curves. Empty: all. The sketch does not move.
     Completed complete(const std::map<std::string, double>& vars, const std::set<int>& ids, bool constraints, bool sizes);
+    std::vector<int> holds(const std::vector<Ref>& refs, const std::map<std::string, double>& vars, bool formulas, bool onlyWeak) const;
+    SolveResult holdAgain(const std::set<int>& ids, const std::map<std::string, double>& vars, double step);
     std::vector<int> dropWeak(const Constraint& add, const std::map<std::string, double>& vars);
     SolveResult addWishes(const Wish& wish, const std::map<std::string, double>& vars); // Solves, then adds each constraint that removes a free movement.
     bool trimSpline(const Geometry& o, V2 p);

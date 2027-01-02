@@ -134,6 +134,8 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `next_hole.gd` | The hole for the thread in the solid below a screw hole |
 | `measure_tool.gd` | "Measure": distances and angles between points, edges and faces. `part_measure.gd` has the sizes of the selection |
 | `complete_sketch.gd` | "Complete sketch": shows the new constraints and sizes, and keeps or removes them |
+| `size_table.gd` | "All sizes": the table with the sizes of the open sketch |
+| `free_pull.gd` | "Free pull": the sizes that change during a pull |
 | `dimension_types.gd` | The types of a dimension: from the centre or the edge of a circle, the sizes of an arc, the diameter to an axis |
 | `snap_types.gd` | "Snap types": a switch for each type of snap |
 | `model_lines.gd` | "Model geometry": shows the edges of the solids in a sketch, for selection |

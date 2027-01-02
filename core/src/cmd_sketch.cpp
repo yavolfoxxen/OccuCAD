@@ -407,6 +407,20 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || it->expr.empty()) bad("Select a dimension");
         it->expr = text(c, "expr"); it->weak = false; if (it->expr.empty()) bad("Give a value for the dimension");
+    } else if (op == "free") {   // The sizes that hold these elements become references during a pull.
+        std::vector<Ref> refs; for (auto& r : c.at("refs")) refs.push_back({num(r, "geo"), num(r, "pos")});
+        const auto ids = s.holds(refs, v, flag(c, "formulas"), flag(c, "only_weak")); out["constraints"] = ids; if (ids.empty()) return out;
+        for (auto& k : s.cons) if (std::count(ids.begin(), ids.end(), k.id)) { k.reference = true; k.expr.clear(); }
+    } else if (op == "hold") {
+        std::set<int> ids; for (auto& i : c.at("constraints")) ids.insert(i.get<int>());
+        const SolveResult r = s.holdAgain(ids, v, c.value("step", 0.0)); if (!r.ok) refuse(r); now = r;
+    } else if (op == "set_values") {   // All new values in one solve. "factor" changes the full sketch first.
+        if (c.contains("factor")) { const double k = value(c, "factor", v); if (!(k > 0)) bad("The sizes must be more than zero"); if (!s.scale({}, {0, 0}, k)) bad("Select curves that can move"); }
+        for (auto& x : c.at("values")) {
+            const int id = num(x, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
+            if (it == s.cons.end() || it->expr.empty()) bad("Select a dimension");
+            it->expr = text(x, "expr"); it->weak = false; if (it->expr.empty()) bad("Give a value for the dimension");
+        }
     } else if (op == "reference") {   // Only shows the size, or controls it again.
         int id = num(c, "constraint"); auto it = std::find_if(s.cons.begin(), s.cons.end(), [&](auto& k) { return k.id == id; });
         if (it == s.cons.end() || (it->expr.empty() && !it->reference)) bad("Select a dimension");

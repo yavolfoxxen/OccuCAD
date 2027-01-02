@@ -708,6 +708,8 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 - An arc can have a radius, a diameter, an angle or a length. A point or a line can have a distance or a diameter to an axis or to a guide line. Use the thumbstick in the same way.
 - To change the type later, select the dimension and push the thumbstick left or right. The shape does not change.
 - "Complete sketch" on the hand panel adds the constraints and sizes that are missing, with the sizes of now. Pull the trigger to keep them, or push B. Then change the sizes that are not correct. If you add a different size, the app removes one of its own sizes.
+- "All sizes" on the hand panel shows a table. Change as many sizes as you want, then push OK. Use "Keep proportions" for the first correct size of a rough sketch.
+- "Free pull" on the hand panel lets you pull elements that have a size. At the end, the size has the new value, in steps of 1 mm or less. Hold the grip for steps of 0.1 mm.
 - To select many elements, stop the tool with B. Then pull the trigger on an empty area and move the hand to make a box.
 - To select a full chain of lines, pull the trigger two times fast on one of them.
 

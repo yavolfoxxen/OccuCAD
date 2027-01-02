@@ -4,7 +4,7 @@ extends RefCounted
 
 ## The cells of a table that open the number pad. A new cell with a number must be in this list.
 ## The list has the start of the id, to the last ":". "screw:" is a full id: the other cells of that table select a screw.
-const CELLS := ["size", "dim", "datum_move", "place", "pipe_at", "value", "pvar", "percent", "density", "second_gear", "fit_gap", "thin_limit", "stress_force", "stress_limit", "stress_stiff", "screw:", "real_size",
+const CELLS := ["size", "dim", "sketch_size", "datum_move", "place", "pipe_at", "value", "pvar", "percent", "density", "second_gear", "fit_gap", "thin_limit", "stress_force", "stress_limit", "stress_stiff", "screw:", "real_size",
 	"pic:width", "pic:plane", "pic:offset", "pic:camera", "pic_real",
 	"plate:x", "plate:y", "plate:z", "plate:gap", "plate:copies", "joint:value", "joint:angle0", "joint:angle1", "joint:distance0", "joint:distance1"]
 

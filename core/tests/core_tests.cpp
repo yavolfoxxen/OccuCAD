@@ -4405,6 +4405,36 @@ static void edgeDimsTest() {
     const std::string file = "edge_dims.vrcad"; ok(s, {{"cmd", "save"}, {"path", file}}); { std::ifstream in(file); json j; in >> j; CHECK(j["version"] == 18); } const std::string before = sk(s, k)["geos"].dump(); Session q; ok(q, {{"cmd", "load"}, {"path", file}}); CHECK(sk(q, k)["geos"].dump() == before);
     ok(s, {{"cmd", "sketch.scale"}, {"ids", {plate, hole}}, {"center", {100, 0}}, {"factor", "2"}}); NEAR(value(wall), 20, 1e-6); NEAR(at(hole, 3)[0], 136, 1e-6);
 }
+// "Free pull": the sizes that hold the pulled element get new values. The others stay.
+static void freePullTest() {
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; const json box = ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, 5}, {60, 35}}}})["ids"]; const int hole = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{20, 20}, {23, 20}}}})["ids"][0];
+    ok(s, {{"cmd", "sketch.complete"}}); auto sizes = [&] { std::multiset<double> v; const json q = sk(s, k); for (auto& c : q["constraints"]) if (c["expr"] != "") v.insert(std::round(c["value"].get<double>() * 1000) / 1000); return v; };
+    const auto start = sizes(); CHECK(start == (std::multiset<double>{50, 30, 6, 10, 5, 10, 15}));
+    auto pull = [&](int g, int pos, json to, bool weak = false) {
+        ok(s, {{"cmd", "group.begin"}}); const json f = ok(s, {{"cmd", "sketch.free"}, {"refs", {{{"geo", g}, {"pos", pos}}}}, {"only_weak", weak}})["constraints"];
+        ok(s, {{"cmd", "sketch.drag"}, {"geo", g}, {"pos", pos}, {"to", to}, {"live", true}}); ok(s, {{"cmd", "sketch.hold"}, {"constraints", f}, {"step", 1}}); ok(s, {{"cmd", "group.end"}}); CHECK(sk(s, k)["dof"] == 0 && sk(s, k)["redundant"].empty()); return f.size();
+    };
+    int top = 0, right = 0; { const json q = sk(s, k); for (auto& g : q["geos"]) if (g["type"] == "line") { const json a = g["points"][0]["p"], b = g["points"][1]["p"]; if (a[1] == 35 && b[1] == 35) top = g["id"]; if (a[0] == 60 && b[0] == 60) right = g["id"]; } } CHECK(top && right);
+    CHECK(pull(top, 1, {60, 40.3}) <= 2); CHECK(sizes() == (std::multiset<double>{50, 35, 6, 10, 5, 10, 15}) || sizes() == (std::multiset<double>{0}));   // Only the height
+    ok(s, {{"cmd", "undo"}}); CHECK(sizes() == start);
+    CHECK(pull(hole, 3, {30.4, 20}) == 2); CHECK(sizes() == (std::multiset<double>{50, 30, 6, 10, 5, 20, 15})); ok(s, {{"cmd", "undo"}});
+    CHECK(pull(hole, 0, {28.2, 20}) == 1); CHECK(sizes() == (std::multiset<double>{50, 30, 16, 10, 5, 10, 15})); ok(s, {{"cmd", "undo"}}); (void)box;
+    // A formula stays, and a usual size stays if only the weak sizes can go.
+    int w = 0; { const json q = sk(s, k); for (auto& c : q["constraints"]) if (c["expr"] == "50") w = c["id"]; } ok(s, {{"cmd", "var.set"}, {"name", "wide"}, {"expr", "50"}}); ok(s, {{"cmd", "sketch.set_value"}, {"constraint", w}, {"expr", "wide"}});
+    CHECK(ok(s, {{"cmd", "sketch.free"}, {"refs", {{{"geo", right}, {"pos", 0}}}}})["constraints"] != json::array({w})); CHECK(ok(s, {{"cmd", "sketch.free"}, {"refs", {{{"geo", right}, {"pos", 0}}}}, {"formulas", true}})["constraints"].size() <= 1);
+}
+// "All sizes": new values for some sizes in one solve, also with a factor for the full sketch
+static void setValuesTest() {
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {{10, 5}, {60, 35}}}}); ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{20, 20}, {23, 20}}}});
+    ok(s, {{"cmd", "sketch.complete"}}); auto find = [&](double v) { const json q = sk(s, k); for (auto& c : q["constraints"]) if (c["expr"] != "" && std::fabs(c["value"].get<double>() - v) < 1e-6) return c["id"].get<int>(); return 0; };
+    auto value = [&](int id) { const json q = sk(s, k); for (auto& c : q["constraints"]) if (c["id"] == id) return c["value"].get<double>(); return -1.0; };
+    const int w = find(50), h = find(30), d = find(6); CHECK(w && h && d);
+    ok(s, {{"cmd", "sketch.set_values"}, {"values", {{{"constraint", w}, {"expr", "500"}}, {{"constraint", h}, {"expr", "3"}}, {{"constraint", d}, {"expr", "1"}}}}}); NEAR(value(w), 500, 1e-6); NEAR(value(h), 3, 1e-6); NEAR(value(d), 1, 1e-6); CHECK(sk(s, k)["dof"] == 0);
+    ok(s, {{"cmd", "undo"}}); NEAR(value(w), 50, 1e-6); NEAR(value(d), 6, 1e-6);   // One step
+    ok(s, {{"cmd", "sketch.set_values"}, {"factor", 2}, {"values", {{{"constraint", h}, {"expr", "70"}}}}}); NEAR(value(w), 100, 1e-6); NEAR(value(h), 70, 1e-6); NEAR(value(d), 12, 1e-6);
+    err(s, {{"cmd", "sketch.set_values"}, {"values", {{{"constraint", w}, {"expr", "80"}}, {{"constraint", h}, {"expr", "-4"}}}}}); NEAR(value(w), 100, 1e-6);
+    err(s, {{"cmd", "sketch.set_values"}, {"values", {{{"constraint", 9999}, {"expr", "80"}}}}});
+}
 // "Complete sketch": constraints, then weak sizes. The sketch does not move.
 static void completeTest() {
     auto key = [&](Session& s, int k) { std::vector<double> v; const json q = sk(s, k); for (auto& g : q["geos"]) for (auto& p : g["points"]) { v.push_back(p["p"][0]); v.push_back(p["p"][1]); } return v; };
@@ -5327,7 +5357,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"edge dimensions", edgeDimsTest}, {"complete sketch", completeTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"edge dimensions", edgeDimsTest}, {"complete sketch", completeTest}, {"scale of screw posts", scalePostsTest}, {"all sizes", setValuesTest}, {"free pull", freePullTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},

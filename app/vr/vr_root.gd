@@ -189,10 +189,11 @@ var _tables := {
 	"fits": fits.fit_rows,
 	"thin": thin.thin_rows,
 	"snaps": sketch.snaps.rows,
+	"sizes": sketch.sizes.rows,
 	"strength": strength.rows,
 }
 # The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
-var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, network.share, questions, links, solid_table, history_table, fits, thin, sketch.snaps, strength]
+var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, network.share, questions, links, solid_table, history_table, fits, thin, sketch.snaps, sketch.sizes, strength]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -259,6 +260,8 @@ func _build() -> void:
 	sketch.snaps.ui = self
 	sketch.model.ui = self
 	sketch.complete.ui = self
+	sketch.sizes.ui = self
+	sketch.free_pull.ui = self
 	part.ui = self
 	feature_table.ui = self
 	sketch_dims.ui = self
@@ -852,8 +855,8 @@ func action(id: String) -> void:
 		_ when SculptEditor.LIST.has(id):
 			toast("This command is for a sculpture. Start the tool Sculpture first.", true)
 		_:
-			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends", "complete_sketch", "edit_text", "center_shapes", "reference"] or id.begins_with("size_")):
-				if not id in ["select", "select_all", "delete", "connect_ends", "complete_sketch", "edit_text", "center_shapes", "reference"] and not id.begins_with("size_"):
+			if active != 0 and (SketchEditor.DRAW.has(id) or SketchEditor.HOW.has(id) or id in ["select", "select_all", "delete", "construction", "offset", "connect_ends", "complete_sketch", "sketch_sizes", "free_pull", "edit_text", "center_shapes", "reference"] or id.begins_with("size_")):
+				if not id in ["select", "select_all", "delete", "connect_ends", "complete_sketch", "sketch_sizes", "free_pull", "edit_text", "center_shapes", "reference"] and not id.begins_with("size_"):
 					_last["sketch"] = id
 				sketch.action(id)
 			elif active == 0 and (PartEditor.STEPS.has(id) and not PartEditor.TITLES.has(id) or id in ["select", "delete", "second_row", "edit_sketch", "edit_feature", "hide_feature", "copy_feature", "smooth_edges", "same_edges", "all_edges", "taper", "hide_solid", "only_solid", "show_solids", "print_side", "supports", "support_limit", "datum_solid", "show_datums"]):
@@ -1709,7 +1712,7 @@ func _show_prompt(dt: float) -> void:
 	if importing != 0 and _toast_t <= 0.0:
 		t = "The app reads the file. This can take some time."
 		bad = false
-	var flags := {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "snap_types": not sketch.snaps.off.is_empty() or sketch.model.on, "magnifier": magnifier.on,
+	var flags := {"hint": hint, "lock_view": view.locked, "auto_snap": sketch.auto_snap, "free_pull": sketch.free_pull.mode > 0, "snap_types": not sketch.snaps.off.is_empty() or sketch.model.on, "magnifier": magnifier.on,
 		"no_undo": not (mode.can_undo if mode != null else state.get("can_undo", false)), "no_redo": not (mode.can_redo if mode != null else state.get("can_redo", false))}
 	if int(state.get("marker", 0)) != 0 and active == 0 and mode == null:
 		flags["note"] = "Later features are hidden. Open the history to show them."

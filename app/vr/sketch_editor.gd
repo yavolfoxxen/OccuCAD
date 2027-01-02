@@ -15,6 +15,8 @@ const SketchSizes := preload("sketch_sizes.gd")
 const SnapTypes := preload("snap_types.gd")
 const ModelLines := preload("model_lines.gd")
 const CompleteSketch := preload("complete_sketch.gd")
+const SizeTable := preload("size_table.gd")
+const FreePull := preload("free_pull.gd")
 const AppLog := preload("res://app_log.gd")
 
 const AXIS_NAME := ["The direction is free.", "The direction is locked: horizontal.", "The direction is locked: vertical."]
@@ -146,6 +148,8 @@ var _pull_ref := {}
 var _dim: Array = []            # Elements that wait for the direction or the type of their dimension.
 var kinds := DimensionTypes.new()
 var complete := CompleteSketch.new()
+var sizes := SizeTable.new()
+var free_pull := FreePull.new()
 var _dim_type := ""             # The direction that the thumbstick selected. Empty: the pointer selects it.
 var _edge: Variant = null       # Edge, corner or face of the solid below the pointer.
 var _first: Variant = null      # Start of the current chain of lines.
@@ -191,6 +195,7 @@ func drop() -> void:
 	_box = null
 	if _drag:
 		_drag = false
+		free_pull.finish(_precise)
 		ui.exec({"cmd": "group.end"}, true)
 
 ## B during a pull: the elements go back to their start. Gives false if there is no pull.
@@ -202,6 +207,7 @@ func stop_pull() -> bool:
 	drop()
 	_dirty = true
 	if moved:
+		free_pull.cancel()
 		ui.exec({"cmd": "group.cancel"}, true)
 	return true
 
@@ -230,6 +236,7 @@ func changed() -> void:
 		_press = null
 		if _drag:
 			_drag = false
+			free_pull.finish()
 			ui.exec({"cmd": "group.end"}, true)
 	for p in placed:
 		if p["ref"] == null or int(p["ref"]["geo"]) <= 0:
@@ -254,6 +261,7 @@ func update(main: Variant, can_point: bool, dt: float) -> void:
 		ui.tick(0.3)
 		model.toggle()
 	model.update(dt)
+	sizes.update()
 	var centre := view.to_global(Vector3(cursor["p"].x, cursor["p"].y, 0))
 	_w = clampf(ui.eye().distance_to(centre), 0.2, 3.0) * 0.0024 / mm()
 	var step := U.grid_step(mm())
@@ -651,6 +659,9 @@ func suggestions() -> Array[String]:
 				out.append_array(next_)
 		if tool == "select" and placed.is_empty() and not view.lines.is_empty() and int(view.data.get("dof", 0)) > 0:
 			out.append("complete_sketch")
+		if tool == "select" and placed.is_empty() and view.data.get("constraints", []).any(func(k: Dictionary) -> bool: return k["type"] in SketchView.DIMS):
+			out.append_array(["sketch_sizes", "free_pull"])
+		out.resize(mini(out.size(), HandPanel.MOST))
 		return out
 	var tools := FITS.keys()   # To connect two points is more frequent than a tangent.
 	tools.erase("coincident")
@@ -719,6 +730,10 @@ func action(t: String) -> void:
 			_connect_ends()
 		"complete_sketch":
 			complete.start()
+		"sketch_sizes":
+			sizes.open()
+		"free_pull":
+			free_pull.next()
 		"text":
 			selection.clear()
 			set_tool("text")
@@ -1334,6 +1349,7 @@ func _buttons(main: Variant, p: Vector2) -> void:
 				_drag_refs = _pulled_together()
 				_grab = (view.point_of(_point_ref(_press)) as Vector2) - _press_at
 				ui.exec({"cmd": "group.begin", "name": "Move"}, true)
+				free_pull.start(_drag_refs if not _drag_refs.is_empty() else [_point_ref(_press) if _pulls_point() else _press])
 			if _drag and _drag_refs.is_empty():
 				var c := {"cmd": "sketch.drag", "to": U.arr(_on_axis(cursor["p"] if _pulls_point() else p, _press_at)), "live": true}
 				c.merge(_point_ref(_press) if _pulls_point() else _press)
@@ -1536,6 +1552,7 @@ func _end_press() -> void:
 			c.merge(_point_ref(_press))
 			if ui.exec(c, true).get("ok", false):
 				ui.tick(0.5)
+		free_pull.finish(_precise)
 		ui.exec({"cmd": "group.end"}, true)
 	elif tool == "select" and _pressed:
 		if _box != null:

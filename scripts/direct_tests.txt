@@ -55,3 +55,5 @@ tests/datum_tool_test
 tests/strength_test
 tests/dimension_types_test
 tests/complete_sketch_test
+tests/size_table_test
+tests/free_pull_test
