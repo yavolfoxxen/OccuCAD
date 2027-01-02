@@ -81,6 +81,7 @@ func run() -> void:
 	await _hidden_export(v)
 	await _export_again(v)
 	await _move_again(v)
+	await _section_hole(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -778,3 +779,34 @@ func _move_again(v: Node) -> void:
 		b = Basis(d, PI / 2) * b
 		var m := Basis(Vector3.BACK, deg_to_rad(float(f["rz"]))) * Basis(Vector3.UP, deg_to_rad(float(f["ry"]))) * Basis(Vector3.RIGHT, deg_to_rad(float(f["rx"])))
 		check(m.is_equal_approx(b), "the sequence of turns: %s" % [f])
+
+
+## The section view goes through the axis of a selected hole, or of two holes.
+func _section_hole(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var box := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "60", "y": "40", "z": "10"})["feature"])
+	for p: Array in [[-20, -7, 0], [13, 8, 0]]:
+		v.exec({"cmd": "feature.add", "type": "cylinder", "op": "cut", "radius": "3", "height": "10", "at": p})
+	await _ready_solids(v)
+	var holes: Array = []
+	for n in range(1, 9):
+		if str(v.exec({"cmd": "face_info", "body": box, "face": n}).get("kind", "")) == "cylinder":
+			holes.append({"kind": "face", "body": box, "n": n, "p": Vector3.ZERO})
+	check(holes.size() == 2, "two holes")
+	var spots := [Vector3(-20, -7, 0), Vector3(13, 8, 0)]
+	for i in 2:
+		v.part.sel.assign([holes[i]])
+		v.action("section")
+		var near: float = minf(absf((spots[0] - v.section.at).dot(v.section.normal)), absf((spots[1] - v.section.at).dot(v.section.normal)))
+		check(v.section.on and not v.section.moving and near < 1e-4 and absf(v.section.normal.z) < 1e-4, "through the axis: %s, %s" % [v.section.at, v.section.normal])
+		v.action("section")
+		check(not v.section.on, "the same tool removes the plane")
+	v.part.sel.assign(holes)
+	v.action("section")
+	check(spots.all(func(p: Vector3) -> bool: return absf((p - v.section.at).dot(v.section.normal)) < 1e-4) and not v.section.moving, "through two axes: %s, %s" % [v.section.at, v.section.normal])
+	v.action("section")
+	v.part.sel.assign([{"kind": "face", "body": box, "n": 1, "p": Vector3.ZERO}])
+	v.action("section")
+	check(v.section.on and v.section.moving, "without a round element, the hand moves the plane")
+	v.section.stop()
+	check(not v.section.through([[Vector3.ZERO, Vector3.RIGHT], [Vector3.ONE, Vector3.UP]], Vector3.BACK), "two axes that are not parallel")

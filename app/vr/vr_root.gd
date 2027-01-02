@@ -669,8 +669,9 @@ func action(id: String) -> void:
 			elif part.bodies.is_empty():
 				toast("Make a solid first.", true)
 			else:
+				var picked: Array = part.sel.duplicate()
 				part.cancel()
-				section.toggle()
+				section.toggle(picked)
 		"picture":
 			if active == 0:
 				toast("This command is for a sketch. Open a sketch first.", true)

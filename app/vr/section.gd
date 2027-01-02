@@ -34,7 +34,8 @@ func setup() -> void:
 	m.material_override = U.flat_material(true, 4)
 	ui.model.add_child(m)
 
-func toggle() -> void:
+## picked: the selected elements. The plane goes through the axis of a round one, and then it does not follow the hand.
+func toggle(picked := []) -> void:
 	if on:
 		stop()
 		return
@@ -50,6 +51,44 @@ func toggle() -> void:
 	_free = normal
 	_last = ui.off.grip
 	_model = ui.model.global_transform
+	if through(_axes(picked), (inv.basis * v).normalized() if v.length() > 0.01 else Vector3.UP):
+		moving = false
+		ui.part.sel.clear()   # The hand panel then offers "Section view".
+		ui.toast("The plane goes through the axis. To remove it, push \"Section view\".")
+
+## The axes of one or two round elements: [[point, direction], ...]
+func _axes(picked: Array) -> Array:
+	var out: Array = []
+	for s: Dictionary in picked:
+		if not s["kind"] in ["face", "edge"] or s["kind"] == "edge" and ui.cad.exec({"cmd": "edge_info", "body": s["body"], "edge": s["n"]}).get("kind", "") != "circle":
+			return []
+		var r: Dictionary = ui.cad.exec({"cmd": "joint.axis", "on": s["body"], s["kind"]: s["n"]})
+		if not r.get("ok", false) or s["kind"] == "face" and r.get("flat", false):
+			return []
+		out.append([U.v3(r["at"]), U.v3(r["dir"])])
+	return out if out.size() < 3 else []
+
+## Puts the plane through these axes. eye: the direction to the user. Gives false if this is not possible.
+func through(axes: Array, eye: Vector3) -> bool:
+	if axes.is_empty():
+		return false
+	var dir: Vector3 = axes[0][1]
+	var n := eye - dir * eye.dot(dir)
+	if n.length() < 0.01:
+		n = dir.cross(Vector3.RIGHT if absf(dir.x) < 0.9 else Vector3.UP)
+	if axes.size() == 2:
+		n = dir.cross(axes[1][0] - axes[0][0])
+		if absf(dir.dot(axes[1][1])) < 0.9999 or n.length() < 0.01:   # Not parallel, or the same axis
+			return false
+		n *= -1.0 if n.dot(eye) < 0.0 else 1.0
+	at = axes[0][0]
+	_free = n.normalized()
+	normal = _free
+	if axes.size() == 1:   # A view along an axis of the model is best.
+		_snap(45.1)
+		if absf(normal.dot(dir)) > 1e-4:
+			normal = _free
+	return true
 
 func stop() -> void:
 	on = false

@@ -398,7 +398,8 @@ A sharp edge is not an error if the angle between its two faces is more than 30 
 1. Open the wheel. Select "Data", then "View", then "Section view". The app cuts the part through the middle and hides the near half.
 2. Move and turn the second hand to move the plane. Near an axis of the model, the plane goes to the axis.
 3. Pull the trigger of the first hand. The plane stops, and you can select the faces and edges that you see. Push B to remove the plane.
-4. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
+4. To cut through a hole, select its round face or edge before you start the tool. The plane then goes through its axis immediately. With two selected holes, it goes through the two axes.
+5. To remove the plane later, push "Section view" on the hand panel, or start the tool again.
 
 In a sketch, a solid can hide the lines. Push "Cut at sketch" on the hand panel. The app hides the material between you and the sketch plane. Push the button again to see the full solid. The full solid also comes back when you complete the sketch.
 
