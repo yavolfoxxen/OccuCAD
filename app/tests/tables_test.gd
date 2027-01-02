@@ -72,6 +72,7 @@ func run() -> void:
 	await _center_shapes(v)
 	await _delete_sketch(v)
 	_functions(v)
+	await _hidden_export(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -500,3 +501,37 @@ func _functions(v: Node) -> void:
 		check(", ".join(v.keypad.unknown()) == q[1], "the unknown names in %s: %s" % [q[0], v.keypad.unknown()])
 		check(v.keypad._ok == (q[2] != null) and (q[2] == null or v.keypad._info.contains(str(int(q[2])))), "the value of %s: %s" % [q[0], v.keypad._info])
 	v.keypad.cancel()
+
+
+## An export asks about hidden solids. A box has 12 triangles, and an STL file has 84 bytes and 50 bytes for each triangle.
+func _hidden_export(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var ids := []
+	for x: int in [0, 50]:
+		ids.append(int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "10", "y": "10", "z": "10", "at": [x, 0, 0]})["feature"]))
+	await _ready_(v)   # The core hides only a solid that it has calculated.
+	check(v.exec({"cmd": "solid.set", "body": ids[1], "hidden": true}).get("ok", false), "hide the second solid")
+	await _ready_(v)
+	v.part.sel.clear()
+	v.part_files._file = "hidden_export"
+	var path: String = v.part_files._path("hidden_export.stl")
+	for q: Array in [[0, 84 + 50 * 12], [1, 84 + 50 * 24]]:
+		DirAccess.remove_absolute(path)
+		v.exchange._export("stl")
+		check(not FileAccess.file_exists(path) and v.questions._message["title"] == "1 solid is hidden", "the question comes before the file")
+		v._on_table("answer:%d" % q[0])
+		check(FileAccess.get_file_as_bytes(path).size() == q[1], "the size of the file: %d" % FileAccess.get_file_as_bytes(path).size())
+	DirAccess.remove_absolute(path)
+	v.exchange._which = 2
+	v.exchange._export("stl")
+	v._on_table("answer:0")
+	var made: Array = v.exchange._exported.keys().filter(func(f: String) -> bool: return f.begins_with("hidden_export_"))
+	check(made.size() == 1, "one file for the visible solid: %s" % [made])
+	for f: String in made:
+		DirAccess.remove_absolute(v.part_files._path(f))
+	v.exec({"cmd": "solid.set", "body": ids[1], "hidden": false})
+	v.exchange._which = 0
+	v.exchange._export("stl")
+	check(FileAccess.file_exists(path), "no question without a hidden solid")
+	DirAccess.remove_absolute(path)
+	v.part_files._file = ""

@@ -94,7 +94,7 @@ static void expressions() {
     {   // A variable with the name of a function, the version of the file, and the number of copies
         Session s; ok(s, {{"cmd", "var.set"}, {"name", "max"}, {"expr", "47"}}); ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "max"}, {"y", "5"}, {"z", "5"}}); s.wait();
         ok(s, {{"cmd", "save"}, {"path", "func.vrcad"}}); json j; std::ifstream("func.vrcad") >> j; CHECK(j["version"] < 14);
-        ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "max(floor(max / 10), 2)"}}); ok(s, {{"cmd", "save"}, {"path", "func.vrcad"}}); std::ifstream("func.vrcad") >> j; CHECK(j["version"] == 14);
+        ok(s, {{"cmd", "var.set"}, {"name", "n"}, {"expr", "max(floor(max / 10), 2)"}}); ok(s, {{"cmd", "save"}, {"path", "func.vrcad"}}); std::ifstream("func.vrcad") >> j; CHECK(j["version"] == 15);
         ok(s, {{"cmd", "var.rename"}, {"name", "max"}, {"new_name", "wide"}}); for (auto& q : s.state()["variables"]) if (q["name"] == "n") { CHECK(q["expr"] == "max(floor(wide / 10), 2)"); NEAR(q["value"], 4, 1e-9); }
     }
     CHECK(!evalExpr("", v, x, e)); CHECK(!evalExpr("1/0", v, x, e)); CHECK(!evalExpr("q", v, x, e)); CHECK(!evalExpr("1..2", v, x, e)); CHECK(!evalExpr("(1", v, x, e)); CHECK(!evalExpr("3 4", v, x, e));

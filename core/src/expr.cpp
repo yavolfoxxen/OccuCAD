@@ -8,7 +8,7 @@
 namespace vrcad {
 namespace {
 const std::set<std::string> kFunctions = {"sin", "cos", "tan", "sqrt", "abs"};
-// Functions of file version 14. A variable in an older file can have one of these names. Thus only a name before a "(" is the function.
+// Functions of file version 15. A variable in an older file can have one of these names. Thus only a name before a "(" is the function.
 const std::set<std::string> kNewFunctions = {"floor", "ceil", "round", "min", "max"};
 constexpr double kPi = 3.14159265358979323846;
 using Lookup = std::function<bool(const std::string&, double&, std::string&)>;

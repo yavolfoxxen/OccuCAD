@@ -2,11 +2,15 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## 0.21.0 (2027-01-02)
+## Not released
 
+- If a solid is hidden, an export asks if the file must contain only the visible solids or all solids (#523).
 - New functions for sizes and variables: `floor`, `ceil`, `round`, `min` and `max`. For example, `floor(width / 20)` as the number of copies (#522). Such a part needs this version or a newer one.
 - Correction: "Delete" on a selected sketch that a feature uses. A second push now deletes the two, the same as in the history (#519).
 - "Centre on face" on the hand panel, for a text or a drawing in a sketch: it moves to the middle of the face in one step (#518). No person tested this in a headset.
+
+## 0.21.0 (2027-01-02)
+
 - The table of a scale or an import shows the size of the solid. Type one real size, and the app calculates the factor (#516). No person tested this in a headset.
 - One selected face also shows the full size of its solid along X, Y and Z (#514). No person tested this in a headset.
 - Very large sculptures: the app shows full detail only for the areas near you, and needs much less memory. Clay with 25 million triangles now uses 0.8 GB on a PC (#454). No person tested this in a headset.

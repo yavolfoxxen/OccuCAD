@@ -483,8 +483,8 @@ json Session::dispatch(const json& c) {
     }
     if (cmd == "part_info") {   // For the message before an export: the full size, and the number of pieces
         auto r = result(); const int b = num(c, "body"); if (b && !r->bodies.count(b)) bad("The body does not exist");
-        int n = 0; Vec3 lo, hi;
-        for (auto& [id, s] : r->bodies) if (!b || id == b) for (TopExp_Explorer e(s.shape, TopAbs_SOLID); e.More(); e.Next()) {
+        int n = 0; Vec3 lo, hi; const std::vector<int> skip = ints(c, "skip");
+        for (auto& [id, s] : r->bodies) if ((!b || id == b) && !std::count(skip.begin(), skip.end(), id)) for (TopExp_Explorer e(s.shape, TopAbs_SOLID); e.More(); e.Next()) {
             Vec3 a, z; exactBounds(e.Current(), a, z);
             lo = n ? Vec3{std::min(lo.x, a.x), std::min(lo.y, a.y), std::min(lo.z, a.z)} : a; hi = n++ ? Vec3{std::max(hi.x, z.x), std::max(hi.y, z.y), std::max(hi.z, z.z)} : z;
         }

@@ -412,7 +412,7 @@ For more functions, open the wheel and select "Combine", then "Solids". Each row
 - "Material" sets the material for the weight. See [Weight and centre of gravity](#weight-and-centre-of-gravity).
 - "Hide" and "Show" change one solid. "Only" hides all other solids.
 
-A hidden solid does not stop the pointer. Its features continue to operate, and the exported files contain it. The part file keeps the name, the color, the material and the hidden solids. The files 3MF, GLB and STEP also contain the colors.
+A hidden solid does not stop the pointer. Its features continue to operate. Before an export, the app asks if the file must contain it. The part file keeps the name, the color, the material and the hidden solids. The files 3MF, GLB and STEP also contain the colors.
 
 ## Look from the front, the top or a corner
 
@@ -775,6 +775,8 @@ If the part has more than one solid, the table has a button for the solids. Push
 - "One file for each" makes one file for each solid. The name of each file contains the name of the solid.
 
 At the bottom, the table shows the full size of the part and the number of separate solids. More than one solid is usually an error for a 3D print. The app tells you, and you can continue.
+
+If some solids are hidden, the app asks if the file must contain only the visible solids or all solids.
 
 If a feature has an error, the app names it before it makes the file. Select "Show the feature", "Export without it" or "Cancel".
 
