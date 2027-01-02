@@ -21,6 +21,11 @@ json Session::deleteSolid(const json& c) {
     auto only = [&](const Feature& q) {
         if (q.type == "sketch") return true;
         if (num(q.p, "body2")) return false;
+        for (size_t i = 0; i < r->steps.size(); ++i) if (r->steps[i].first == q.id) {   // For example, loose pins also make holes in the two solids.
+            static const std::map<int, TopoDS_Shape> none; const auto &was = i ? r->steps[i - 1].second : none, &now = r->steps[i].second;
+            for (auto& [b, shape] : now) if (b != id) { auto o = was.find(b); if (o == was.end() || !o->second.IsSame(shape)) return false; }
+            for (auto& [b, shape] : was) if (b != id && !now.count(b)) return false;
+        }
         if (kPattern.count(q.type)) for (int i : usesOf(q.p)) if (!gone.count(i)) return false;   // It copies a feature of a different solid, and changes that solid.
         if (q.id == id) return q.type == "copy" || text(q.p, "op") == "new" || !(num(q.p, "body") || (q.p.contains("now") && num(q.p["now"], "body")));
         if (std::any_of(r->steps.begin(), r->steps.end(), [&](auto& k) { return k.second.count(q.id) > 0; })) return false;
