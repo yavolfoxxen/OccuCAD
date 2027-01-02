@@ -94,7 +94,8 @@ static func angle_between(at: Vector3, dir: Vector3, a: Vector3, b: Vector3) -> 
 
 # --- Start and end ---
 
-func start() -> void:
+## picked: the face or the edge that was selected in the part. It becomes the axis of a new joint.
+func start(picked := {}) -> void:
 	active = true
 	values = {}
 	poses = {}
@@ -106,6 +107,21 @@ func start() -> void:
 	_build()
 	load_state()
 	ui.fit()
+	if picked.get("kind", "") in ["face", "edge"] and _nodes.has(picked["body"]) and of_body(picked["body"]).is_empty():
+		var it := _axis_of(picked["body"], picked["kind"], picked["n"])
+		if not it.is_empty():
+			making = {"kind": "slide" if it["flat"] else "hinge"}
+			_moving(picked["body"], it)
+
+## The solid that moves, and its axis. If there is only one other solid, that one holds it.
+func _moving(body: int, it: Dictionary) -> void:
+	making.merge(it)
+	making["body"] = body
+	var others := _solids().filter(func(b: int) -> bool: return b != body)
+	if others.size() > 1:
+		_show()
+	else:
+		make(others[0] if others.size() == 1 and int(of_body(others[0]).get("to", 0)) != body else 0)
 
 func finish() -> void:
 	active = false
@@ -402,6 +418,9 @@ func pressed(a: String) -> void:
 func _ask_limit(j: Dictionary, k: String, i: int) -> void:
 	var most := 180.0 if k == "angle" else 100.0
 	var l: Array = j.get(k, [0.0, most]).duplicate()
+	var now: float = value_of(int(j["id"]))[0 if k == "angle" else 1]   # The user can pull the solid to its limit first.
+	if not j.has(k) and now * (i - 0.5) > 1e-3:
+		l[i] = snappedf(now, 0.1)
 	ui.ask("%s %s of %s" % ["Smallest" if i == 0 else "Largest", k, name_of(j)], U.num(l[i], 2) if k == "angle" else U.pad_value(U.num(l[i]), "mm"), func(e: String) -> void:
 		var v: Variant = _value(e)
 		if v != null:
@@ -511,9 +530,7 @@ func _select(hit: Dictionary) -> void:
 		if _item.is_empty():
 			ui.toast("This face has no axis. Select a flat or a round face, or an edge.", true)
 		else:
-			making.merge(_item)
-			making["body"] = _hover
-			_show()
+			_moving(_hover, _item)
 	elif making.has("gear"):
 		var j := of_body(_hover)
 		if j.is_empty():
@@ -573,13 +590,18 @@ func _item_at(hit: Dictionary) -> Dictionary:
 	for k: Array in [["edge", e], ["face", hit["face"]]]:
 		if int(k[1]) <= 0:
 			continue
-		var key := "%d %s %d" % [hit["body"], k[0], k[1]]
-		if not _axes.has(key):
-			var r: Dictionary = ui.cad.exec({"cmd": "joint.axis", "on": hit["body"], k[0]: k[1]})
-			_axes[key] = {"on": hit["body"], k[0]: k[1], "at": U.v3(r["at"]), "dir": U.v3(r["dir"])} if r.get("ok", false) else {}
-		if not _axes[key].is_empty():
-			return _axes[key]
+		var it := _axis_of(hit["body"], k[0], k[1])
+		if not it.is_empty():
+			return it
 	return {}
+
+## kind: "face" or "edge"
+func _axis_of(body: int, kind: String, n: int) -> Dictionary:
+	var key := "%d %s %d" % [body, kind, n]
+	if not _axes.has(key):
+		var r: Dictionary = ui.cad.exec({"cmd": "joint.axis", "on": body, kind: n})
+		_axes[key] = {"on": body, kind: n, "at": U.v3(r["at"]), "dir": U.v3(r["dir"]), "flat": r["flat"]} if r.get("ok", false) else {}
+	return _axes[key]
 
 func _read_touch() -> void:
 	var r: Dictionary = ui.cad.exec({"cmd": "touch.state"})

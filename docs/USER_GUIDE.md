@@ -344,10 +344,12 @@ Use this to see if a mechanism operates before you print it, for example a lid o
 1. Put the two solids together with "Put on solid".
 2. Open the wheel. Select "Combine", "Move", then "Joint". You can also say "joint".
 3. Open the wheel again and select "Hinge" or "Slide". "Hinge and slide" permits the two movements.
-4. On the solid that moves, select the hole, the pin or the edge of the axis. Then select the solid that holds it.
+4. On the solid that moves, select the hole, the pin or the edge of the axis. Then select the solid that holds it. If the part has only two solids, the second selection is not necessary.
 5. A table shows the joint. To set limits, push "From" and "To", for example 0 and 110 degrees. Push "Show the solids".
 6. Point to the solid, hold the trigger and pull. It moves only on its joint. Red shows where it goes into a different solid.
 7. Push "Put back" to see the normal positions, or "Finish joints" to go back to the part.
+
+You can also select the hole, the edge or the face before "Joint". A flat face makes a slide, and the others make a hinge. "Type" in the table changes this. To set a limit quickly, pull the solid to it before you push "From" or "To".
 
 The movement is only for the view. The part, the exports and the measurements always use the normal positions. The part file keeps the joints. Each solid can have one joint. A solid on a moving solid goes with it, but a closed chain, for example four bars, is not possible.
 
