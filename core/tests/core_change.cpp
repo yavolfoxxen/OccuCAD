@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// Changes early sizes, sketches and features of a usual part, moves features, and compares it with the same part that is made directly with these sizes.
+// Changes early sizes, sketches and features of a usual part, and moves features. Then it compares the part with the same part that is made directly with these sizes.
 // A difference shows that a later feature lost its face or edge, or uses an incorrect one. Each feature selects its face or edge at a calculated point.
 // Usage: core_change <first seed> <number of seeds> [features]    TRACE=1 shows the commands. GEARS=1 makes gears, ROUND=1 makes turned parts, BRACKET=1 makes brackets, and SHAPES=1 makes lofts, sweeps and other shapes.
 #include "session.h"
@@ -32,7 +32,7 @@ struct Op { Kind kind; int cell, option, on; bool round; };   // on: the number 
 struct Skip { std::string why; };
 static std::string partFile;   // A small plate with its own sizes
 static std::string text(double v) { char b[40]; std::snprintf(b, 40, "%.6g", v); return b; }
-struct Inner { int sketch = 0; json at; double radius = 0, far = 0; };   // A circle inside the outline of a sketch, and the distance to a place beside the outline
+struct Inner { int sketch = 0; json at; double radius = 0, far = 0; };   // A circle inside the outline of a sketch, and the distance to a place beside the outline. Not at the center: the later features select their face there
 struct Builder {
     Session& s; Sizes v; bool middle; int gear = 0; bool round = false, bracket = false;   // middle: the sizes grow to all sides. If not, they grow from a corner.
     int body = 0, sketch = 0, extra = -1; bool beside = false; std::map<int, Inner> inners; std::vector<int> id, last;   // extra: the place in `last` of the feature whose sketch also gets a circle
@@ -65,10 +65,10 @@ struct Builder {
     void circle(const json& at, const std::string& radius, double now, const std::string& right = "") {   // right: the distance from the origin along X
         const int g = run({{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {at}}, {"radius", now}})["ids"][0]; const json mid = {{"geo", g}, {"pos", 3}}; if (right.empty()) run({{"cmd", "sketch.constrain"}, {"type", "lock"}, {"a", mid}});
         else { run({{"cmd", "sketch.constrain"}, {"type", "distance_x"}, {"a", {{"geo", -1}, {"pos", 1}}}, {"b", mid}, {"expr", right}}); run({{"cmd", "sketch.constrain"}, {"type", "point_on"}, {"a", mid}, {"b", {{"geo", -1}, {"pos", 0}}}}); }
-        run({{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", {{"geo", g}, {"pos", 0}}}, {"expr", radius}}); close(at, 0.45 * now, 1.8 * now);
+        run({{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", {{"geo", g}, {"pos", 0}}}, {"expr", radius}}); close(at, 0.3 * now, 1.8 * now);
     }
     void rect(const json& a, const json& b) { run({{"cmd", "sketch.add"}, {"kind", "rect"}, {"points", {a, b}}}); close({((double)a[0] + (double)b[0]) / 2, ((double)a[1] + (double)b[1]) / 2}, 0.2 * std::min(std::fabs((double)a[0] - (double)b[0]), std::fabs((double)a[1] - (double)b[1])), 0.8 * std::fabs((double)a[0] - (double)b[0])); }
-    void inner(const Inner& i) { run({{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {json{(double)i.at[0] + (beside ? i.far : 0), i.at[1]}}}, {"radius", i.radius}}); }
+    void inner(const Inner& i) { run({{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {json{(double)i.at[0] + (beside ? i.far : 1.5 * i.radius), i.at[1]}}}, {"radius", i.radius}}); }
     void close(const json& at, double radius, double far) { const int k = (int)last.size() - 1; inners[k] = {sketch, at, radius, far}; if (k == extra) inner(inners[k]); run({{"cmd", "sketch.close"}}); }
     int add(json c) { c["cmd"] = "feature.add"; if (body) c["body"] = body; const int k = run(c)["feature"]; last.back() = k; auto z = s.wait(); if (!z->errors.empty()) throw Skip{z->errors.begin()->second}; return k; }
     void base() {
@@ -311,7 +311,9 @@ int main(int n, char** a) {
             try { g.make(ops, (size_t)k); } catch (const Skip&) { ++skipped; continue; } f.exec({{"cmd", "history.marker"}, {"feature", 0}}); compare(name + " added later", state(f), start);
         }
         for (int t = 0; t < 3 && good && !b.inners.empty(); ++t) {   // Add a circle to an early sketch
-            auto i = b.inners.begin(); std::advance(i, R((int)b.inners.size())); Session f; Builder g{f, A, middle, gear, round, bracket}; g.extra = i->first; b.beside = g.beside = R(2); if (makePart(g, ops) >= 0) { ++skipped; continue; }
+            auto i = b.inners.begin(); std::advance(i, R((int)b.inners.size())); Session f; Builder g{f, A, middle, gear, round, bracket}; g.extra = i->first; b.beside = g.beside = R(2);
+            if (!b.beside && std::any_of(ops.begin(), ops.end(), [](auto& o) { return o.kind >= Copy && o.kind <= Split; })) continue;   // These select the nearest flat face, and a post inside a pocket can be nearer than the face around it.
+            if (makePart(g, ops) >= 0) { ++skipped; continue; }
             b.run({{"cmd", "sketch.open"}, {"sketch", i->second.sketch}}); b.inner(i->second); b.run({{"cmd", "sketch.close"}}); const std::string name = std::string("circle ") + (b.beside ? "beside the outline" : "inside the outline") + " of sketch " + std::to_string(i->second.sketch);
             good = compare(name, state(s), state(f)); s.exec({{"cmd", "undo"}}); good = good && compare(name + ", undo", state(s), start);
         }

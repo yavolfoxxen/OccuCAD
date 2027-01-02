@@ -88,7 +88,7 @@ jobs:
           timeout 600 ../build/core-host/core_parts 1 6 40
           # These seeds had a fault before.
           for s in 1047 1179 1182 3034 3162 5077 7239 100028 100079 100105 100400; do timeout 120 ../build/core-host/core_mix $s 1; done
-          timeout 600 ../build/core-host/core_change 1 60
+          seq 1 5 56 | xargs -P4 -I{} timeout 400 ../build/core-host/core_change {} 5
           timeout 120 ../build/core-host/core_change 2430 1; ROUND=1 timeout 120 ../build/core-host/core_change 2432 1 10   # Two faces of equal height, and a hidden groove
           timeout 120 ../build/core-host/core_change 605 1 12; for s in 612 621; do ROUND=1 timeout 120 ../build/core-host/core_change $s 1 12; done
           for s in 40 41 61; do ROUND=1 timeout 120 ../build/core-host/core_change $s 1 9; done
