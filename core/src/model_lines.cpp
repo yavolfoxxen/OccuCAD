@@ -19,10 +19,11 @@ json Session::modelLines(const json& c) {
         if (!seen.insert({(long long)g.type, r(a.x), r(a.y), r(b.x), r(b.y), r(m.x), r(m.y), round ? r(g.v[2]) : 0}).second) continue;
         json l = json::array(), p = json::array(); for (V2 q : g.polyline()) l.push_back(jp(q));
         auto add = [&](int pos, const char* kind) { p.push_back({{"pos", pos}, {"kind", kind}, {"p", jp(g.at(pos))}}); };
-        if (g.type == Geo::Point) add(Start, "point"); else if (g.type != Geo::Circle) { add(Start, "point"); add(End, "point"); }
-        if (line) add(Center, "middle"); else if (round) add(Center, "center");
+        const bool built = !e.source[i].second;   // The line of a construction object has no end and no middle.
+        if (built && line) {} else if (g.type == Geo::Point) add(Start, "point"); else if (g.type != Geo::Circle) { add(Start, "point"); add(End, "point"); }
+        if (line && !built) add(Center, "middle"); else if (round) add(Center, "center");
         json k = {{"body", e.source[i].first}, {"edge", e.source[i].second}, {"type", g.type == Geo::Point ? "point" : line ? "line" : g.type == Geo::Circle ? "circle" : g.type == Geo::Arc ? "arc" : "spline"}, {"line", l}, {"points", p}};
-        if (round) k["radius"] = g.v[2]; all.push_back(k); more = all.size() >= most && i + 1 < e.geos.size();
+        if (built) k["datum"] = true; if (round) k["radius"] = g.v[2]; all.push_back(k); more = all.size() >= most && i + 1 < e.geos.size();
     }
     o["lines"] = all; o["more"] = more; return o;
 }

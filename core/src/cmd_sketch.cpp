@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The commands "sketch.*".
 #include "session_util.h"
+#include "datum.h"
 namespace vrcad {
 // ---------------------------------------------------------------- Evaluator
 // Constraints that hold all of a curve
@@ -28,7 +29,10 @@ const Session::SolidEdges& Session::solidEdges(bool all) {
     if (at == r->steps.end() || !r->planes.count(active_)) { if (e.sketch != active_ || e.all != all) clear(); return e; }
     const gp_Ax3& p = r->planes.at(active_);
     std::map<int, TopoDS_Shape> shown; for (auto& [id, s] : at->second) if (!doc_.solids.value(std::to_string(id), json::object()).value("hidden", false)) shown[id] = s;
+    std::vector<std::pair<int, Geometry>> built;   // The visible construction objects before the sketch
+    for (auto& f : doc_.features) { if (f.id == active_) break; if (f.type == "datum" && !f.suppressed && !flag(f.p, "hidden")) if (auto g = guideOf(f.id)) built.push_back({f.id, *g}); }
     auto same = [&] {
+        if (built.size() != e.built.size() || !std::equal(built.begin(), built.end(), e.built.begin(), [](auto& a, auto& b) { return a.first == b.first && a.second.type == b.second.type && std::equal(a.second.v, a.second.v + 4, b.second.v, [](double x, double y) { return std::fabs(x - y) < 1e-9; }); })) return false;
         if (e.sketch != active_ || e.all != all || e.bodies.size() != shown.size() || e.plane.Location().Distance(p.Location()) > 1e-9 || !e.plane.Direction().IsEqual(p.Direction(), 1e-12) || !e.plane.XDirection().IsEqual(p.XDirection(), 1e-12)) return false;
         for (auto& [id, s] : shown) if (auto it = e.bodies.find(id); it == e.bodies.end() || !it->second.IsSame(s)) return false;
         return true;
@@ -40,7 +44,12 @@ const Session::SolidEdges& Session::solidEdges(bool all) {
         for (auto& [id, s] : e.bodies) for (auto& [n, g] : projectEdges(s, p, on)) { g.id = kSolidId + (int)e.geos.size(); e.geos.push_back(std::move(g)); e.source.push_back({id, n}); }
         if (!e.geos.empty()) break;
     }
-    return e;
+    for (auto& [id, k] : built) { Geometry g = k; g.id = kSolidId + (int)e.geos.size(); e.geos.push_back(g); e.source.push_back({id, 0}); }
+    e.built = std::move(built); return e;
+}
+std::optional<Geometry> Session::guideOf(int id) {
+    auto r = result(); auto a = r->planes.find(id), on = r->planes.find(active_); const Feature* f = doc_.find(id); if (!f || a == r->planes.end() || on == r->planes.end()) return {};
+    auto s = r->datums.find(id); return datumGuide(f->p, a->second, s == r->datums.end() ? 0 : s->second.size, on->second);
 }
 const std::vector<Area>& Session::areasNow(const std::shared_ptr<const Sketch>& s) {   // The interface asks for the areas, then makes a feature from them. Thus calculate them one time.
     if (areas_.first != s) { areas_.second = sketchAreas(*s, basePlane("XY")); areas_.first = s; }
@@ -112,6 +121,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         json h = json::array();
         for (auto& x : f->sketch->snap(pt(c.at("point")), c.value("radius", 2.0), num(c, "mask", 511), c.value("grid", 0.0), has ? &anchor : nullptr, &list)) {
             const int n = x.ref.geo - kSolidId, m = x.geo2 - kSolidId;   // Not negative: an edge of a solid
+            if (n >= 0 && !solid->source[n].second && solid->geos[n].type == Geo::Line && (x.ref.pos != Edge || x.kind == SnapMid)) continue;   // The ends and the middle of a construction line have no function.
             json r = jr(x.ref); r["kind"] = x.kind; if (x.geo2 && m < 0) r["geo2"] = x.geo2;
             if (n >= 0) { r["geo"] = 0; r["body"] = solid->source[n].first; r["edge"] = solid->source[n].second; }
             if (m >= 0) { r["body2"] = solid->source[m].first; r["edge2"] = solid->source[m].second; }
@@ -153,6 +163,12 @@ json Session::sketchCmd(const std::string& op, const json& c) {
     auto lock = [&](const Geometry& g) { fixGeo(s, g); };
     // Gives the guide line for an edge of a solid. It makes the copy if the sketch does not have it. 0: the edge does not exist.
     auto copyOf = [&](int body, int edge) {
+        if (isDatum(doc_, body)) {
+            for (auto& f : doc_.features) { if (f.id == active_) return 0; if (f.id == body) break; }
+            for (auto& g : s.geos) if (g.extBody == body && !g.cut) return g.id;
+            auto k = guideOf(body); if (!k) return 0;
+            k->id = s.nextId++; k->construction = true; k->extBody = body; s.geos.push_back(*k); lock(*k); now.reset(); return k->id;
+        }
         auto r = result(); auto at = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& k) { return k.first == active_; });
         if (at == r->steps.end() || !r->planes.count(active_)) return 0;
         auto b = at->second.find(body); if (b == at->second.end()) return 0;

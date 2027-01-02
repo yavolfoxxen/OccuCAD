@@ -385,6 +385,7 @@ With a gap, each surface of the thread moves into the material by this distance.
 - The items use the same references as a fillet or a sketch on a face.
 - An error shows when the user makes the object, not later in the calculation.
 - A change to a construction solid first writes the present solid into each feature that found it automatically. If not, these features would go to a different solid.
+- In a sketch, `extBody` of a guide line can also be the id of a `datum`. `datumGuide()` gives its position. If its type changes, for example from a line to a point, the sketch has an error.
 - Limits: no tangent plane to two balls, to a cone or a free face without a point. A construction plane has no angle from a second plane without a line.
 
 ## Grid boxes

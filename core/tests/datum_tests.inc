@@ -93,3 +93,30 @@ static void frameTest() {   // A construction solid: no export, and no feature s
     Session t; const int a = ok(t, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "10"}, {"y", "10"}, {"z", "10"}})["feature"]; const int d = ok(t, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "20"}, {"y", "20"}, {"z", "20"}, {"at", {50, 0, 0}}})["feature"]; ok(t, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "add"}, {"x", "5"}, {"y", "5"}, {"z", "30"}, {"at", {50, 0, 0}}}); noErrors(t); NEAR(vol(t, d), 8250, 1e-6);
     ok(t, {{"cmd", "solid.set"}, {"body", d}, {"frame", true}}); noErrors(t); NEAR(vol(t, d), 8250, 1e-6); NEAR(vol(t, a), 1000, 1e-6);
 }
+static void datumSketch() {   // Construction objects as guide lines and guide points in a sketch
+    Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "20"}});
+    const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "h"}, {"at", {20, 15, 0}}})["feature"]; s.wait();
+    const int top = datum(s, {{"kind", "plane"}, {"from", {{{"body", b}, {"face", faceAt(s, b, {0, 0, 1}, 20)}}}}, {"offset", "5"}}), side = datum(s, {{"kind", "plane"}, {"from", {{{"plane", "XZ"}}}}});
+    const int up = datum(s, {{"kind", "axis"}, {"from", {{{"axis", "Z"}}}}, {"move", {"7", "3", "0"}}}), along = datum(s, {{"kind", "axis"}, {"from", {{{"axis", "Y"}}}}, {"move", {"12", "0", "h"}}}), p = datum(s, {{"kind", "point"}, {"from", {{{"body", b}, {"corner", {40, 30, 20}}}}}, {"move", {"0", "0", "4"}}}); noErrors(s);   // The list has only the first one of two equal lines or points.
+    const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "YZ"}})["sketch"]; s.wait(); const int late = [&] { const int i = ok(s, {{"cmd", "feature.add"}, {"type", "datum"}, {"kind", "axis"}, {"from", {{{"axis", "X"}}}}})["feature"]; s.wait(); return i; }();
+    std::map<int, json> l; for (auto& q : json(ok(s, {{"cmd", "sketch.model"}})["lines"])) if (q.contains("datum")) l[q["body"]] = q;
+    CHECK(l.size() == 5 && !l.count(late)); if (l.size() != 5) return;
+    for (int i : {top, side, up, along}) CHECK(l[i]["type"] == "line" && l[i]["points"].empty()); CHECK(l[p]["type"] == "point" && l[p]["points"].size() == 1);
+    // The sketch plane YZ has the directions Y and Z. Each line must have the two coordinates of its object.
+    auto flat = [&](int i, int axis, double v) { for (auto& q : l[i]["line"]) NEAR(q[axis], v, 1e-9); }; flat(top, 1, 25); flat(side, 0, 0); flat(up, 0, 3); flat(along, 1, 20); NEAR(l[p]["points"][0]["p"][0], 30, 1e-9); NEAR(l[p]["points"][0]["p"][1], 24, 1e-9);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", side}, {"hidden", true}}); s.wait(); for (auto& q : json(ok(s, {{"cmd", "sketch.model"}})["lines"])) CHECK(q["body"] != side);   // Hidden: not available for the selection
+    auto use = [&](int i) { return int(ok(s, {{"cmd", "sketch.use"}, {"body", i}, {"edge", 0}})["ref"]["geo"]); }; const int g = use(top), h = use(p); CHECK(use(top) == g && g != h); err(s, {{"cmd", "sketch.use"}, {"body", late}, {"edge", 0}});
+    // The snap: on the line, but not at its ends or its middle
+    bool on = false, other = false; auto hits = [&](V2 q) { on = other = false; for (auto& x : json(ok(s, {{"cmd", "sketch.snap"}, {"point", {q.x, q.y}}, {"radius", 1}, {"all", true}})["hits"])) if (x["ref"].value("body", 0) == along) (x["ref"]["pos"] == 0 && x["kind"] != int(SnapMid) ? on : other) = true; };
+    { const json a = l[along]["line"]; for (double t : {0.1, 0.25, 0.9, 0.995}) { const double x = double(a.front()[0]) * (1 - t) + double(a.back()[0]) * t; hits({x, 20.3}); CHECK(on && !other); } }
+    // A circle on the point, and a line that stays on the plane, follow the solid
+    const int c = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{60, 40}}}, {"radius", "2"}})["ids"][0]; ok(s, {{"cmd", "sketch.constrain"}, {"type", "coincident"}, {"a", {{"geo", c}, {"pos", 3}}}, {"b", {{"geo", h}, {"pos", 1}}}});
+    const int d = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{-30, 40}}}, {"radius", "3"}})["ids"][0]; ok(s, {{"cmd", "sketch.constrain"}, {"type", "tangent"}, {"a", {{"geo", g}}}, {"b", {{"geo", d}}}}); ok(s, {{"cmd", "sketch.close"}}); noErrors(s);
+    auto height = [&](Session& z, int id) { const json q = sk(z, k); for (auto& x : q["geos"]) if (x["id"] == id) for (auto& y : x["points"]) if (y["pos"] == 3) return double(y["p"][1]); return 1e9; };
+    auto size = [&](Session& z) { const json q = sk(z, k); for (auto& x : q["geos"]) if (x["id"] == d) return double(x["radius"]); return 0.0; };
+    NEAR(height(s, c), 24, 1e-6); NEAR(std::fabs(height(s, d) - 25), size(s), 1e-6);
+    ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "32"}}); s.wait(); noErrors(s); NEAR(height(s, c), 36, 1e-6); NEAR(std::fabs(height(s, d) - 37), size(s), 1e-6);
+    ok(s, {{"cmd", "save"}, {"path", "guide.vrcad"}}); { std::ifstream in("guide.vrcad"); CHECK(json::parse(in)["version"] == 18); Session z; ok(z, {{"cmd", "load"}, {"path", "guide.vrcad"}}); noErrors(z); ok(z, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "10"}}); z.wait(); noErrors(z); NEAR(height(z, c), 14, 1e-6); NEAR(std::fabs(height(z, d) - 15), size(z), 1e-6); }
+    err(s, {{"cmd", "feature.delete"}, {"feature", top}}); err(s, {{"cmd", "feature.move"}, {"feature", p}, {"before", 0}});   // The sketch uses them
+    ok(s, {{"cmd", "feature.suppress"}, {"feature", top}, {"on", true}}); s.wait(); CHECK(!datumOf(s, k).value("error", "").empty()); ok(s, {{"cmd", "feature.suppress"}, {"feature", top}, {"on", false}}); noErrors(s);
+}

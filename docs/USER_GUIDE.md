@@ -157,6 +157,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - Axis of a hole: select the round face. Axis where two faces meet: select the two faces.
   - Point: select a corner, the middle of an edge, a round edge for its centre, or a line and a face.
   - Then draw a sketch on a construction plane, or use it for "Mirror", "Split solid" or the end of a pad. Use a construction axis for a pattern or "Revolve". A pipe can go through construction points.
+  - In a sketch, push A for a short time. Then select a construction object, or snap to it. The guide line follows the object.
   - The table of the object changes its values. "Change elements" selects new elements.
   - "Construction solid" makes the selected solid a frame: you can use its faces and edges, but it is not in the files.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
