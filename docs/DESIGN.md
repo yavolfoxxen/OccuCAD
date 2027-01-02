@@ -234,6 +234,12 @@ A tangent line that ends on a curve uses the angle at the common point. The usua
 
 A reference dimension has no expression, and the solver ignores it. The core calculates its value from the geometry after each solve. A name gives this value to later sketches and features only. The evaluator and the session go through the history in its sequence and add the names of each sketch after it. Thus a loop is not possible, and each sketch is solved one time. We did not make the names available to variables, because the core calculates all variables before the history.
 
+## Chamfer at a cone
+
+OpenCASCADE cannot make a chamfer at a cone if the circle of the edge goes in the opposite direction to the cone. Each round pad that becomes wider has such circles. If a chamfer fails, `turnedRims()` turns these circles, and the core tries it again. Thus no correct part changes.
+
+Known limit: at a sharp edge of a cone, OpenCASCADE makes a chamfer with two sizes incorrect, if one size is much smaller. Example: 1 mm and 0.6 mm at an edge of 50 degrees.
+
 ## Pattern along a path
 
 A path is flat, because it is one sketch. Thus the direction of the path and the normal of the sketch give a full position for each copy, and the copies do not twist. Each copy keeps its position relative to the path, so the source does not have to be on the path. At a corner, the copy uses the direction after the corner.

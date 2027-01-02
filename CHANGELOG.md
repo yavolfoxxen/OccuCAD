@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- Correction: a chamfer did not work at the edges of a round pad that becomes wider. The app showed "Chamfer did not work".
+
 ## 0.23.0 (2027-01-02)
 
 - "Joint" uses the selected hole, edge or face. With two solids, it does not ask for the second one. A new limit starts at the position of the solid (#548). No person tested this in a headset.
