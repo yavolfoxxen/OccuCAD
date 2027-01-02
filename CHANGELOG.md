@@ -9,6 +9,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Correction: if all sizes changed together, a fillet or a sketch could move to a different flat face with the old height.
 - Correction: after you hid and showed a groove, "Fill with pattern" could move to the other half of the round face.
 - "From network" in the table "Import" gets files from the browser of a PC or a phone in the same network (#188). The app now has the Android permission for network connections. It opens a connection only after your command. No person tested this in a headset.
+- "OccuCAD diagnostics" 1.16.0: the report shows the time of slow clay commands (#510).
 
 ## 0.26.0 (2027-01-02)
 

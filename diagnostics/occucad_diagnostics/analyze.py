@@ -47,6 +47,7 @@ MODE = re.compile(r"Mode (\w+): (start|end)")
 MODE_START = re.compile(r"Start of mode (\w+): longest frame (\d+) ms(?:, ([\d.]+) s after the start)?")
 CLAY = re.compile(r"Clay: (.*), (\d+) triangles in the view")
 CLAY_SIZE = re.compile(r"(\d+) triangles with a step of ([\d.]+) mm")
+CLAY_TIME = re.compile(r"Clay: ([\w.]+) (\d+) ms")
 CLAY_LIMIT = re.compile(r"Clay: (\d+) frames per second with (\d+) triangles in the view\. New limit: (\d+)")
 PAD = re.compile(r"Thumb pad: first touch, (left|right) hand")
 BUTTON = re.compile(r"Button: first touch without a push, (left|right) (trigger|stick|low|high)")
@@ -69,7 +70,7 @@ def app_log(text):
         if s or not sessions:
             sessions.append({"start": time, "end": time, "version": s[1] if s else "", "model": s[2] if s else "", "openxr": s[3] if s else "",
                              "frames": [], "details": [], "solids": [], "voice": [], "other": [],
-                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": [], "pads": [], "buttons": [], "pulls": [], "clay": [], "limits": [], "stops": [], "empty": [], "modes": []})
+                             "commands": [], "errors": [], "closed": False, "stopped_by": "", "controllers": [], "loading": [], "microphone": [], "pads": [], "buttons": [], "pulls": [], "clay": [], "limits": [], "clay_times": [], "stops": [], "empty": [], "modes": []})
         now = sessions[-1]
         now["end"] = time
         if s:
@@ -109,6 +110,8 @@ def app_log(text):
                 now["modes"][-1].update(ms=int(f[2]), after=f[3] or "")
         elif f := CLAY_LIMIT.match(words):
             now["limits"].append({"time": time, "fps": int(f[1]), "shown": int(f[2]), "limit": int(f[3])})
+        elif f := CLAY_TIME.match(words):
+            now["clay_times"].append({"time": time, "name": f[1], "ms": int(f[2])})
         elif f := CLAY.match(words):
             size = CLAY_SIZE.findall(f[1])
             now["clay"].append({"time": time, "triangles": sum(int(n) for n, _ in size), "step": min((float(x) for _, x in size), default=0), "shown": int(f[2])})
@@ -532,6 +535,13 @@ def summary(r, missing=()):
         rows = clay[-20:]
         o += ["### Triangles of the clay", "", f"Largest number: {max(c['triangles'] for c, _ in clay)}. Largest number in the view: {max(c['shown'] for c, _ in clay)}.", ""]
         o += _table(["Time", "Triangles", "Step (mm)", "In the view", "Frames per second"], [[c["time"], c["triangles"], c["step"] or "", c["shown"], f.get("fps", "")] for c, f in rows])
+    times = {}
+    for s in r["sessions"][::-1]:
+        for x in s["clay_times"]:
+            times.setdefault((s["version"], x["name"]), []).append(x)
+    if times:
+        o += ["### Time of the clay commands", "", "The log has only the slow commands. \"coarser\" means that the memory limit made the clay less fine.", ""]
+        o += _table(["Version", "Command", "Number", "Longest (ms)", "Time of the longest"], [[v, n, len(x), (m := max(x, key=lambda y: y["ms"]))["ms"], m["time"]] for (v, n), x in times.items()])
     limits = [x for s in r["sessions"] for x in s["limits"]]
     if limits:
         o += ["The app made the display of the clay simpler:", ""] + _table(["Time", "Frames per second", "Triangles in the view", "New limit"], [[x["time"], x["fps"], x["shown"], x["limit"]] for x in limits[-20:]])
