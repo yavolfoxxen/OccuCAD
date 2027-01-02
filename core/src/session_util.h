@@ -114,6 +114,7 @@ inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One
     {"split", {"distance"}},
     {"lid", {"thickness", "distance", "lip", "lip_width", "lip_gap", "snap", "post", "post_depth", "clip_width", "clip_length", "clip_thickness", "clip_hook"}},
     {"hinge", {"diameter", "clearance", "border", "count"}},
+    {"screws", {"depth", "length", "insert_diameter", "nut_gap", "nut_angle"}},
     {"pins", {"pin_size", "pin_depth", "pin_gap", "pin_angle"}},
     {"datum", {"offset", "angle", "along"}},
     {"sketch", {"offset", "angle"}},
@@ -164,6 +165,7 @@ inline const std::map<std::string, std::string> kNames = {   // One line for eac
     {"lid", "Lid"},
     {"pins", "Pins"},
     {"hinge", "Printed hinge"},
+    {"screws", "Screw connection"},
     {"scale", "Scale"},
     {"remove", "Delete solid"},
     {"sketch", "Sketch"},
@@ -287,12 +289,12 @@ std::string explained(const Document& d, const std::string& error);
 BoltShape boltOf(const Feature& f, const std::map<std::string, double>& v);
 // ---------------------------------------------------------------- Screw sizes
 // Holes for ISO metric screws, in millimetres. docs/research/SCREW_SIZES.md has the sources.
-struct Screw { const char* name; double fine, normal, coarse, thread, bore, boreDepth, sink, nut, nutHeight, insert, insertOutside, insertShort, insertLong; };   // An insert length of 0: the table has none.
+struct Screw { const char* name; double fine, normal, coarse, thread, bore, boreDepth, sink, nut, nutHeight, insert, insertOutside, insertShort, insertLong, head; };   // An insert length of 0: the table has none. head: the diameter of the head of a socket screw
 inline const Screw kScrews[] = {
-    {"M2", 2.2, 2.4, 2.6, 1.6, 4.4, 2.4, 4.5, 4, 1.6, 3.2, 3.6, 0, 3}, {"M2.5", 2.7, 2.9, 3.1, 2.05, 5.5, 2.9, 5.6, 5, 2, 4, 4.6, 0, 4},
-    {"M3", 3.2, 3.4, 3.6, 2.5, 6.5, 3.4, 6.5, 5.5, 2.4, 4, 4.6, 3, 5.7}, {"M4", 4.3, 4.5, 4.8, 3.3, 8, 4.4, 9.6, 7, 3.2, 5.6, 6.3, 4, 8.1},
-    {"M5", 5.3, 5.5, 5.8, 4.2, 10, 5.4, 10.65, 8, 4.7, 6.4, 7.1, 5.8, 9.5}, {"M6", 6.4, 6.6, 7, 5, 11, 6.4, 12.85, 10, 5.2, 8, 8.7, 6.8, 12.7},
-    {"M8", 8.4, 9, 10, 6.8, 15, 8.6, 17.55, 13, 6.8, 9.7, 10.2, 6.8, 12.7}, {"M10", 10.5, 11, 12, 8.5, 18, 10.6, 20.3, 16, 8.4, 12, 12.6, 0, 12.7}};
+    {"M2", 2.2, 2.4, 2.6, 1.6, 4.4, 2.4, 4.5, 4, 1.6, 3.2, 3.6, 0, 3, 3.8}, {"M2.5", 2.7, 2.9, 3.1, 2.05, 5.5, 2.9, 5.6, 5, 2, 4, 4.6, 0, 4, 4.5},
+    {"M3", 3.2, 3.4, 3.6, 2.5, 6.5, 3.4, 6.5, 5.5, 2.4, 4, 4.6, 3, 5.7, 5.5}, {"M4", 4.3, 4.5, 4.8, 3.3, 8, 4.4, 9.6, 7, 3.2, 5.6, 6.3, 4, 8.1, 7},
+    {"M5", 5.3, 5.5, 5.8, 4.2, 10, 5.4, 10.65, 8, 4.7, 6.4, 7.1, 5.8, 9.5, 8.5}, {"M6", 6.4, 6.6, 7, 5, 11, 6.4, 12.85, 10, 5.2, 8, 8.7, 6.8, 12.7, 10},
+    {"M8", 8.4, 9, 10, 6.8, 15, 8.6, 17.55, 13, 6.8, 9.7, 10.2, 6.8, 12.7, 13}, {"M10", 10.5, 11, 12, 8.5, 18, 10.6, 20.3, 16, 8.4, 12, 12.6, 0, 12.7, 16}};
 inline const char* const kNut[] = {"nut", "nut_width", "nut_depth", "nut_gap", "nut_angle", "nut_offset", "nut_slot"};
 struct HoleSize { double d, head, depth; bool cone; };
 const Screw& screwOf(const json& p);

@@ -18,7 +18,7 @@ void setValues(Feature& f, const json& set) {   // An empty text gives the value
 // ---------------------------------------------------------------- Inserted parts
 static std::atomic<int> partCount{0};
 Inserted::Inserted(Document d) : id(++partCount), doc_(std::move(d)) {
-    doc_.sculptures.clear(); doc_.pictures.clear(); doc_.scan = json::object(); { json k = json::object(); for (auto& q : frames(doc_)) k[q.get<std::string>()] = {{"frame", true}}; doc_.solids = k; } doc_.plate = json::object(); doc_.joints = json::array();
+    doc_.sculptures.clear(); doc_.pictures.clear(); doc_.scan = json::object(); { json k = json::object(); for (auto& q : frames(doc_)) k[q.get<std::string>()] = {{"frame", true}}; doc_.solids = k; } doc_.plate = json::object(); doc_.joints = json::array(); doc_.views = json::array();
     for (auto& f : doc_.features) if (f.part) levels_ = std::max(levels_, f.part->levels() + 1);
 }
 std::shared_ptr<Inserted> Inserted::make(Document d) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The state for the interface, and the search for the place where the user points.
 #include "session_util.h"
+#include "measures.h"
 #include "datum.h"
 #include <numbers>
 namespace vrcad {
@@ -81,7 +82,7 @@ static bool sameCurves(const Sketch& a, const Sketch& b) {
 json Session::state(std::map<int, SketchShown>* sketches) {
     absorb();
     auto r = result(); json vs = json::array(), fs = json::array(), ss = json::object(), bs = json::array();
-    std::map<std::string, double> v; std::string e; evalVariables(doc_.vars, v, e);
+    std::map<std::string, double> v; std::string e; evalVariables(doc_.vars, v, e); addMeasures(doc_, v);
     for (auto& x : doc_.vars) vs.push_back({{"name", x.name}, {"expr", x.expr}, {"value", v.count(x.name) ? v[x.name] : 0.0}});
     json sizes = json::array(); for (auto& f : doc_.features) if (f.sketch) for (auto& k : f.sketch->cons) if (!k.name.empty()) sizes.push_back({{"name", k.name}, {"value", k.value}, {"sketch", f.id}, {"constraint", k.id}});
     for (auto& [id, b] : r->bodies) bs.push_back(id);
@@ -90,6 +91,7 @@ json Session::state(std::map<int, SketchShown>* sketches) {
         json o = f.p; for (auto* k : {"edge_sigs", "frame", "face_sig", "now", "start", "edge_sig", "corners", "points", "neutral_sig", "home", "corner_sig"}) o.erase(k); if (o.erase("areas")) o["area_count"] = f.p["areas"].size(); if (o.erase("plane_sig")) o["plane_face"] = true; if (o.erase("plane_sig2")) o["plane_face2"] = true; o.erase("chord"); if (o.erase("mid_sig")) o["plane_kind"] = "middle"; else if (o.erase("round")) o["plane_kind"] = "tangent"; else if (o.erase("across_sig") || o.contains("across_sketch")) o["plane_kind"] = "across"; if (o.erase("axis_sig")) o[flag(o, "axis_is_face") ? "axis_face" : "axis_edge"] = true; o.erase("axis_is_face"); if (o.erase("axis2_sig")) o[flag(o, "axis2_is_face") ? "axis2_face" : "axis2_edge"] = true; o.erase("axis2_is_face"); if (f.p.contains("face_sigs")) { o["face_count"] = f.p["face_sigs"].size(); o.erase("face_sigs"); } if (o.erase("own_sigs")) { for (auto* k : {"to_sigs", "own_faces", "to_faces"}) o.erase(k); o["pair_count"] = f.p["own_sigs"].size(); if (f.p.contains("now") && f.p["now"].contains("rest")) o["rest"] = f.p["now"]["rest"]; } if (o.erase("to_sig") || o.contains("to_datum")) o["to_face"] = true; if (o.erase("to_sig2") || o.contains("to_datum2")) o["to_face2"] = true; if (o.erase("path_sigs")) o["path_count"] = f.p["path_sigs"].size(); if (f.p.contains("edge_sigs")) o["edge_count"] = f.p["edge_sigs"].size();
         if (f.type == "lid" && text(f.p, "kind", "edge") == "screws") try { const LidScrews q = lidScrews(f.p, v); o["usual"] = {{"post", q.post}, {"post_depth", q.deep}}; o["screws"] = q.automatic ? f.p.contains("now") && f.p["now"].contains("places") ? f.p["now"]["places"].size() : 0 : q.at.size(); } catch (const KernelError&) {}   // Also the sizes from the table
         if (f.type == "screw_post") try { const PostShape q = postShape(f.p, v); o["usual"] = {{"post", q.screw.post}, {"post_depth", q.screw.deep}}; } catch (const KernelError&) {}
+        if (f.type == "screws") { const json n = f.p.value("now", json::object()); o["usual"] = json::object(); for (auto* k : {"body", "last", "length", "thin", "solids"}) if (n.contains(k)) o["usual"][k] = n[k]; }
         if (f.type == "hinge" && f.p.contains("now") && f.p["now"].contains("parts")) o["parts"] = f.p["now"]["parts"];
         if (f.type == "fill" && f.p.contains("now") && f.p["now"].contains("shapes")) o["shapes"] = f.p["now"]["shapes"];
         if (o.erase("way")) { json l = json::array(); for (auto& x : f.p["way"]) l.push_back(x.contains("at") ? x["at"] : json(x.contains("corner") ? "corner" : x.contains("datum") ? "construction point" : "center")); o["points"] = l; }
@@ -140,9 +142,13 @@ json Session::state(std::map<int, SketchShown>* sketches) {
     json jl = json::array(); if (!doc_.joints.empty()) { const auto all = joints(doc_.joints); for (size_t i = 0; i < all.size(); ++i) if (r->bodies.count(all[i].body) && (!all[i].to || r->bodies.count(all[i].to))) {
         json o = doc_.joints[i]; for (auto* k : {"sig", "t", "face", "on"}) o.erase(k); const gp_Pnt p = all[i].axis.Location(); const gp_Dir v = all[i].axis.Direction(); o["at"] = {p.X(), p.Y(), p.Z()}; o["dir"] = {v.X(), v.Y(), v.Z()}; o["gone"] = !all[i].good; if (all[i].gear) o["ratio"] = all[i].ratio; jl.push_back(std::move(o));
     } }
+    json ms = json::array(); for (auto& m : doc_.measures) {
+        json o = json::object(); auto q = r->measures.find(num(m, "id")); if (q != r->measures.end()) { o = q->second.second->data; if (const std::string& e = q->second.second->error; !e.empty()) o["error"] = e; else o["value"] = q->second.second->value; }
+        o["id"] = m["id"]; o["name"] = m["name"]; o["of"] = m["of"]; o["hidden"] = flag(m, "hidden"); if (!o.contains("value")) o["value"] = m.value("v", 0.0); json on = json::array(); for (auto* k : {"a", "b", "c"}) if (m.contains(k) && num(m[k], "body")) on.push_back(m[k]["body"]); o["bodies"] = on; ms.push_back(o);
+    }
     json clays = json::array(); for (auto& s : doc_.sculptures) clays.push_back({{"id", s.id}, {"name", s.name}, {"color", s.color}, {"hidden", s.hidden}, {"how", s.how}, {"replaces", s.replaces}, {"stamp", s.stamp}});
     json pictures = json::array(); for (auto& p : doc_.pictures) pictures.push_back({{"sketch", p.sketch}, {"x", p.x}, {"y", p.y}, {"width", p.w}, {"height", p.h}, {"angle", p.angle}, {"strength", p.strength}, {"hidden", p.hidden}, {"stamp", p.stamp}, {"camera", {p.eyeX, p.eyeY, p.eye}}, {"sizes", sizesOf(p)}});
-    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"undo_name", undo_.empty() ? "" : undo_.back().name}, {"redo_name", redo_.empty() ? "" : redo_.back().name}, {"sizes", sizes}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"sculptures", clays}, {"pictures", pictures}, {"solids", look}, {"plate", doc_.plate}, {"joints", jl}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
+    return {{"can_undo", !undo_.empty()}, {"can_redo", !redo_.empty()}, {"undo_name", undo_.empty() ? "" : undo_.back().name}, {"redo_name", redo_.empty() ? "" : redo_.back().name}, {"sizes", sizes}, {"active_sketch", active_}, {"show_before", view_}, {"marker", doc_.marker}, {"scan", doc_.scan}, {"sculptures", clays}, {"pictures", pictures}, {"solids", look}, {"plate", doc_.plate}, {"joints", jl}, {"measurements", ms}, {"views", doc_.views}, {"variables", vs}, {"features", fs}, {"bodies", bs}, {"sketches", ss}};
 }
 int Session::pickFace(int body, int t) { auto r = result(); auto it = r->bodies.find(body); return it == r->bodies.end() || t < 0 || t >= (int)it->second.mesh->triFace.size() ? 0 : it->second.mesh->triFace[t]; }
 std::vector<float> Session::faceTriangles(int body, int face) {

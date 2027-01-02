@@ -4,6 +4,8 @@
 #include "track.h"
 #include <BRepBndLib.hxx>
 #include "datum.h"
+#include "measures.h"
+#include "screw_joint.h"
 #include <optional>
 #include "session_util.h"
 namespace vrcad {
@@ -67,6 +69,7 @@ static const char* const kUses[] = {
     "plane_body2",
     "axis_body",
     "axis2_body",
+    "last",
     "follows",
     "datum",
     "axis_datum",
@@ -413,6 +416,16 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         if (p.contains("count")) { const double n = value(p, "count", vars); if (!(n >= 2 && n <= 100)) bad("The number of parts must be from 2 to 100"); q.parts = (int)std::lround(n); }
         int n = 0; TopoDS_Shape x = s.bodies.at(a), y = s.bodies.at(b); makeHinge(x, e.at(0).index, y, q, &n); s.bodies[a] = x; s.bodies[b] = y; s.now["parts"] = n; return;
     }
+    if (f.type == "screws") {
+        std::vector<V2> at; gp_Ax3 a = plane("sketch"); const bool back = flag(p, "reversed"); if (back) a = gp_Ax3(a.Location(), a.Direction().Reversed(), a.XDirection());
+        for (auto& g : sk("sketch").geos) if (givesPoint(g)) { const V2 q = g.at(Center), c{q.x, back ? -q.y : q.y}; if (std::none_of(at.begin(), at.end(), [&](V2 o) { return std::hypot(o.x - c.x, o.y - c.y) < 1e-6; })) at.push_back(c); }
+        int first = num(p, "body"), last = num(p, "last"); const json old = p.value("now", json::object()); std::map<int, TopoDS_Shape> on;   // Without these fields, the feature keeps the solids that it used the first time.
+        if (!first) first = num(old, "body"); if (!first) if (auto* k = d.find(num(p, "sketch"))) first = num(k->p, "face_body"); if (!last) last = num(old, "last"); if (num(p, "body") && !s.bodies.count(first)) bad("The body does not exist");
+        for (auto& [id, b] : s.bodies) if (!isFrame(d, id) || id == first || id == last) on[id] = b;
+        const ScrewHoles r = screwHoles(screwJoint(p, vars), a, at, on, first, last, flag(p, "model")); s.now["body"] = r.first; s.now["last"] = r.last; if (r.length) s.now["length"] = r.length; if (r.thin) s.now["thin"] = true;
+        std::vector<Tool> all; for (auto& [id, c] : r.cuts) { combine(c, '-', id); all.push_back({{c}, '-', id, {}}); } s.now["solids"] = r.cuts.size();
+        Tool t = all[0]; t.more.assign(all.begin() + 1, all.end()); s.tools[f.id] = t; if (!r.model.IsNull()) s.bodies[f.id] = r.model; return;
+    }
     if (f.type == "remove") { s.bodies.erase(bodyOf("body")); return; }
     if (f.type == "scale") {   // One point stays: the centre of the box, the origin or a corner.
         const int b = bodyOf("body"); double k[3]; for (int i = 0; i < 3; ++i) { k[i] = value(p, p.contains("factor") ? "factor" : i == 0 ? "x" : i == 1 ? "y" : "z", vars, "1"); if (!(k[i] >= 1e-3 && k[i] <= 1000)) bad("The scale must be from 0.001 to 1000"); }
@@ -722,13 +735,26 @@ const Feature* ownerOf(const Document& d, const std::string& n) {   // The sketc
 }
 std::string explained(const Document& d, const std::string& error) {
     const std::string unknown = "Unknown variable: "; const size_t i = error.find(unknown); if (i == std::string::npos) return error;
-    const std::string n = error.substr(i + unknown.size()); const Feature* f = ownerOf(d, n);
+    const std::string n = error.substr(i + unknown.size()); const Feature* f = ownerOf(d, n); if (measureOf(d, n)) return n + " is a measurement. A sketch or a feature can use it, but a variable cannot";
     return f ? "The size " + n + " is a result of " + f->name + ". Only later sketches and features can use it" : error;
 }
 // The old solids at the position that they have now
 std::vector<Track::Past> Evaluator::movedPast(const std::vector<Past>& all, const Moves& moved) {
     std::vector<Track::Past> l; for (auto& x : all) { l.push_back({{}, x.links}); for (auto& [b, shape] : x.bodies) { const gp_Trsf a = moveOf(x.moves, b), z = moveOf(moved, b); if (sameMove(a, z)) l.back().bodies[b] = shape; else if (const gp_Trsf t = z * a.Inverted(); std::fabs(t.ScaleFactor() - 1) < 1e-9) l.back().bodies[b] = shape.Moved(TopLoc_Location(t)); } }
     return l;
+}
+std::shared_ptr<const Measured> Evaluator::measured(const json& m, int place, const std::map<int, TopoDS_Shape>& solids, const Moves& moved) {
+    Kept& k = kept_[{num(m, "id"), place}]; k.used = true; json from = m; for (auto* i : {"v", "hidden", "name"}) from.erase(i);
+    std::map<int, TopoDS_Shape> on; for (auto* e : {"a", "b", "c"}) if (m.contains(e)) if (auto b = solids.find(num(m[e], "body")); b != solids.end()) on[b->first] = b->second;
+    if (k.r && k.from == from && std::equal(on.begin(), on.end(), k.on.begin(), k.on.end(), [](auto& x, auto& y) { return x.first == y.first && x.second.IsEqual(y.second); })) return k.r;
+    const Track track(movedPast(k.past, moved)); auto r = std::make_shared<const Measured>(measureKept(m, on, moved));
+    if (r->error.empty()) { k.past.insert(k.past.begin(), {on, moved, track.links()}); if (k.past.size() > kPast) k.past.pop_back(); }
+    k.from = from; k.on = on; k.r = r; return r;
+}
+// A feature that uses the name of a measurement
+static bool usesName(const Feature& f, const std::string& n) {
+    bool any = false; auto in = [&](const std::string& e) { any |= e.find(n) != std::string::npos && renameIn(e, n, "?") != e; };
+    json p = f.p; eachExpr(f.type, p, [&](json& x, const std::string&) { if (!x.is_number()) in(text(json{{"x", x}}, "x")); }); if (f.sketch) for (auto& c : f.sketch->cons) in(c.expr); return any;
 }
 Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, uint64_t mine, int view) {
     auto t0 = std::chrono::steady_clock::now();
@@ -738,7 +764,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     std::map<int, gp_Ax3> planes;
     std::map<int, std::string> sketchKeys;
     auto oldSteps = std::move(steps_); steps_.clear();
-    bool same = true; size_t n = 0; Step cur;
+    bool same = true; size_t n = 0; Step cur; struct Use { const json* m; double value; std::string by; int id; }; std::map<int, Use> inUse;
     auto resolved = [&](const Feature& f) -> json {   // The key has the calculated values. A changed variable thus changes the key.
         json k = f.p; k.erase("now"); if (f.type == "datum") k.erase("hidden"); if (kSolid.count(f.type)) if (json q = frames(d); !q.empty()) k["#frames"] = q; k["#"] = {f.type, f.id, f.suppressed, f.solid ? f.solid->id : f.cage ? f.cage->id : 0}; if (f.part) k["#part"] = f.part->id;
         eachExpr(f.type, k, [&](json& x, const std::string&) { double v; std::string er, t = text(json{{"x", x}}, "x"); x = evalExpr(t, vars, v, er) ? json(v) : json(er); });
@@ -756,6 +782,12 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         if (auto q = past_.find(f.id); compare && q != past_.end()) {   // The old solids go to the new position, because the data of a face does this also.
             track.emplace(movedPast(q->second, moved));
         } else track.emplace(std::vector<Track::Past>{});   // An inserted part must not use the solids of the open part.
+        // A measurement is a value of the solids before the feature. Later, its value must stay the same. Thus there can be no loop.
+        const Step was = d.measures.empty() ? Step{} : cur;
+        if (!f.suppressed) for (auto& m : d.measures) if (const std::string name = m["name"]; usesName(f, name)) {
+            auto q = measured(m, f.id, cur.bodies, cur.moves); if (!q->error.empty()) { stepErr = "The measurement " + name + " has no value at this place in the history: " + q->error; vars.erase(name); continue; }
+            vars[name] = q->value; inUse.try_emplace(num(m, "id"), Use{&m, q->value, f.name, f.id});
+        }
         try { key = resolved(f).dump(); } catch (const std::exception&) { key = "?" + std::to_string(f.id); stepErr = "The feature data is not correct"; }
         if (f.type == "gear" && num(f.p, "mate")) try { const GearPlace g = gearPlace(d, f, vars, cur.moves); key += jv(g.ax.Location().XYZ()).dump() + jv(g.ax.Direction().XYZ()).dump() + jv(g.ax.XDirection().XYZ()).dump() + json{g.shape.module, g.shape.pressure, g.shape.height, g.shape.backlash, g.shape.angle, g.shape.helix, g.shape.twice, g.shape.shift, g.shape.teeth, g.shape.bevel, g.shape.shaft, g.shape.worm}.dump(); } catch (const KernelError&) { key += "?"; }   // The first gear is not in the key.
         if (f.type == "sketch" && !f.suppressed) {
@@ -881,6 +913,11 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                 if (stop.why() != Stop::No) { cur = before; cur.error = stop.why() == Stop::Time ? "This feature needs too much time. Use a simpler shape" : "This feature needs too much memory. Use a simpler shape"; }
             }
         }
+        if (!same && cur.error.empty() && !f.suppressed) for (auto& [id, u] : inUse) {
+            auto q = measured(*u.m, -f.id, cur.bodies, cur.moves); if (!q->error.empty() || std::fabs(q->value - u.value) <= 1e-6 * std::max(1.0, std::fabs(u.value))) continue;
+            const std::string name = (*u.m)["name"]; cur.bodies = was.bodies; cur.tools = was.tools; cur.moves = was.moves; cur.cuts = was.cuts; cur.copies = was.copies;
+            cur.error = u.id == f.id ? "This feature uses the measurement " + name + " and also changes it" : "This feature changes the measurement " + name + ", but " + u.by + " uses it. Move this feature before " + u.by; break;
+        }
         if (gp_Trsf t; cur.error.empty() && !f.suppressed && f.id != 0 && cur.bodies.count(f.id) && homeMove(d, f.id, planes, t)) cur.moves[f.id] = t;
         steps_.push_back(cur);
         if (!cur.error.empty()) {   // If the cause is an earlier feature, tell its name.
@@ -920,6 +957,8 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         for (auto& x : d.joints) find(r.joints, x["id"], x["id"], x["on"], x, x["face"]);
         for (auto& [k, x] : d.solids.items()) if (x.contains("print")) find(r.prints, std::stoi(k), -std::stoi(k), std::stoi(k), x["print"], true);
         std::erase_if(ends_, [&](auto& k) { return !there.count(k.first); });
+        for (auto& m : d.measures) r.measures[num(m, "id")] = {m, measured(m, 0, solids, moved)};
+        std::erase_if(kept_, [](auto& k) { return !std::exchange(k.second.used, false); });
     }
     for (auto& [id, s] : r.shown ? r.steps[r.shown - 1].second : none) {
         if (view < 0) { r.bodies[id] = {s, nullptr}; continue; }   // An inserted part needs no triangles.

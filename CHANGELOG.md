@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- New tool "Screw connection" (#615): screws two or more solids together. One step makes the holes in all solids and finds the length of the screw. The end is a thread, a heat-set insert or a nut. The table can show the screws. Say "screw together". No person tested this in a headset.
+
 ## 0.30.0 (2027-01-02)
 
 - "Model geometry" in a sketch also shows construction planes, axes and points. Select them, or snap to them. The guide line follows the object. No person tested this in a headset.

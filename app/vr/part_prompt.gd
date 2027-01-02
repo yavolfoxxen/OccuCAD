@@ -41,7 +41,7 @@ func prompt() -> String:
 	elif part.want() == "path" and not part.picks.is_empty():
 		h = "%d edges are the path. Select more edges, or push A." % part.picks.size() if part.picks.size() > 1 else "One edge is the path. Select more edges, or push A."
 	elif part.tool == "edit_body":
-		h = "Select the solid that the feature changes."
+		h = "Select the last solid of the screws." if part.data.get("key", "") == "last" else "Select the solid that the feature changes."
 	elif part.want() == "pin" and part.pins.is_lid(int(part.data["feature"])):
 		h = "Point into the opening. The trigger sets a screw, or removes the screw at this place. Push A to complete."
 		if part.pins.item(int(part.data["feature"])) == "clip":

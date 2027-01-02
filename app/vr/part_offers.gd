@@ -20,6 +20,8 @@ func can(t: String) -> bool:
 			return not part.sketches.is_empty()
 		"hole", "screw_post":
 			return not part.sketches.is_empty() or not part.bodies.is_empty()
+		"screws":
+			return part.bodies.size() > 1
 		"same_hole":
 			return not part.bodies.is_empty() and not SameHole.last(ui.state).is_empty()
 		"fill_pattern":
@@ -184,6 +186,7 @@ func suggestions() -> Array[String]:
 		out.push_front("join")
 		if solids == 2:
 			out.insert(1, "subtract")
+		out.insert(mini(2, out.size()), "screws")
 	if not part.measured().is_empty():
 		out.append("make_variable")
 	out = out.filter(func(t: String) -> bool: return can(t))
@@ -218,7 +221,7 @@ static func after_sketch(view: SketchView, solid: bool) -> Array[String]:
 ## First the tools with little use go away, then the tools that are also in the row "My tools" (mine).
 static func fit_row(tools: Array[String], mine: Array) -> Array[String]:
 	var out := tools.duplicate()
-	for t: String in ["taper", "copy_sketch", "change_plane", "screw_post", "place"] + mine + ["shell", "hole", "make_variable", "copy_feature", "hide_feature"]:
+	for t: String in ["taper", "copy_sketch", "change_plane", "screw_post", "screws", "place"] + mine + ["shell", "hole", "make_variable", "copy_feature", "hide_feature"]:
 		if out.size() > 7:
 			out.erase(t)
 	return out

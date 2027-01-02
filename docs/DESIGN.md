@@ -37,6 +37,7 @@ Each file in `core/src/` has one function group. The session has these files:
 | `evaluate.cpp` | `Evaluator`: it calculates the solids from the features |
 | `own_copy.h`, `own_copy.cpp` | The copies of the solids for the main thread |
 | `line_pattern.h`, `line_pattern.cpp` | The positions of the copies in a line pattern with one or two directions |
+| `measures.h`, `measures.cpp` | Measurements, kept measurements and kept views |
 | `keep_data.h`, `keep_data.cpp` | The data of the solids before a feature, because OpenCASCADE changes it |
 | `inserted.cpp` | A saved part in the open part |
 | `screws.cpp` | The sizes of screws, nuts and bolts |
@@ -385,6 +386,14 @@ With a gap, each surface of the thread moves into the material by this distance.
 - A boolean with many bent sides is slow: 100 openings in a tube needed 13 seconds. Thus a small shape has straight sides, and one boolean with a layer gives the exact depth. This needs 1.5 seconds.
 - To the axis, the space between the shapes becomes smaller. Thus the shapes also become smaller when the depth is large.
 
+## Kept measurements
+
+`core/src/measures.cpp` measures on the solids at the end of the history. The evaluator calculates a measurement again only if one of its solids changed.
+
+A size can use the name of a measurement. The evaluator then measures on the solids before that feature. After each later feature, it compares the value. If a feature changes the value, this feature has no effect and shows an error. Thus the value in the size and the value on the screen are always the same, and there can be no loop. A more simple rule, "the solid must not change", also refused a hole in the measured solid.
+
+**The longest distance.** The two farthest points are at the ends of the items in two opposite directions. Thus `farthest()` examines 300 directions first. Then it improves one point at a time on its curve or its surface.
+
 ## Construction objects
 
 `core/src/datum.cpp` changes each selected item into a point, a line, a plane, a curve or a surface. The number of items of each type then selects the rule. Thus one tool is sufficient for each kind, and a new rule needs only one line. All rules use formulas. Only positions on free curves and surfaces need a search.
@@ -438,6 +447,8 @@ A loft connects each shape and each hole with the nearest one in the next sketch
 **Loft.** OpenCASCADE (`BRepOffsetAPI_ThruSections`) makes the open lofts. `loft.cpp` gives it outlines that have the same direction and start at corresponding corners. The search of OpenCASCADE fails if the planes have a large angle between them. If the outlines have different numbers of edges, `loft.cpp` divides them at equal fractions of their length. A closed smooth loft has its own surface: a closed cubic spline goes through the control points of the sections. OpenCASCADE makes a bend of 16 to 57 degrees where the last section meets the first one. A quick test with triangles finds a loft that cuts itself. The test of OpenCASCADE can need 16 s for these surfaces.
 
 **Lid.** `lid.cpp` gets the outline of the edge from `taper()` with 45 degrees: at the height h, the outline moved by exactly h. Thus round corners, ellipses and splines use the same tested method, and the core needs no second method to move an outline. The ridge of a snap is also a taper with two sides, and needs no support on a printer. With screws, the places are in axes that start at the point of the plane nearest to the origin of the part. Thus a place that the user selected stays when the size of the box changes. The movement of the solid also moves these axes. An automatic place is a corner of the opening that moved in by 0.4 of the diameter of the post. Thus the post goes into the two walls and needs no support.
+
+**Screw connection.** `screw_joint.cpp` follows a line from each point through the solids. It finds where the screw goes into each solid and where it goes out. The length of the screw must fit all positions, so one list of screws is sufficient. Limit: the length is 0 if the solids have very different thicknesses.
 
 **Screw posts.** `screw_post.cpp` makes a post with its foot as one solid of rotation. The holes are a second step after the posts are on the solid. Thus a wall in a post does not close its hole. A pattern copies the two steps. If a post only touches a wall at a line, the result is not a correct solid for a printer. The core finds this (`lineContact()`) and makes all posts 0.1 mm wider.
 
