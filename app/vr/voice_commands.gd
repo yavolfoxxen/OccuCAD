@@ -70,7 +70,7 @@ func _on_failed(reason: String) -> void:
 	if ui.voice.heard != "":
 		_refused += 1
 		training.refused()
-		if not ui.keypad.blocks() and guess.offer(ui.voice.heard, _guesses()):
+		if not ui.keypad.blocks() and guess.offer(ui.voice.heard, _guesses(), ui.voice.near):
 			return
 	if _refused >= REFUSED:
 		_refused = 0

@@ -28,6 +28,6 @@ if [ "$target" = arm64 ]; then
   mkdir -p "$here/bin/android" && cp "$android/libonnxruntime.so" "$here/bin/android/"
 else
   cmake -S "$here" -B "$DEPS/build-host" -G Ninja -DGODOT_CPP="$DEPS/godot-cpp" -DORT_INCLUDE="$linux/include" -DORT_LIBRARY="$linux/lib/libonnxruntime.so"
-  cmake --build "$DEPS/build-host" --target occuvoice test_phrases test_audio
+  cmake --build "$DEPS/build-host" --target occuvoice test_phrases test_meaning test_audio
   mkdir -p "$here/bin/linux" && cp -L "$linux/lib/libonnxruntime.so.1" "$here/bin/linux/"
 fi

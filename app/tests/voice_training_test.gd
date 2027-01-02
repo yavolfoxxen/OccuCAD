@@ -13,6 +13,7 @@ class Voice extends Node:
 	signal partial(text: String)
 	signal failed(reason: String)
 	var heard := ""
+	var near := {}
 	var list := {}
 	func is_available() -> bool:
 		return true
@@ -154,6 +155,15 @@ func _guess(v: Node, t: Training, voice: Voice) -> void:
 	for c: Array in [["round off the edge", "fillet"], ["combine these two solids", "join"], ["spin the sketch around an axis", "revolve"], ["ex trude", "pad"], ["i need a screw", "bolt"]]:
 		check(c[1] in g.find(c[0], list), "\"%s\" gives %s: %s" % [c[0], c[1], g.find(c[0], list)])
 	check(g.find("banana", list).is_empty(), "no guess for a word without a meaning")
+	# The similarity from the voice library decides, if it knows most of the tools.
+	var near := {}
+	for p: String in list:
+		near[list[p]] = 0.1
+	check(g.find("qqq", list, near).is_empty(), "no guess if no tool has a near meaning")
+	near.merge({"lid": 0.9, "box": 0.8, "shell": 0.7, "pad": 0.65, "clay_mask": 0.95}, true)
+	check(g.find("close the top", list, near) == ["lid", "box", "shell"], "the nearest meanings in sequence, only the tools of this mode: %s" % [g.find("close the top", list, near)])
+	check(g.find("chamfor", list, near)[0] in ["chamfer", "lid"] and "chamfer" in g.find("chamfor", list, near), "almost the same letters also count: %s" % [g.find("chamfor", list, near)])
+	check("fillet" in g.find("round off the edge", list, {"lid": 0.9}), "a model that knows only few tools is not used")
 	var tool: String = v.part.tool
 	voice.refuse("round off the edge")
 	check(v.table.visible and v.table.title == g.TITLE and g.ids[0] == "fillet", "the panel with the guesses: %s" % [g.ids])

@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.26.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.27.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -659,7 +659,7 @@ When you change a variable, all sizes that use it change. If you delete a variab
 
 The headset asks for permission to use the microphone the first time. If voice does not work, the app shows the reason. Short words can sound the same. Longer words are better, for example "sweep along path", "make a sphere" and "delete selection". The help panel shows more examples.
 
-If the app does not know your words, it looks for the tools with the nearest meaning. The panel "Did you mean...?" shows three tools or less. For example, "round off the edge" gives "Fillet".
+If the app does not know your words, it looks for the tools with the nearest meaning. The panel "Did you mean...?" shows three tools or less. For example, "round off the edge" gives "Fillet". You can use your own words for all tools.
 
 - To accept, push the tool. You can also say "okay" for the first one.
 - To try again, pull the voice trigger and speak. The guess goes away immediately.
