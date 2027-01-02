@@ -147,6 +147,7 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
     auto of = [](const std::map<std::string, std::string>& m, const std::string& k, const char* other) { auto it = m.find(k); return it == m.end() ? std::string(other) : it->second; };
     if (cmd == "var.set") return str("name") + " = " + str("expr");
     if (cmd == "solid.set") return c.contains("print_face") ? num(c, "print_face") ? "Print side" : "Remove the print side" : c.contains("name") ? "Name of a solid" : c.contains("color") ? "Color of a solid" : c.contains("material") || c.contains("density") ? "Material of a solid" : flag(c, "hidden") ? "Hide a solid" : "Show a solid";
+    if (cmd == "joint.teeth") return "Gears turn together";
     if (cmd == "joint.set") return c.contains("body") ? "Joint" : c.contains("gear") ? "Gears turn together" : c.contains("angle") || c.contains("distance") ? "Limits of a joint" : "Change a joint";
     if (cmd == "sculpture.set") return c.contains("data") || c.contains("data_file") ? "Sculpture" : c.contains("how") ? "Function of a sculpture" : c.contains("name") ? "Name of a sculpture" : c.contains("color") ? "Color of a sculpture" : flag(c, "hidden") ? "Hide a sculpture" : "Show a sculpture";
     if (cmd == "picture.copy") return "Picture on a second plane";

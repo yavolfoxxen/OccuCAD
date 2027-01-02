@@ -439,7 +439,7 @@ These tools are on the wheel while the joints are open. To move a solid, point t
 | Hinge | A solid turns about an axis. | On the solid that moves, select a hole, a pin, an edge or a flat face. Then select the solid that holds it, or push A if no solid holds it. | "hinge", "make hinge", "new hinge" |
 | Slide | A solid moves along a line. | The same. A flat face gives the direction at a right angle to it. | "slide", "slider" |
 | Hinge and slide | A solid turns and also moves along the axis, for example a pin in a hole. | The same. | "hinge and slide", "cylinder joint" |
-| Turn together | Two solids on hinges turn together. The app knows the ratio of two gears from their teeth. For other solids, you type it. | Select the first solid and then the second one. | "turn together", "connect gears", "gear ratio" |
+| Turn together | Two solids with joints move together. The app knows the ratio of two gears, or of a gear and a rack, from their teeth. For other solids, you type it. | Select the first solid and then the second one. | "turn together", "connect gears", "gear ratio" |
 | Exact position | Sets the angle or the distance of the selected joint. | Pull a solid first, or push the thumbstick in. 0 is the normal position. | "exact position", "exact angle", "exact distance" |
 | List of joints | Shows all joints. Here you set the limits and the type, and delete a joint. | Push the name of a joint to see its limits. The limits must contain 0. | "list of joints", "joints", "limits" |
 | Put back | Puts all solids back to their normal positions. | | "put back", "reset", "go back" |

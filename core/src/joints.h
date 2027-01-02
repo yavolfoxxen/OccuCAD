@@ -13,7 +13,7 @@ struct Joint {
     int id = 0, body = 0, to = 0;                 // "body" moves. "to" is the solid that holds it. 0: nothing holds it, and the joint stays in the room.
     bool turns = true, slides = false; gp_Ax1 axis; bool good = true;   // good: the axis exists
     std::optional<std::array<double, 2>> angle, distance;   // The limits in degrees and mm
-    int gear = 0; double ratio = 0;               // This joint turns the joint "gear": its angle is ratio * the angle of this joint.
+    int gear = 0; double ratio = 0;               // This joint moves the joint "gear": its value is ratio * the value of this joint. The value is the angle, or the distance of a slide that does not turn.
 };
 struct JointValue { double angle = 0, distance = 0; };
 using JointValues = std::map<int, JointValue>;

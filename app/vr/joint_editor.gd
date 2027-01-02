@@ -13,7 +13,7 @@ const LIST := {
 	"joint_hinge": {"label": "Hinge", "icon": [["c", 2.4,5.6,1.2], ["l", 3.2,4.8, 6.6,1.4], ["a", 2.4,5.6,4.6, -75,-15], ["l", 3.6,5.6, 7.2,5.6]], "hint": "A solid turns about the axis of a hole, a pin or an edge."},
 	"joint_cylinder": {"label": "Hinge and slide", "icon": [["l", 0.8,4, 7.2,4], ["l", 2.4,2.6, 5.6,2.6, 5.6,5.4, 2.4,5.4, 2.4,2.6], ["a", 4,4,3, 200,340], ["l", 6,3, 7.2,4, 6,5]], "hint": "A solid turns about an axis and also moves along it."},
 	"joint_slide": {"label": "Slide", "icon": [["l", 0.8,6.6, 7.2,6.6], ["l", 1,5.6, 1,3.2, 3.6,3.2, 3.6,5.6, 1,5.6], ["l", 4.4,4.4, 7.2,4.4], ["l", 6,3.2, 7.2,4.4, 6,5.6]], "hint": "A solid moves along an axis, an edge or at a right angle to a face."},
-	"joint_gear": {"label": "Turn together", "icon": [["c", 2.6,4,1.8], ["c", 5.8,4,1.4], ["l", 2.6,1.2, 2.6,2], ["l", 2.6,6, 2.6,6.8], ["l", 5.8,1.6, 5.8,2.4], ["l", 5.8,5.6, 5.8,6.4]], "hint": "Two gears on hinges turn together, with their correct ratio."},
+	"joint_gear": {"label": "Turn together", "icon": [["c", 2.6,4,1.8], ["c", 5.8,4,1.4], ["l", 2.6,1.2, 2.6,2], ["l", 2.6,6, 2.6,6.8], ["l", 5.8,1.6, 5.8,2.4], ["l", 5.8,5.6, 5.8,6.4]], "hint": "Two solids with joints move together. Gears get their correct ratio."},
 	"joint_value": {"label": "Exact position", "icon": [["l", 1,6.6, 7,6.6], ["l", 1,6.6, 5.8,1.8], ["a", 1,6.6,3.4, -45,0], ["d", 6.4,3.4]], "hint": "Types the angle or the distance of the selected joint."},
 	"joint_list": {"label": "List of joints", "icon": [["l", 1,1.6, 7,1.6], ["l", 1,4, 7,4], ["l", 1,6.4, 7,6.4], ["d", 2,1.6], ["d", 5,4], ["d", 3.4,6.4]], "hint": "Shows all joints, with their limits."},
 	"joint_home": {"label": "Put back", "icon": [["a", 4,4.4,2.8, -40,240], ["l", 1,2.2, 1.9,3.4, 3.2,2.6]], "hint": "Puts all solids back to their normal positions."},
@@ -216,7 +216,7 @@ func bounds() -> AABB:
 func can(id: String) -> bool:
 	match id:
 		"joint_gear":
-			return joints.filter(func(j: Dictionary) -> bool: return j["kind"] != "slide").size() > 1
+			return joints.size() > 1
 		"joint_value":
 			return sel != 0 or joints.size() == 1
 		"joint_list", "joint_home":
@@ -225,7 +225,7 @@ func can(id: String) -> bool:
 
 func need(id: String) -> String:
 	if id == "joint_gear":
-		return "Put the two gears on hinges first."
+		return "Make a joint for each of the two solids first."
 	return "Pull a solid on its joint first." if id == "joint_value" and not joints.is_empty() else "Make a hinge or a slide first."
 
 func suggestions() -> Array[String]:
@@ -323,10 +323,24 @@ func connect_gears(a: int, b: int) -> void:
 		if ui.exec({"cmd": "joint.set", "joint": a, "gear": b, "ratio": 0}).get("ok", false):
 			ui.toast("The gears turn together.")
 		return
-	ui.ask("Turns of the second solid for 1 turn of the first. Minus: opposite direction", "-1", func(e: String) -> void:
+	var q := question(of(a), of(b))
+	ui.ask(q[0], q[1], func(e: String) -> void:
 		var v: Variant = _value(e)
-		if v != null and ui.exec({"cmd": "joint.set", "joint": a, "gear": b, "ratio": v}).get("ok", false):
-			ui.toast("The solids turn together."), "")
+		if v != null and ui.exec({"cmd": "joint.set", "joint": a, "gear": b, "ratio": v * q[2]}).get("ok", false):
+			ui.toast("The solids move together."), "")
+
+## The question for the ratio, its first value, and the factor from the answer to the ratio of the core (degrees or mm of the second joint for each unit of the first one)
+static func question(a: Dictionary, b: Dictionary) -> Array:
+	if b["kind"] == "slide":
+		return ["Movement of the second solid in mm for 1 mm of the first. Minus: opposite direction", "-1", 1.0] if a["kind"] == "slide" else ["Movement of the second solid in mm for 1 turn of the first. Minus: opposite direction", "10", 1.0 / 360.0]
+	return ["Turns of the second solid for 1 mm of the first. Minus: opposite direction", "0.1", 360.0] if a["kind"] == "slide" else ["Turns of the second solid for 1 turn of the first. Minus: opposite direction", "-1", 1.0]
+
+## The row of two joints that move together. name: the second solid
+static func link_text(a: Dictionary, b: Dictionary, name: String) -> String:
+	var r := float(a["ratio"])
+	if b["kind"] == "slide":
+		return "Moves %s %s times" % [name, U.num(r, 3)] if a["kind"] == "slide" else "Moves %s %s for 1 turn" % [name, U.length(r * 360.0, 2)]
+	return "Turns %s %s\u00b0 for %s" % [name, U.num(r, 2), U.length(1.0, 2)] if a["kind"] == "slide" else "Turns %s %s times" % [name, U.num(r, 3)]
 
 # --- The table ---
 
@@ -350,7 +364,7 @@ func rows() -> Array:
 			if not l.is_empty():
 				out.append([{"text": "", "w": 0.4}, {"id": "joint:%sfree:%d" % [k, id], "text": "Remove the limits", "w": 0.6, "align": 1}])
 		if int(j.get("gear", 0)) != 0 and not of(int(j["gear"])).is_empty():
-			out.append([{"text": "Turns %s %s times" % [name_of(of(int(j["gear"]))), U.num(j["ratio"], 3)], "w": 0.7}, {"id": "joint:ungear:%d" % id, "text": "Disconnect", "w": 0.3, "align": 1}])
+			out.append([{"text": link_text(j, of(int(j["gear"])), name_of(of(int(j["gear"])))), "w": 0.7}, {"id": "joint:ungear:%d" % id, "text": "Disconnect", "w": 0.3, "align": 1}])
 	if out.is_empty():
 		out.append([{"text": "There is no joint. Select Hinge or Slide on the wheel.", "w": 1.0}])
 	return out
@@ -502,8 +516,8 @@ func _select(hit: Dictionary) -> void:
 			_show()
 	elif making.has("gear"):
 		var j := of_body(_hover)
-		if j.is_empty() or j["kind"] == "slide":
-			ui.toast("This solid has no hinge. Make the hinge first.", true)
+		if j.is_empty():
+			ui.toast("This solid has no joint. Make the joint first.", true)
 		elif making["gear"] == 0:
 			making["gear"] = int(j["id"])
 		elif making["gear"] != int(j["id"]):
