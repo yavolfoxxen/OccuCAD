@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The state for the interface, and the search for the place where the user points.
 #include "session_util.h"
+#include <numbers>
 namespace vrcad {
 json sketchHead(const SketchShown& s) {
     const gp_Ax3& a = s.plane;
