@@ -2,11 +2,14 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## 0.23.0 (2027-01-02)
+## Not released
 
 - "Examine fit": buttons below the selected pair make space in one of the two solids (#552). No person tested this in a headset.
 - A screw thread on a cylinder with a texture or with large cuts is quicker: 2 s, before 18 s for one test part (#551).
 - "Insert part" puts the saved part on the selected flat face (#550). No person tested this in a headset.
+
+## 0.23.0 (2027-01-02)
+
 - "Joint" uses the selected hole, edge or face. With two solids, it does not ask for the second one. A new limit starts at the position of the solid (#548). No person tested this in a headset.
 - "Scale" with a different factor for each axis gives a correct solid for a part with screw posts (#543). Before, the solid often had an edge with an incorrect tolerance.
 - "Measure" is quick for a solid with a screw thread. Before, it could need more than a minute (#546).
