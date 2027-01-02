@@ -16,6 +16,10 @@ const Handle(TopoDS_TShape)& OwnCopies::copy(const TopoDS_Shape& s) {
     Item n; n.from = t; n.run = run_; std::vector<TopoDS_Shape> parts;
     TopoDS_Shape plain; plain.TShape(t);   // Without the position and the direction of "s"
     for (TopoDS_Iterator e(plain, false, false); e.More(); e.Next()) { TopoDS_Shape p = e.Value(); p.TShape(copy(e.Value())); parts.push_back(p); n.parts.push_back(p.TShape().get()); }
+    if (only_ && !only_->count(t.get())) {
+        size_t i = 0; bool same = true; for (TopoDS_Iterator e(plain, false, false); e.More(); e.Next()) same &= e.Value().TShape() == parts[i++].TShape();
+        if (same) { n.to = t; return (all_[t.get()] = std::move(n)).to; }
+    }
     const auto type = t->ShapeType(); Handle(BRep_TEdge) edge; Handle(BRep_TFace) face; Handle(BRep_TVertex) vertex;
     if (type == TopAbs_EDGE) { edge = Handle(BRep_TEdge)::DownCast(t); n.tolerance = edge->Tolerance(); for (auto& c : edge->Curves()) { n.data.push_back(c); if (const auto g = Handle(BRep_GCurve)::DownCast(c); !g.IsNull()) { n.ranges.push_back(g->First()); n.ranges.push_back(g->Last()); } } }
     else if (type == TopAbs_FACE) { face = Handle(BRep_TFace)::DownCast(t); n.tolerance = face->Tolerance(); n.data.push_back(face->Surface()); n.data.push_back(face->ActiveTriangulation()); }

@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- Correction: a feature, also one that does not work, cannot damage the solids of the earlier steps. Before, a later change could then give an incorrect solid, and Undo did not correct it (#582).
+
 ## 0.26.0 (2027-01-02)
 
 This version also has the changes of 0.25.0, which was not given to a user.

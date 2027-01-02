@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Calculates the solids from the features of the document.
+#include "keep_data.h"
 #include "track.h"
 #include <optional>
 #include "session_util.h"
@@ -808,11 +809,16 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             same = false; cur.key = key; cur.error = stepErr; cur.now = now; cur.inputNow = f.p.value("now", json()); cur.sketchDeps = sketchDeps;
             if (!f.suppressed && stepErr.empty()) {
                 Step before = cur; Stop stop(newer, limits); StopScope scope(stop); const auto t1 = std::chrono::steady_clock::now();
+                KeepData keep(before.bodies);
                 try { apply(d, f, vars, cur, planes, solved); }
                 catch (const KernelError& e) { auto cuts = std::move(cur.cuts); cur = before; cur.error = e.text; if (f.type == "lid") cur.cuts = std::move(cuts); }
                 catch (const std::exception&) { cur = before; cur.error = "The feature data is not correct"; }
                 catch (...) { cur = before; cur.error = "The feature did not work"; }
                 if (const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count(); ms > r.slowestMs) { r.slowestMs = ms; r.slowest = f.id; }
+                keep.restore([&](const std::function<void(TopoDS_Shape&)>& own) {
+                    for (auto& [id, b] : cur.bodies) if (auto o = before.bodies.find(id); o == before.bodies.end() || !o->second.IsSame(b)) own(b);
+                    if (auto t = cur.tools.find(f.id); t != cur.tools.end() && !before.tools.count(f.id)) { for (auto& q : t->second.shapes) own(q); for (auto& m : t->second.more) for (auto& q : m.shapes) own(q); }
+                });
                 if (stop.why() != Stop::No) freeMemory();
                 // After a stop, the result can look correct and have an error. Thus do not use it.
                 if (stop.why() == Stop::Newer) break;
