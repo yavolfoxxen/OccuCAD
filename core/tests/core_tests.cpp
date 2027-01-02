@@ -3121,6 +3121,17 @@ static void screwPostTest() {   // Posts for screws (#440)
         const int f = ok(s, {{"cmd", "feature.add"}, {"type", "screw_post"}, {"sketch", k}, {"height", "12"}, {"screw", "M4"}})["feature"]; const double v = good(s, f); CHECK(in(s, f, 5 + 2.5, 7, 6)); edit(s, f, {{"reversed", true}}); NEAR(good(s, f), v, 1e-6); CHECK(in(s, f, 5 + 2.5, 7, -6));
     }
 }
+static void dividedFaceTest() {   // A round face that other features divide into parts
+    auto feature = [](Session& s, json c) { c["cmd"] = "feature.add"; const int f = ok(s, c)["feature"]; auto r = s.wait(); for (auto& e : r->errors) std::printf("  %d: %s\n", e.first, e.second.c_str()); CHECK(r->errors.empty()); return f; };
+    auto tube = [](Session& s, double radius, double z) { const TopoDS_Shape q = s.wait()->bodies.at(1).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) if (const EdgeSig e = faceSig(q, i); e.kind == 12 && std::fabs(e.radius - radius) < 1e-6 && std::fabs(e.mid.z - z) < 4) return i; return 0; };
+    auto volumeOf = [](Session& s) { auto r = s.wait(); for (auto& e : r->errors) std::printf("  %d: %s\n", e.first, e.second.c_str()); CHECK(r->errors.empty()); return exactVolume(r->bodies.at(1).shape); };
+    auto hide = [](Session& s, int f, bool on) { ok(s, {{"cmd", "feature.suppress"}, {"feature", f}, {"on", on}}); };
+    {   // A groove divides the cylinder, and the thread is on the upper part. If the groove is hidden and then shown, the thread is there again. The lower part is larger.
+        Session s; feature(s, {{"type", "cylinder"}, {"radius", "10"}, {"height", "20"}, {"op", "new"}}); const int k = profile(s, "XZ", {{"kind", "rect"}, {"points", {{8, 11}, {20, 13}}}}), g = feature(s, {{"type", "groove"}, {"sketch", k}, {"axis", -2}, {"angle", "360"}, {"body", 1}});
+        feature(s, {{"type", "thread"}, {"body", 1}, {"faces", {tube(s, 10, 16.5)}}, {"pitch", "1.5"}, {"length", "5"}}); const double v = volumeOf(s); auto threaded = [&] { return tube(s, 10, 5.5) > 0; };   // The lower part stays a cylinder.
+        CHECK(threaded()); hide(s, g, true); CHECK(volumeOf(s) > v + 100); hide(s, g, false); NEAR(volumeOf(s), v, 1e-4); CHECK(threaded());
+    }
+}
 static void lidClipsTest() {   // A lid with clips (#429)
     auto good = [](Session& s, int b) { auto r = s.wait(); for (auto& e : r->errors) std::printf("  %d: %s\n", e.first, e.second.c_str()); CHECK(r->errors.empty() && r->bodies.count(b)); if (!r->bodies.count(b)) return 0.0; CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); return exactVolume(r->bodies.at(b).shape); };
     auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); const std::string e = r->errors.count(f) ? r->errors.at(f) : "no error"; if (e.find(text) == std::string::npos) std::printf("  %s: %s\n", text, e.c_str()); CHECK(e.find(text) != std::string::npos); };
@@ -5041,7 +5052,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"joints", jointsTest},
         {"lid", lidTest},
         {"lid with screws", lidScrewsTest},
-        {"lid with clips", lidClipsTest},
+        {"lid with clips", lidClipsTest}, {"divided round faces", dividedFaceTest},
         {"screw posts", screwPostTest},
         {"pictures", pictures}, {"picture_height", pictureHeight},
         {"scan and cancel", scanAndCancel},

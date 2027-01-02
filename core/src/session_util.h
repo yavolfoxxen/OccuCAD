@@ -69,6 +69,7 @@ gp_Trsf refMove(const json& p, const char* k, int body, const Moves& m);
 std::vector<EdgeSig> refSigs(const json& p, const char* k, int body, const Moves& m);
 // Finds a face or an edge, and keeps its new data.
 int faceOf(const TopoDS_Shape& s, const json& p, const char* k, json& now, int body, const Moves& m, bool face = true);
+int sameTube(const TopoDS_Shape& s, const json& p, const char* k, json& now, int body, const Moves& m, bool sameRadius);   // If faceOf() finds nothing: a cylinder or a round hole with the same axis, for example a part of the old face. 0: none
 // ---------------------------------------------------------------- document.cpp
 // The selected areas of a sketch. The point of an area can move when a size changes, so the newest data is in "now".
 json areasJson(const std::vector<AreaRef>& v);

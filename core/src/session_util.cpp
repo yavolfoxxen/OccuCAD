@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Functions that read and write JSON values, references to faces and edges, and movements. See session_util.h.
 #include "session_util.h"
+#include <BRepAdaptor_Surface.hxx>
+#include <TopExp.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS.hxx>
+#include <gp_Lin.hxx>
 namespace vrcad {
 [[noreturn]] void bad(const std::string& t) { throw KernelError{t}; }
 Con conFrom(const std::string& s) { for (int i = 0; i < 16; ++i) if (s == kCon[i]) return (Con)i; bad("Unknown constraint: " + s); }
@@ -62,4 +67,14 @@ Corner movedCorner(Corner c, const gp_Trsf& t) { c.a = movedSig(c.a, t); c.b = m
 gp_Trsf refMove(const json& p, const char* k, int body, const Moves& m) { return p.contains("now") && p["now"].contains(k) ? movedSince(p, body, m) : gp_Trsf(); }
 std::vector<EdgeSig> refSigs(const json& p, const char* k, int body, const Moves& m) { const gp_Trsf t = refMove(p, k, body, m); std::vector<EdgeSig> e; for (auto& x : refs(p, k)) e.push_back(movedSig(sig(x), t)); return e; }
 int faceOf(const TopoDS_Shape& s, const json& p, const char* k, json& now, int body, const Moves& m, bool face) { std::vector<EdgeSig> e{movedSig(sig(refs(p, k)), refMove(p, k, body, m))}; if (!findItems(s, e, face)) return 0; now[k] = sig(e[0]); return e[0].index; }
+int sameTube(const TopoDS_Shape& s, const json& p, const char* k, json& now, int body, const Moves& m, bool sameRadius) {
+    constexpr int kCylinder = 12; const EdgeSig e = movedSig(sig(refs(p, k)), refMove(p, k, body, m)); if (e.kind != kCylinder) return 0;   // EdgeSig::kind
+    TopTools_IndexedMapOfShape f; TopExp::MapShapes(s, TopAbs_FACE, f); EdgeSig best; double low = 1e300; const gp_Lin axis(gp_Pnt(e.at.x, e.at.y, e.at.z), gp_Dir(e.dir.x, e.dir.y, e.dir.z));
+    for (int i = 1; i <= f.Extent(); ++i) {
+        if (BRepAdaptor_Surface(TopoDS::Face(f(i)), false).GetType() != GeomAbs_Cylinder) continue;
+        const EdgeSig q = faceSig(s, i); if (std::fabs(q.dir.x * e.dir.x + q.dir.y * e.dir.y + q.dir.z * e.dir.z) < 1 - 1e-8 || axis.Distance(gp_Pnt(q.at.x, q.at.y, q.at.z)) > 1e-4) continue;
+        const double d = std::fabs(q.radius - e.radius); if ((!sameRadius || d < 1e-4) && (d < low - 1e-6 || (d < low + 1e-6 && q.length > best.length))) { low = std::min(low, d); best = q; }   // The largest face with the nearest radius
+    }
+    if (best.index) now[k] = sig(best); return best.index;
+}
 }

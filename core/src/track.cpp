@@ -161,17 +161,35 @@ struct Track::Map { Net a, b; std::vector<int> to, from; Map(const TopoDS_Shape&
 Track::Track(std::vector<Past> past) : past_(std::move(past)), outer_(now_) { now_ = this; }
 Track::~Track() { now_ = outer_; }
 thread_local Track* Track::now_ = nullptr;
+// True if the two solids have the same faces with the same numbers, for example after a feature is hidden and shown again
+static bool twins(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    TopTools_IndexedMapOfShape f, g, k, l; TopExp::MapShapes(a, TopAbs_FACE, f); TopExp::MapShapes(b, TopAbs_FACE, g); TopExp::MapShapes(a, TopAbs_EDGE, k); TopExp::MapShapes(b, TopAbs_EDGE, l); if (f.Extent() != g.Extent() || k.Extent() != l.Extent()) return false;
+    measureFaces(a); measureFaces(b); std::vector<int> all; for (int i = 1; i <= f.Extent(); ++i) all.push_back(i);
+    const auto x = itemSigs(a, all, true), y = itemSigs(b, all, true); for (size_t i = 0; i < x.size(); ++i) if (!identical(x[i], y[i])) return false;
+    return true;
+}
+// The item of an old solid on the new solid. If the new solid is the same as an older one, the item that the feature used there is the correct one:
+// one face can become two faces again, and then a comparison with the newest old solid cannot know the correct one.
+int Track::find(size_t at, int body, int item, const TopoDS_Shape& s, bool face) {
+    int old = item;
+    for (size_t k = at;;) {
+        const auto& l = past_[k].links; const auto i = std::find_if(l.begin(), l.end(), [&](auto& x) { return x.body == body && x.face == face && x.item == old; }); if (i == l.end()) break;
+        k += (size_t)i->back; old = i->from; if (k >= past_.size()) break; const auto b = past_[k].bodies.find(body); if (b == past_[k].bodies.end() || b->second.IsNull()) break;
+        if (twins(b->second, s)) return old;
+    }
+    const TopoDS_Shape& a = past_[at].bodies.at(body); auto& m = maps_[{a.TShape().get(), s.TShape().get()}]; if (!m) m = std::make_shared<Map>(a, s);
+    return face ? m->to[(size_t)item] : m->edgeOf(item);
+}
 int Track::find(const TopoDS_Shape& s, const EdgeSig& e, bool face) {
     if (!now_ || e.index < 1) return 0;
     try {
-        for (auto& bodies : now_->past_) for (auto& [id, old] : bodies) {
+        for (size_t at = 0; at < now_->past_.size(); ++at) for (auto& [id, old] : now_->past_[at].bodies) {
             if (old.IsNull()) continue; auto& count = now_->counts_[old.TShape().get()];
             if (!count[0]) { TopTools_IndexedMapOfShape f, g; TopExp::MapShapes(old, TopAbs_FACE, f); TopExp::MapShapes(old, TopAbs_EDGE, g); count = {f.Extent(), g.Extent()}; }
             if (e.count != count[face ? 0 : 1] || e.other != count[face ? 1 : 0] || e.index > e.count) continue;
             const EdgeSig k = itemSigs(old, {e.index}, face)[0]; if (k.kind != e.kind || len(sub(k.mid, e.mid)) > 1e-4 || std::fabs(k.length - e.length) > 1e-3 * (1 + e.length)) continue;
             if (old.IsSame(s)) return e.index;
-            auto& m = now_->maps_[{old.TShape().get(), s.TShape().get()}]; if (!m) m = std::make_shared<Map>(old, s);
-            if (const int i = face ? m->to[(size_t)e.index] : m->edgeOf(e.index)) return i;
+            if (const int i = now_->find(at, id, e.index, s, face)) { now_->links_.push_back({id, i, face, e.index, (int)at + 1}); return i; }
         }
     } catch (const Standard_Failure&) {} catch (const KernelError&) {}
     return 0;
