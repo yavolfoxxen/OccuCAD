@@ -116,7 +116,7 @@ func pin_tool(cad: Node) -> void:
 	ui.state = cad.get_state()
 	check(pins.split_of([], 0) == split and pins.split_of([box], 0) == split and pins.split_of([999], 0) == 0 and pins.feature_of(split) == 0, "divided solid")
 	var id: int = cad.exec({"cmd": "feature.add", "type": "pins", "split": split, "places": "auto"}.merged(pins.START)).feature
-	for i in 400:
+	for i in 4000:   # The other tests use the processor at the same time.
 		await process_frame
 		ui.state = cad.get_state()
 		pins.read(id, [i])
@@ -187,7 +187,7 @@ func run() -> void:
 	check(tools.exec({"cmd": "set", "mesh": cad.exec({"cmd": "mesh.get", "feature": made.feature})}).ok and tools.exec({"cmd": "close"}).ok, "close the hole")
 	check(cad.exec({"cmd": "feature.edit", "feature": made.feature, "mesh": tools.exec({"cmd": "get"})}).ok, "closed mesh")
 	var volume := 0.0
-	for i in 400:
+	for i in 4000:   # The other tests use the processor at the same time.
 		await process_frame
 		if got[-1].bodies.has(int(made.feature)):
 			volume = cad.exec({"cmd": "measure", "body": made.feature}).get("volume", 0.0)
@@ -197,7 +197,7 @@ func run() -> void:
 	# Walls that are too thin: the same commands as in app/vr/thin_walls.gd
 	check(cad.exec({"cmd": "thin.start", "bodies": [body], "files": [], "limit": "12"}).get("total", 0) == 1, "thin.start")
 	var found := {"running": true}
-	for i in 400:
+	for i in 4000:   # The other tests use the processor at the same time.
 		found = cad.exec({"cmd": "thin.state"})
 		if not found.get("running", false):
 			break

@@ -11,6 +11,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Very large sculptures: if a stroke fills the memory for the clay, the app makes the clay less fine immediately, and not after the stroke. The stroke then continues, and a text shows the progress. This is also two times faster (#510). No person tested this in a headset.
 - A long stroke needs less memory.
 - A new sculpture starts above the other visible sculptures, and not inside them.
+- "OccuCAD diagnostics" 1.15.0: the report shows how often the user wanted to undo or redo without a step (#571).
 
 ## 0.25.0 (2027-01-02)
 
@@ -18,7 +19,6 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Correction: a fillet does not stop the app when its edges do not make a closed border (#563).
 - Correction: a ring that is mirrored or patterned on itself stays visible (#564).
 - Correction: a scale with a different factor for each axis gives a correct solid (#565).
-- "OccuCAD diagnostics" 1.15.0: the report shows how often the user wanted to undo or redo without a step (#571).
 
 ## 0.24.0 (2027-01-02)
 
