@@ -34,6 +34,12 @@ func can(t: String) -> bool:
 			return not part.sketches.is_empty() and not part.bodies.is_empty()
 		"all_edges", "section", "measure_part", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
 			return not part.bodies.is_empty()
+		"surface_check":
+			return ui.surface.on or not part.bodies.is_empty() or not ui.clay.listed().is_empty()
+		"surface_type", "surface_angle":
+			return ui.surface.on
+		"surface_way":
+			return ui.surface.on and part.flat_normal() != null
 		"section_type", "section_move", "section_flat":
 			return ui.section.on
 		"section_whole":
@@ -89,6 +95,10 @@ func suggestions() -> Array[String]:
 	var out: Array[String] = []
 	if part.tool == "select" and part.sel.is_empty() and ui.section.on:
 		out.append_array(["section", "section_type", "section_move", "section_flat"])
+	if part.tool == "select" and part.sel.is_empty() and ui.surface.on:
+		out.append_array(["surface_check", "surface_type"] + (["surface_angle"] if ui.surface.kind == ui.surface.ANGLE else []))
+	if part.tool == "select" and can("surface_way"):
+		out.append("surface_way")
 	if part.tool == "select" and can("section_whole"):
 		out.append("section_whole")
 	if part.tool == "select" and ui.supports.on and part.sel.is_empty():

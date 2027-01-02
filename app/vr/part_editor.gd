@@ -411,6 +411,13 @@ func selected_solids() -> Array[int]:
 			out.append(int(s["body"]))
 	return out
 
+## The direction of the selected flat face, or null
+func flat_normal() -> Variant:
+	if sel.size() != 1 or sel[0].get("kind") != "face":
+		return null
+	var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": sel[0]["body"], "face": sel[0]["n"]})
+	return U.v3(r["normal"]) if r.get("ok", false) and r["planar"] else null
+
 ## True if each selected face is the print side of its solid.
 func is_print_side() -> bool:
 	return can("print_side") and sel.all(func(s: Dictionary) -> bool: return int(look(int(s["body"])).get("print_face", 0)) == int(s["n"]))

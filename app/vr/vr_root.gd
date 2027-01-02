@@ -36,6 +36,7 @@ const HelpPanel := preload("help_panel.gd")
 const HandLabels := preload("hand_labels.gd")
 const ControllerModel := preload("controller_model.gd")
 const Supports := preload("supports.gd")
+const SurfaceCheck := preload("surface_check.gd")
 const Weight := preload("weight.gd")
 const FitCheck := preload("fit_check.gd")
 const PlateEditor := preload("plate_editor.gd")
@@ -102,6 +103,7 @@ var sketch := SketchEditor.new()
 var part := PartEditor.new()
 var section := Section.new()
 var supports := Supports.new()
+var surface := SurfaceCheck.new()
 var weight := Weight.new()
 var fits := FitCheck.new()
 var joint := JointEditor.new()   # Hinges and slides. It is an added mode.
@@ -269,6 +271,7 @@ func _build() -> void:
 	part.setup()
 	section.ui = self
 	section.setup()
+	surface.ui = self
 	supports.ui = self
 	supports.setup()
 	weight.ui = self
@@ -704,6 +707,34 @@ func action(id: String) -> void:
 				var picked: Array = part.sel.duplicate()
 				part.cancel()
 				section.toggle(picked)
+		"surface_check":
+			if active != 0:
+				toast("Complete the sketch first.", true)
+			else:
+				part.cancel()
+				surface.toggle()
+				toast("%s. Push \"Type of colors\" for curvature or angle." % surface.NAMES[surface.kind] if surface.on else "The surfaces have their normal color.")
+		"surface_type", "surface_way", "surface_angle":
+			if active != 0 or not surface.on:
+				toast("Start \"Examine surface\" in the part first.", true)
+			elif id == "surface_type":
+				toast("%s." % surface.next())
+			elif id == "surface_way":
+				var d: Variant = part.flat_normal()
+				if d == null:
+					toast("Select one flat face first. Its direction is then the direction for the angle.", true)
+				else:
+					surface.way = d
+					surface.kind = surface.ANGLE
+					part.sel.clear()
+			else:
+				ask("Smallest angle to the direction", U.num(surface.limit), func(e: String) -> void:
+					var r: Dictionary = cad.exec({"cmd": "eval", "expr": e})
+					if r.get("ok", false) and float(r["value"]) >= 0.0 and float(r["value"]) < 90.0:
+						surface.limit = float(r["value"])
+						surface.kind = surface.ANGLE
+					else:
+						toast("Type an angle from 0 to 90 degrees.", true), "\u00b0")
 		"section_type", "section_move", "section_flat", "section_whole":
 			if active != 0 or not section.on:
 				toast("Start \"Section view\" in the part first.", true)
@@ -1462,6 +1493,7 @@ func frame(dt: float) -> void:
 	clay.show_with(scan.active or plate.active or joint.active or apart.active)
 	scan.show_with(sketch.view if active != 0 else null)
 	section.update()
+	surface.update()
 	supports.update()
 	weight.update()
 	fits.update()
@@ -1625,6 +1657,8 @@ func _show_prompt(dt: float) -> void:
 		fact = weight.hint()
 	if supports.on and active == 0 and mode == null and part.tool == "select" and (part.sel.is_empty() or part.is_print_side()):
 		fact = supports.text() if fact == "" else "%s. %s" % [fact, supports.text()]
+	if surface.on and active == 0 and mode == null and part.tool == "select" and part.sel.is_empty() and not section.active():
+		fact = surface.text(part.pick._hit)
 	var row := _feature(part.marked) if part.marked != 0 else {}
 	if str(row.get("error", "")) != "" and _toast_t <= 0.0:
 		t = "%s: %s" % [row.get("name", ""), Advice.of(row["error"])]

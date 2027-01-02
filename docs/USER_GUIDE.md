@@ -141,7 +141,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces, Screw post |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
-| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Measure, Apart, Magnifier, Fit view, True size, Real room, In front of me. |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Measure, Examine, Magnifier, Fit view, True size, Real room, In front of me. In "Examine": Apart, Examine surface. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
@@ -426,11 +426,23 @@ To draw on the inner side of a solid, push "Cut lines". The app copies the lines
 
 The section does not change the part. The cut surface is orange, and you cannot select it. A sketch always shows the full solid.
 
+## Examine a surface
+
+Use this before you print a visible part. Small faults are easy to see in stripes.
+
+1. Open the wheel. Select "Data", "View", "Examine", then "Examine surface". You can also say "stripes".
+2. Move your head or the part, and look at the stripes. They do not stop at the edge of two faces if the faces are smooth together.
+3. Push "Type of colors" on the hand panel for the curvature. Point to a place to see its smallest radius.
+4. Push it again for the angle. Green faces have more than the given angle to the direction, and red faces have less. Blue faces look to the opposite side. To set the direction, select a flat face and push "Set direction".
+5. Start the tool again to see the normal colors.
+
+The tools of the part continue to operate, so you can see the effect of a change immediately. A sculpture shows the colors also while you change it. The section view hides the colors.
+
 ## See how the solids go together
 
 "Apart" moves all solids apart, for example a case, its lid and its screws. The part and the exports do not change.
 
-1. Open the wheel. Select "Data", "View", then "Apart". You can also say "explode".
+1. Open the wheel. Select "Data", "View", "Examine", then "Apart". You can also say "explode".
 2. Move the thumbstick left or right to change the distance.
 3. To give a solid a different direction, point to it, hold the trigger and pull. Hold A to change only its distance.
 4. Push "Put back" to see the normal positions, or "Finish" to go back to the part.

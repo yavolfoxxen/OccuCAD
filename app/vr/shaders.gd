@@ -3,6 +3,7 @@
 extends RefCounted
 
 const ControllerModel := preload("controller_model.gd")
+const SurfaceCheck := preload("surface_check.gd")
 
 ## The section hides all points where cut.xyz * point + cut.w is more than 0 for cut, cut2 and cut3. A plane that is not in use always gives 1.
 ## With a box (half_size is not 0), it hides all points that are farther from a plane than half_size. Refer to section_shape.gd.
@@ -117,6 +118,9 @@ static func warm() -> Node3D:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if clear else BaseMaterial3D.TRANSPARENCY_DISABLED
 		all.append(m)
 		plain[m] = Mesh.PRIMITIVE_TRIANGLES
+	var surface := SurfaceCheck.material()
+	all.append(surface)
+	plain[surface] = Mesh.PRIMITIVE_TRIANGLES
 	for f: String in ["clay", "inside"]:   # The sculpture, refer to sculpt_editor.gd.
 		var m := ShaderMaterial.new()
 		m.shader = load("res://sculpt/%s.gdshader" % f)
