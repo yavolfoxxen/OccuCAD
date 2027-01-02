@@ -11,6 +11,7 @@ const SketchPicture := preload("sketch_picture.gd")
 const Transfer := preload("transfer.gd")
 const SculptEditor := preload("res://sculpt/sculpt_editor.gd")
 const PartFiles := preload("part_files.gd")
+const QuarterTurn := preload("quarter_turn.gd")
 
 const WHICH := ["All solids", "Selected solid", "One file for each"]
 ## The files that the app makes, and their use.
@@ -154,10 +155,11 @@ func _import(f: String, shape: Variant = null) -> void:
 		return
 	if not ui._leave_mode():   # The user must see the import. A sketch cannot be open together with a scan, a sculpture or a mesh.
 		return
+	var place := _place_on_face() if t == "vrcad" else {}
 	ui.part.cancel()
 	ui.save_needed.emit()
 	var was_open: bool = ui.active != 0
-	var r: Dictionary = ui.exec({"cmd": "import", "path": ui.part_files._path(f), "shape": shape == true})
+	var r: Dictionary = ui.exec({"cmd": "import", "path": ui.part_files._path(f), "shape": shape == true}.merged(place))
 	if not r.get("ok", false):
 		return
 	ui.table.visible = false
@@ -170,6 +172,14 @@ func _import(f: String, shape: Variant = null) -> void:
 		return
 	_import_type = t
 	ui.importing = int(r["feature"])
+
+## The place for a saved part if one flat face is selected, or {}
+func _place_on_face() -> Dictionary:
+	var l: Array = ui.part.sel
+	if l.size() != 1 or l[0]["kind"] != "face":
+		return {}
+	var r: Dictionary = ui.cad.exec({"cmd": "face_info", "body": l[0]["body"], "face": l[0]["n"]})
+	return QuarterTurn.on_face(r) if r.get("planar", false) else {}
 
 ## Puts a picture on the plane of the open sketch, or on a new sketch.
 func _import_picture(f: String) -> void:

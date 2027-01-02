@@ -21,7 +21,16 @@ static func turned(f: Dictionary, axis: int) -> Dictionary:
 		v[i] = deg_to_rad(str(f.get(ANGLES[i], "0")).to_float())
 	var dir := Vector3.ZERO
 	dir[axis] = 1.0
-	var q := (Basis(dir, PI / 2) * Basis.from_euler(v, EULER_ORDER_ZYX)).orthonormalized().get_euler(EULER_ORDER_ZYX)
+	return angles(Basis(dir, PI / 2) * Basis.from_euler(v, EULER_ORDER_ZYX))
+
+## The place for an import with its origin in the middle of a flat face and its Z axis away from the face. info: the result of `face_info`
+static func on_face(info: Dictionary) -> Dictionary:
+	var z := U.v3(info["normal"])
+	var x := U.v3(info["xdir"])
+	return angles(Basis(x, z.cross(x), z)).merged({"at": (info["origin"] as Array).map(func(v: float) -> float: return snappedf(v, 0.0001))})
+
+static func angles(b: Basis) -> Dictionary:
+	var q := b.orthonormalized().get_euler(EULER_ORDER_ZYX)
 	var out := {}
 	for i in 3:
 		var a := snappedf(rad_to_deg(q[i]), 0.0001)

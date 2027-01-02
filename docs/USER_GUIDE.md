@@ -828,10 +828,10 @@ If the solid is far from the origin or has an incorrect direction, select the fl
 
 You can use one saved part many times, for example a screw hole or a bracket, with different sizes each time.
 
-1. Hold B and select Solid > More > Insert part. Or say "insert part".
+1. To put the part on a solid, select a flat face of the solid first. Hold B and select Solid > More > Insert part. Or say "insert part".
 2. Select the saved part in the list. The table of the new feature opens.
 3. The table has one row for each variable of the saved part. Push the value and type a different one. You can also type an expression with your own variables, for example `2 * width`.
-4. Type the position in the same table.
+4. Type the position in the same table. With a selected face, the origin of the saved part is in the middle of the face.
 
 - A changed value has the button "Back". It gives the value of the saved part again.
 - The variables of the saved part stay in it. Your variables do not change, also if the names are equal.

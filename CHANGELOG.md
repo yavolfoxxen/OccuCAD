@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Insert part" puts the saved part on the selected flat face (#550). No person tested this in a headset.
 - "Joint" uses the selected hole, edge or face. With two solids, it does not ask for the second one. A new limit starts at the position of the solid (#548). No person tested this in a headset.
 - "Scale" with a different factor for each axis gives a correct solid for a part with screw posts (#543). Before, the solid often had an edge with an incorrect tolerance.
 - "Measure" is quick for a solid with a screw thread. Before, it could need more than a minute (#546).

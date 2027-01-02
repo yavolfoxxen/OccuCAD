@@ -79,6 +79,7 @@ func run() -> void:
 	await _new_plane(v)
 	await _delete_solid(v)
 	await _joint_of_selection(v)
+	await _insert_on_face(v)
 	await _hidden_export(v)
 	await _export_again(v)
 	await _move_again(v)
@@ -722,6 +723,32 @@ func _joint_of_selection(v: Node) -> void:
 	var all: Array = v.state["joints"]
 	check(v.joint.active and all.size() == 1 and int(all[0]["body"]) == b and int(all[0]["to"]) == a and v._table_kind == "joint", "a joint from the selection: %s" % [all])
 	v.joint.finish()
+
+
+## "Insert part" with a selected flat face: the origin of the saved part goes to the middle of the face, and its Z axis points away from it.
+func _insert_on_face(v: Node) -> void:
+	var file: String = v.part_files._path("inserted_part.vrcad")
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "2", "y": "4", "z": "10"})
+	await _ready_solids(v)
+	v.exec({"cmd": "save", "path": file})
+	v.exec({"cmd": "new"})
+	var a := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "30", "y": "20", "z": "12", "at": [5, 0, 0]})["feature"])
+	await _ready_solids(v)
+	for n in range(1, 7):
+		var r: Dictionary = v.cad.exec({"cmd": "face_info", "body": a, "face": n})
+		var z := Vector3(r["normal"][0], r["normal"][1], r["normal"][2])
+		var at := Vector3(r["origin"][0], r["origin"][1], r["origin"][2])
+		v.part.sel.assign([{"kind": "face", "body": a, "n": n, "p": at}])
+		v._show_table("parts", false)
+		v.exchange._import("inserted_part.vrcad")
+		await _ready_solids(v)
+		var id := int(v.state["features"].back()["id"])
+		var box: AABB = v.part.bodies[id]["mesh"].get_aabb()
+		check(id != a and (box.get_center() - at - z * 5.0).length() < 0.01 and absf(absf(box.size.dot(z)) - 10.0) < 0.01, "a part on face %d: %s" % [n, box])
+		v.exec({"cmd": "undo"})
+		await _ready_solids(v)
+	DirAccess.remove_absolute(file)
 
 
 ## After a copy to Download, one push makes the same export and copies it.
