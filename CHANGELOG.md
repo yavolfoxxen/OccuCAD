@@ -5,6 +5,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 ## Not released
 
 - Correction: a chamfer did not work at the edges of a round pad that becomes wider. The app showed "Chamfer did not work".
+- Correction: the selected top edge of a round pad was sometimes lost when many heights changed together. The app showed "An edge was not found".
 
 ## 0.23.0 (2027-01-02)
 

@@ -3132,6 +3132,16 @@ static void dividedFaceTest() {   // A round face that other features divide int
         CHECK(threaded()); hide(s, g, true); CHECK(volumeOf(s) > v + 100); hide(s, g, false); NEAR(volumeOf(s), v, 1e-4); CHECK(threaded());
     }
 }
+static void movedTopTest() {   // All heights change together: the top edge of an inclined round pad stays selected
+    Session s; ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", "20"}}); ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "62"}, {"y", "42"}, {"z", "h"}, {"op", "new"}});
+    auto pad = [&](double x, double y, double r, const char* taper) { const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", "h"}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, y}}}, {"radius", r}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "h / 2"}, {"taper", taper}, {"body", 1}}); };
+    const int low = profile(s, "XY", {{"kind", "rect"}, {"points", {{-4, -4}, {4, 4}}}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", low}, {"length", "14"}, {"body", 1}});   // It comes out of the plate if h is small
+    const int post = profile(s, "XY", {{"kind", "rect"}, {"points", {{-28, -18}, {-22, -12}}}}); ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", post}, {"length", "60"}, {"body", 1}});   // The box of the solid keeps its height
+    pad(15, 10, 5, "5"); pad(-15, 10, 5, "5"); pad(15, -10, 6, "5"); noErrors(s);
+    const TopoDS_Shape q = s.wait()->bodies.at(1).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_EDGE, m); int edge = 0; for (int i = 1; i <= m.Extent(); ++i) if (const EdgeSig e = edgeSig(q, i); e.kind == 2 && std::fabs(e.at.z - 30) < 1e-6 && e.at.y < 0) edge = i;
+    CHECK(edge); ok(s, {{"cmd", "feature.add"}, {"type", "chamfer"}, {"body", 1}, {"edges", {edge}}, {"radius", "0.5"}}); noErrors(s);
+    for (const char* h : {"11", "24", "9"}) { ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", h}}); noErrors(s); CHECK(s.wait()->bodies.count(1)); const double z = 1.5 * std::atof(h); int top = 0; const TopoDS_Shape n = s.wait()->bodies.at(1).shape; TopTools_IndexedMapOfShape w; TopExp::MapShapes(n, TopAbs_EDGE, w); for (int i = 1; i <= w.Extent(); ++i) if (const EdgeSig e = edgeSig(n, i); e.kind == 2 && e.at.y < 0 && std::fabs(e.at.z - (z - 0.5)) < 0.1) top = i; CHECK(top); }
+}
 static void coneChamferTest() {   // A chamfer at the two ends of a pad and a pocket with inclined sides
     for (bool hole : {false, true}) for (double angle : {-30.0, -5.0, 5.0, 30.0}) for (bool end : {false, true}) for (bool two : {false, true}) {
         Session s; if (hole) ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "4"}, {"op", "new"}}); const int k = profile(s, "XY", {{"kind", "circle"}, {"points", {{0, 0}}}, {"radius", 8}}); json c = {{"cmd", "feature.add"}, {"type", hole ? "pocket" : "pad"}, {"sketch", k}, {"length", "4"}, {"taper", angle}}; if (hole) c["body"] = 1, c["reversed"] = true; else c["op"] = "new";
@@ -5084,7 +5094,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"joints", jointsTest},
         {"lid", lidTest},
         {"lid with screws", lidScrewsTest},
-        {"lid with clips", lidClipsTest}, {"divided round faces", dividedFaceTest}, {"chamfers at cones", coneChamferTest},
+        {"lid with clips", lidClipsTest}, {"divided round faces", dividedFaceTest}, {"chamfers at cones", coneChamferTest}, {"top edge after a new height", movedTopTest},
         {"screw posts", screwPostTest},
         {"pictures", pictures}, {"picture_height", pictureHeight},
         {"scan and cancel", scanAndCancel},
