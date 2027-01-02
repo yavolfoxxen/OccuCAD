@@ -1,0 +1,221 @@
+# Training sentences. The names and the descriptions of the tools come from tools.json. Format: tool: sentence; sentence. "=" means the same sentences as a different tool.
+[part]
+again: do the same thing one more time; same tool as before; use the last tool again; repeat what i just did; one more time; continue with the same tool
+all_edges: select every edge; take all the edges of the part; every edge please; mark all edges of this solid; i want all the edges; pick each edge
+angle_sketch: draw on a tilted plane; sketch on a slope; start a drawing on a slanted plane; i need a plane that leans; plane at forty five degrees; tilted drawing
+arc3: curve through three points; draw part of a circle with three points; bow through three points; draw an arc; arc from start to end and middle; curved line with three clicks
+arc_center: arc from the middle point; draw part of a circle around a center; arc with a known center; pick the center then draw the arc; quarter circle around this point
+arc_slot: long hole that is bent; a slot that follows a curve; bent slot; slot along a round line; banana shaped hole; slot in a circle direction
+areas: use only this part of the sketch; pick which regions to use; choose the closed areas; only this area of the drawing; select the inside region; take just some of the shapes
+auto_snap: turn snapping on; stick to points automatically; catch the nearest point; find the points for me; snap to lines; stop snapping; jump to the nearest corner
+bolt: make a screw and a nut; i want a fastener; create a bolt with threads; hex bolt; metric screw; model a screw; screw with a head; nut for this bolt; make an m eight bolt
+box: make a cube; add a block; create a solid block; rectangular solid; start with a brick; i want a square block; cuboid; simple block shape; make a solid box
+cancel: never mind; stop this; forget it; leave this tool; do not do that; quit this tool; abort; i changed my mind
+center_shapes: move the drawing to the middle; center it on this face; align the shape with the middle of the face; put the sketch in the center; make it centered; middle of the surface
+chamfer: bevel this edge; make a slanted edge; cut the edge off at an angle; break the edge; angled edge; flat cut along the edge; forty five degree edge; take the edge off with a flat; put a bevel on it
+change_plane: put the sketch on another plane; move the drawing to a different face; attach the drawing somewhere else; this sketch is on the wrong plane; sketch should be on that face; relocate the sketch
+circle: draw a circle; round shape in the sketch; circle from the middle; make a round outline; draw a ring line; circle with a radius; circle here; disc shape
+circle3: circle through three points; round through these three points; circle that touches three points; find the circle from three points; circle from points on the edge
+coincident: put these points together; connect this point to that point; make the two points the same; stick the ends together; points on top of each other; merge the points
+common: keep only where they overlap; only the shared part; what both solids have; intersection of two solids; keep the overlapping region; the part inside both
+cone: make a cone; pointed round shape; funnel shape; ice cream cone; solid that gets narrow at the top; tapered cylinder; traffic cone
+connect_ends: close the outline; fix the gaps in the sketch; the sketch is not closed; join the loose ends; the lines do not meet; close the open shape; repair the open corners
+construction: make this a helper line; guide line only; dashed line; this line is only for help; do not use this line for the solid; change to a construction line; turn it into a guide
+copy_feature: do this feature again; use the same feature in another place; duplicate this step; copy the selected step; repeat this feature; same feature again
+copy_sketch: same drawing on another plane; reuse this sketch; copy the drawing; duplicate this drawing; use the sketch two times; same sketch again on that face
+copy_solid: duplicate the part; clone this solid; make a copy of the part; copy the body; i want two of them; same part again; make one more of this part; duplicate this body
+corner: round the corner of the drawing; radius in the sketch corner; fillet in the sketch; make the sketch corner round; round where the two lines meet; smooth corner between lines
+cut_corner: cut the corner of the drawing; chamfer in the sketch; slanted corner in the sketch; flat corner between two lines; bevel the sketch corner; remove the corner of the rectangle
+cut_lines: show where the plane cuts the part; get the outline of the cut; copy the section into the sketch; lines where the solid crosses the sketch; intersection with the sketch plane; trace the cut of the solid
+cylinder: make a cylinder; round column; solid rod; round post; can shape; add a round pillar; create a tube without a hole; a disk with height; make a solid round bar with a height
+delete: take this away; erase this; remove the selected thing; i do not need this; kill this; wipe it out; drop this one; clear this; delete what i selected; trash it; remove that line
+dimension: set the length; make it exactly twenty millimeters; how long is this; set the size of this line; give it a measurement; measure this; set the diameter; type a length; distance between these; what is the distance; define the angle
+distance_x: distance from left to right; set how far apart sideways; width between the points; side to side distance; horizontal measurement; measure along the horizontal
+distance_y: distance from top to bottom; set how far up it is; height between the points; up and down distance; vertical measurement; measure along the vertical
+draft: make the sides lean for the mold; angle the walls so it comes out of the mold; mold release angle; slant the faces; tilt this face; sloped walls for casting
+edit_body: choose which solid this belongs to; change the solid for this step; use a different solid for the feature; apply it to another solid; pick the body for the feature
+edit_edges: add more edges to this; remove an edge from the fillet; change which edges are rounded; pick other edges; edit the edge selection; also round this edge
+edit_faces: add another face to this; remove a face from the feature; change which faces are open; pick other faces; edit the face selection; also open this face
+edit_feature: change this feature; change the numbers of this step; i want a different size for this; edit this step; modify the feature; make the fillet larger; adjust the depth; correct the size of the pad; edit the dimensions of the feature
+edit_mesh: change the triangles; move the corners of the mesh; edit like in blender; work on the polygons; polygon model; edit vertices; low poly modeling; change the mesh
+edit_path: use another path; change the line it follows; select a different path for the sweep; pick the path again; follow a different curve; correct the path
+edit_points: change the points of the cable; bend the pipe in another place; move a pipe point; add a bend to the pipe; change the route of the tube; drag the points of the wire
+edit_sections: change the shapes of the loft; use other sketches for the loft; change the profiles; pick different sections; add one more section to the loft
+edit_sketch: open the drawing again; go back into the sketch; change the drawing; i want to fix the sketch; modify this sketch; return to the sketch; correct the lines of the sketch
+edit_text: change the letters; write something different; the text is wrong; correct the spelling; different font size; change what it says; make the letters larger
+ellipse: draw an oval; egg shape; stretched circle; flattened circle; long round shape; draw an ellipse
+equal: make these the same length; same size for both; both lines equally long; these circles should be the same; make them match in size; equal radius
+extend: make the line longer; stretch the line to the next one; the line should reach that curve; line is too short; continue the line; lengthen this line until it meets
+far_sketch: draw on a plane above this; sketch a little higher; plane with an offset; start a drawing twenty millimeters away; parallel plane for a sketch; sketch in the air above the face; raised plane
+files: open my files; show the saved parts; load a part; file list; export this part; export to s t l; send it to my computer; open another project; import and export; file menu; i want to print it so export it
+fill_pattern: fill the face with honeycomb; put many small holes in this face; air vents; ventilation holes; speaker grill; make the surface easy to grip; hexagon pattern; make the plate lighter with holes; mesh of holes; knurling; anti slip surface
+fillet: round this edge; smooth the edge over; make the edge round; round all the edges; rounded edges; soften the corner; put a radius on the edge; blend this edge; take away the sharp edge; the corner should be rounded; curved edge
+final_part: show the finished result; show solids and clay together; see everything as one part; how does the complete part look; the end result; put clay and solid together
+finish_sketch: i am done drawing; close the drawing; back to the part; leave the sketch; the sketch is ready; stop drawing; exit the sketch; finished with the drawing; end the sketch
+fit_check: do the parts collide; is there enough space between them; check the clearance; will these fit together; are the parts overlapping; look for collisions; test the gap between the parts; do they bump into each other
+fit_scan: find a circle in the scan; turn the scan points into a line; match a line to the scan; get the shape from the scan; recognize the curve in the point cloud; trace the scan
+fit_view: zoom to fit; show the whole model; center the whole part in view; zoom out to see all; where is my model; i lost the model; bring the whole part in view; zoom everything
+gear: toothed wheel; cog wheel; gear with twenty teeth; i need gears; make a spur gear; sprocket; gear wheel for a motor; make two gears that turn together
+grid_box: gridfinity box; storage bin for small parts; drawer organizer; box for the grid; base plate for the bins; organizer box; bin with a grid bottom
+groove: cut around the axis; cut a ring into the cylinder; turn on a lathe and cut; round cut around; channel around the shaft; spin the sketch to remove material; o ring channel
+helix: make a spiral; coil; make a spring; wind it around; metal spring; corkscrew; spiral shape; compression spring; turn it upward like a screw
+help: what can i do; how does this work; show me the buttons; i am lost; what do the buttons do; show the controls; i need help; which tools are there
+hide_feature: turn this step off; skip this feature; disable the feature; switch off this step; suppress this; ignore this feature for now
+hide_solid: make this part invisible; hide the part; do not show this body; turn off this solid; this part is in the way; remove it from view; hide that body
+history: show the steps; list of what i did; show the feature list; timeline; what have i done so far; show the feature tree; go through my steps; open the history
+hole: make a hole; drill here; screw hole; bore a hole; hole for a bolt; put a round opening here; countersunk hole; place for a nut; threaded insert; drill five millimeters deep; hole all the way through; pilot hole
+horizontal: make the line level; lay the line flat; line should be straight across; level these points; align left to right; make it horizontal
+import: load a step file; bring in a model from a file; read a file; add an s t l; get a model from outside; import a mesh; load a downloaded model
+in_front: bring the part to me; move everything in front of my face; i moved and the model is gone; i am in bed; put the work where i look; recenter; i turned around; the menu is too far away; reset my position; bring the model closer to me
+insert_part: put another saved part in here; add a part from my library; use my other part in this one; bring a saved model in; add an existing part; insert the bracket i saved
+join: put them together; fuse the solids; weld these together; merge the parts; unite both; add this solid to that one; make one solid out of these; attach them permanently; stick the two parts together
+joint: make it move like a hinge; let it swing; test the motion; make this part slide; connect the parts so they move; door that opens; moving parts; see how it moves; rotate around a pin
+lessons: show me how to do it; start the tutorial; i want to learn; training for beginners; how do i start; explain it to me step by step; give me a lesson; first steps
+lid: make a lid; top for the box; box needs a top; close the container; cap for this box; make a cover that fits; snap on lid; cut the top off as a lid; a cover for the case
+line: draw a line; straight line; connect two points with a line; draw lines; line from here to there; start a line; draw straight edges; draw a stroke
+linear3d: make a row of these; copy it ten times in a line; many copies next to each other; array in one direction; equal spacing in a line; repeat along this edge; pattern in a straight line; several in a row
+lock: fix this point; do not let this point move; pin the point down; hold it in place; keep this point here; freeze the point; anchor the point
+lock_view: stop the model from moving; keep the model still; freeze the view; do not turn the model; hold the model here; fix the view
+loft: blend between two shapes; connect two sketches with a solid; go from a square to a circle; shape between the two drawings; smooth change from one profile to another; join the two profiles; transition shape
+magnifier: zoom in here; i can not see the small details; make this area bigger to look at; magnifying glass; loupe; see it closer; enlarge the area near my pointer
+make_variable: call this size width; give this size a name; name this dimension; turn the number into a variable; store this measurement; remember this size as a name; make a parameter from this
+midpoint: snap to the middle of the line; point in the center of the line; halfway on the line; center this point on the line; put it at half of the line
+mirror3d: mirror the part; reflect it; copy to the other side; same thing on the left side; make both halves equal; mirror across the plane; flip a copy; left and right the same; mirror image; make the other half
+model_plane: draw on the round surface; sketch on a cylinder; plane in the middle between two faces; plane that touches the round face; sketch across this edge; plane at right angles to the edge
+move_faces: pull this face out; push this face in; make this side longer; drag the surface; move the wall; make the part thicker on this side; change the radius of the round face; press the face inward; shift this face
+move_solid: move the part; turn the part around; rotate this; slide it over; change the position of the solid; shift the body; put it in another place; turn it ninety degrees; drag the part to the left; lift it up
+new_sketch: start a drawing; begin a sketch; draw on this face; new drawing; i want to draw; make a sketch on the top; sketch here; draw on the plane; open a new drawing
+offset: make a parallel line; same outline but larger; outline two millimeters outside; shift the outline outward; line next to this line; border around the shape; copy of the curve at a distance
+ok: yes; that is right; that is good; confirm; go ahead; accept it; continue; looks good; sure
+only_solid: show just this one; hide everything else; only this part; i want to see this part alone; hide the other parts; focus on this solid
+open_part: open a part; load my saved part; open the last part; continue my old project; get my part from yesterday
+pad: extrude the sketch; pull it out; make the drawing three dimensional; make it thick; raise the shape; turn the drawing into a solid; give it height; push the shape outward; make it ten millimeters high; make a solid from the sketch; lift the outline up
+parallel: make these lines run the same way; lines side by side and never meet; same direction for both lines; keep the lines parallel; line up the direction of the lines
+path3d: copies along a curve; repeat it along this line; spread them along the edge; place many along the path; chain of copies on the curve; pattern that follows the sketch
+perpendicular: right angle between the lines; make it square to this line; ninety degrees between them; lines should meet at a right angle; make a square corner
+picture: load a photo; put a picture under the sketch; use an image to trace; show my drawing from paper; background image; add a reference photo; trace over a picture
+picture_corners: the photo is taken from the side; fix the perspective of the photo; mark the corners of the paper; make the picture flat; straighten the photo with four corners; photo is distorted
+picture_edges: trace the photo automatically; find the edges in the photo; turn the photo into lines; outline from the image; copy the contour from the picture; vectorize the picture
+picture_level: the photo is crooked; turn the image straight; rotate the picture so it is level; level the photo; picture is tilted
+picture_move: put the photo in another place; shift the image; line the photo up with the origin; picture is in the wrong position; drag the photo
+picture_part: find the object in the photo; get the shape of the part from the picture; outline this object in the image; detect the part in the photo; trace this object
+picture_size: set the scale of the photo; this distance in the photo is ten centimeters; use the ruler in the picture; photo has the wrong size; make the image the right scale; calibrate the photo
+picture_sizes: how long is this in the photo; take measurements from the image; measure the thing in the picture; read the sizes from the photo; correct a size in the photo
+pins: pegs to line up the halves; alignment pins; make the two halves fit together; connectors for the cut part; dowels between the pieces; add pegs and holes; so i can glue the halves together
+pipe: bend a tube; make a cable; garden hose; route a wire; round pipe along points; plumbing; draw a pipe in space; bent rod through points; electrical cable; water pipe with bends
+place: put this part on that face; set it on top; snap the parts together; fit the peg in the hole; mount it on the other part; put the screw in the hole; attach this to that face; stand it on this surface; assemble the parts
+pocket: cut the sketch out of the part; cut into the solid; make a recess; remove material with the sketch; carve this shape out; cut a pocket; dig a cavity; cut five millimeters deep; cut the shape all the way through; make a square hole from the drawing; extrude inward
+point: place a point; put a dot here; mark this spot; set a marker; add a single point; dot
+point_on: keep the point on the line; stick the point to the curve; point should stay on the circle; slide the point only along the line; attach the point to this edge
+points3d: put one at each point; copy to all the points; holes at every point of the sketch; one on each dot; place copies at the marked spots; use the sketch points for the copies
+points_sketch: plane through three corners; draw on a plane from three points; use three points to make the plane; sketch on three corners of the part; plane from these points
+polar3d: copy around the center; array around the axis; holes in a ring; repeat around the circle; spokes of a wheel; spread evenly around; bolt circle; copies around the shaft; make eight around; rotate and copy
+polygon: draw a hexagon; six sided shape; draw a triangle; octagon; shape with five sides; regular shape with equal sides; hex outline; pentagon
+print_plate: lay out the parts for the printer; put the parts on the printer bed; show the print bed; will it fit on my printer; arrange the parts to print; get ready to print all parts
+print_side: this face goes down on the printer; which side is at the bottom; lay it on this face; choose the bottom for printing; turn it for printing; flat side on the bed
+printed_hinge: print a hinge in one piece; print in place hinge; hinge without screws; printed joint for a box; hinge between lid and box; folding hinge for the printer
+project: bring the model edge into the sketch; use the edge of the part; copy the outline of the face; trace the edge of the solid; take the edge into my drawing; reuse the model outline; get the corners of the part in the sketch
+real_room: show me my room; turn on the cameras; see through the headset; mixed reality; where is my desk; i want to see the real world; turn the background off; see my hands and room
+rect: draw a rectangle; draw a square; box in the sketch; four sided shape; flat box from corner to corner; rectangle forty by twenty; draw a frame
+rect3: tilted rectangle; rectangle that is turned; box that is not straight; slanted rectangle; rectangle in any direction; diagonal box
+rect_center: rectangle from the middle; square around this point; box with its center here; start the rectangle in the middle; centered square
+redo: do it again after undo; put it back; i did not want to undo; take back the undo; forward one step; restore what i undid; redo the step
+reference: only show the size; show the length but do not fix it; measure without control; driven dimension; information only dimension; read the size only
+remove_faces: close this hole; take the fillet off; get rid of the hole; remove the rounding; fill in the hole; clean up this face; delete the thread; make the surface plain again; remove the letters from the solid; plug the hole
+revolve: turn the sketch around; make a vase; rotate the profile; like on a lathe; make it round around the line; make a bowl from the sketch; turned part; spin the profile; rotate the drawing around the center line; make a wheel from the profile; full turn around the axis
+rib: make it stronger with a support; stiffener; reinforcement between the walls; brace; gusset; add a strengthening wall; support for the corner
+same_edges: select the edges like this one; all edges with this length; pick similar edges; the four matching edges; find the same edges; other edges that look the same
+same_hole: another hole like the last; same hole again; repeat the hole over here; one more of the same hole; hole with the same size; drill the same here
+save: save this; store the part; keep my changes; save the project; write it to the file; save it now; remember this part
+save_as: save a copy; save under another name; give the file a new name; save it as a new part; keep the old one and save a new one; save with a different name
+scale: make the part bigger; shrink the part; make it twice as big; change the size of the whole solid; half the size; make everything larger; enlarge this solid; the part is too small; reduce it by ten percent
+screw_post: standoffs for a circuit board; post with a screw hole; mounting post; pillar for a screw; boss for the cover; feet to screw the board on; mount for a raspberry pi; screw tower
+sculpture: work with clay; i want to sculpt; shape it with my hands; make a figure; make an organic form; model a face; start sculpting; freeform shape; soft shape; open the clay
+section: cut view; look inside the part; cut it open to see; show a cross section; i want to see the inside; x ray view; slice view; see the inner walls; open the model to look inside
+select: pick something; choose this; let me select; selection tool; stop drawing and pick; normal pointer; grab the pointer; i want to choose an item
+select_all: pick everything in the sketch; select the whole drawing; take all lines; mark everything; all of the sketch; select every line
+shell: hollow it out; make it hollow; leave only the walls; thin walled box; remove the inside; turn the block into a box; make a container; scoop it out; empty it; two millimeter walls; make a cup out of it; make the solid empty
+show_solids: show the hidden parts; bring back the hidden solids; unhide all; make all parts visible; where are my other parts; show all bodies again
+sketch_cut: hide what is in front of my drawing; the solid covers my sketch; i can not see the sketch because of the part; cut the model away at the sketch; clip the solid at the plane; see the sketch inside the part
+slot: long hole; stretched hole; oval hole with straight sides; slotted hole; groove with round ends in the sketch; adjustment slot; draw a slot
+smooth_edges: select the whole edge loop; follow the edge around; pick the connected edges; select the rounded chain; the edge and everything that continues; tangent chain
+solid_snap: snap to the edges of the part; catch the edges of the solid; use the part edges for the pointer; snap to the model; find the corners of the solid while i draw
+solids: show the parts list; list of all bodies; change the material; make it from aluminum; rename this part; change the color of the part; which parts do i have; choose plastic; paint the solid red; how many solids are there
+sphere: make a ball; round ball; globe; add a sphere; ball shape; solid ball; marble; make a round ball with a radius
+spline: draw a smooth curve; wavy line; free curve; flowing line; curvy line; draw a freehand curve; bendy line through points; smooth line; organic curve
+spline_points: add a point to the curve; remove a point from the curve; change the curve points; more points on the spline; the curve needs another point; take a point out of the curve
+split: cut the part in two; divide the part; separate into two halves; cut it into pieces; saw it in half; cut the part at this plane; part is too big for my printer so cut it; split the body
+subtract: cut one solid with the other; remove the second solid; subtract the cylinder from the box; make a hole in the shape of this part; cut out the other part; use it as a cutter; minus this solid; take the small one out of the big one; leave a gap around the other part
+support_limit: change the angle for supports; my printer can do steeper overhangs; set the limit for overhangs; how steep before it needs support; overhang limit
+supports: which faces need support; show the overhangs; where does it need support; can i print this without supports; check the overhangs; will it fall down when printing; color the steep parts
+sweep: follow the path with this shape; push the sketch along a curve; move the profile along the path; drag the shape along the edge; make a rail; picture frame molding; trace the shape along the line; extrude along a path; bent profile; handrail
+sweep_cut: cut along a path; cut a groove along the edge; channel that follows the curve; seal groove; gasket channel; remove material along the path; cable channel cut along a line
+symmetric: make both points equally far from the line; same distance on both sides of the line; mirror these points; balanced around the line; symmetrical points; equal on both sides
+tangent: make the line touch the circle; smooth connection between line and arc; line just touches the curve; no kink between them; flow into the arc; touch without crossing
+taper: make the pad narrower at the top; extrude with an angle; sides should lean in; sloped sides; give the pocket slanted walls; pyramid shape from the pad; narrower toward the end
+text: write on it; add letters; engrave a name; label; put words on this; emboss a word; type some text; add a number to the part; write hello; raised letters; carve my initials; sign with writing
+thin_walls: are the walls thick enough; check the wall thickness; find places that are too thin; which walls will break; too thin for my printer; show weak places; wall thickness check
+thread: make threads; screw thread on the rod; threaded hole; cut a thread; thread on the cylinder; make it so a bolt can screw in; bottle cap thread; m six thread; tap the hole; put threads on this
+torus: make a donut; ring shape; round ring; tire shape; solid ring; doughnut; make a ring for a finger; inner tube
+trim: cut the line here; remove this piece of the line; line sticks out too far; clean up the crossing lines; delete the part between the lines; shorten the line; cut off what is too long
+true_size: show it at real scale; one to one; actual size; life size view; how big is it really; show it as large as it really is; normal scale; full scale
+undo: take that back; that was a mistake; reverse the last step; one step back; i did not want that; go back one step; undo that; bring it back how it was; cancel the last change; that is wrong go back
+unlock_view: let me move the model again; release the view; free the view; i want to turn the model again; unfreeze the view; let go of the model
+variables: show my variables; list the parameters; change a named size; where are the named sizes; parameter table; open the variables; edit the width value; spreadsheet; add a variable
+vertical: make the line straight up; stand the line up; line should go up and down; align top to bottom; make it vertical; plumb line
+view_back: look from behind; show the back; see the rear side; turn to the back side; from the back
+view_bottom: look from below; show the underside; see it from underneath; turn it to see the bottom; from below
+view_corner: look from the corner; isometric view; three d view; angled view; show three sides; default view
+view_front: look from the front; show the front; front side; face the front; straight from the front
+view_left: look from the left; show the left side; see the left; turn to the left side
+view_right: look from the right; show the right side; see the right; turn to the right side
+view_top: look down on it; show the top; from above; bird view; plan view; top side; look at it from above
+wall: make a wall from this line; give the line a thickness; thin sheet from the sketch; fence along the line; extrude only the line; wall two millimeters thick; outline as a wall; make a partition
+weight: how much does it weigh; how many grams; is it heavy; where is the balance point; how much plastic do i need; volume of the part; calculate the mass; center of mass
+wrap: wrap the text around the cylinder; put the letters on the round side; bend the drawing around the tube; text around the cup; roll the sketch onto the round surface; label on a bottle; engrave on a round face
+copy2d: = copy_solid
+linear2d: = linear3d
+mirror2d: = mirror3d
+polar2d: = polar3d
+scale2d: = scale
+split2d: = split
+turn2d: = move_solid
+[clay]
+clay_add: put more clay here; build it up; add some material; make more clay; grow it here; stick clay on; lay clay on top; draw with clay
+clay_coarser: make it faster; fewer details; it is too slow; lower the resolution; less detailed; bigger clay blocks; make the clay lighter for the computer; coarse clay
+clay_color: paint with another color; change the color; make it green; paint brush; different color please; use yellow; color it; choose a color; i want to paint
+clay_crease: make a sharp line; carve a thin groove; draw a wrinkle; scratch a line; sharp valley; make a fold; line for the mouth; cut a fine line
+clay_cut: slice the clay; cut it in half; cut off this side; chop the end off; straight cut through the clay; remove everything on this side; trim the clay with a plane
+clay_done: i am ready; back to solids; close the clay; exit sculpting; stop sculpting; finished sculpting; leave the clay; return to the part; keep it and go back; that is all
+clay_finer: higher resolution; more details please; i need small details; make the surface finer; better quality; it is too coarse; sharper details; increase the detail
+clay_flatten: make this flat; level the surface; press it flat; flat spot here; plane it down; make a flat bottom; iron it out; make this area even
+clay_hole: let the resin out; drain hole; hole for the drain; open the empty space; hole into the hollow; make an opening in the wall; let the powder out
+clay_hollow: empty the inside; make the clay hollow; leave only a shell; save material inside; fill the inside again; make it solid again; thin shell; remove the inside
+clay_inflate: make this thicker; blow it up; swell it; make it fatter; make it thinner; puffy; like a balloon; make the arm thicker; expand the surface here
+clay_inside: look inside the clay; show the inside; cut it open to look; see the hollow; how thick is the wall; cross section of the clay
+clay_loose: delete the floating bits; clean up the crumbs; there are small pieces flying around; remove the little pieces; get rid of loose parts; remove the islands
+clay_mask: cover this area; keep this safe; lock this area; shield this; do not change this area; freeze this part; block the brush here; paint a mask; keep it as it is here
+clay_mask_clear: take the mask off; remove the protection; unprotect everything; no more mask; free everything; uncover it; delete the mask
+clay_mask_grow: make the mask bigger; spread the mask; expand the protected area; protect a bit more around it; extend the mask
+clay_mask_invert: swap the mask; protect the other part; flip the mask; mask everything else; the opposite area; reverse the mask
+clay_mirror: work on both sides; same on left and right; both halves the same; turn on symmetry; mirror my strokes; copy what i do to the other side; symmetry on; symmetry off; make the two eyes equal
+clay_move: drag this part; pull the nose out; stretch it; bend it this way; push it over; grab this and pull; move this bit; shift this area; tug it; pull out an ear
+clay_part: show my other parts; hide the other parts; let me see the solid; show the model with the clay; where is my part; hide the solid bodies
+clay_pinch: make a sharp edge; pull it together; narrow this edge; sharpen the edge; tighten it; bring the sides together; squeeze the surface; make a thin ridge; crisp edge
+clay_place: move the whole sculpture; turn the whole clay; put the sculpture somewhere else; rotate the sculpture; carry it over there; move everything; position the clay on the part
+clay_size: make the whole sculpture bigger; scale the clay; make the sculpture ten centimeters high; shrink the whole thing; change the total size; the sculpture is too large; set how tall it is
+clay_smooth: smooth this; remove the bumps; polish it; soften this; make the skin even; it is too bumpy; rub it smooth; relax the surface; blend this in; clean up the surface
+clay_smooth_all: smooth everything; make the whole thing smooth; soften the whole sculpture; polish it all; smooth the full surface; everything is too rough; get rid of all bumps
+clay_solid: bring the solid into the clay; use the solid as clay; turn the part into clay; merge the solid with the clay; put the box into the clay; copy the solid shape into the clay
+clay_subtract: cut the clay with the solid; use the solid to cut; remove the shape of the part; make room for the part in the clay; carve the solid out of the clay; press the part into the clay
+clay_tip: use a square brush; round brush; change the brush shape; different brush; cube brush; use my own stamp; brush with another shape; choose the tip; cylinder brush
+clay_to_solid: convert the clay; make a part from the sculpture; change the clay to a solid body; use the sculpture as a solid; clay to cad; i want to drill into it so make it solid; create a body from the clay
+clay_twist: turn it around here; rotate the clay under the brush; make a swirl; wring it; curl it; twist the horn; spin this bit
+say_brush: set the brush to ten millimeters; how big is the brush; change the brush size; brush diameter; set the radius of the brush; exact brush size
+say_delete: remove the whole sculpture; get rid of the sculpture; trash the clay; destroy everything; wipe it all; i do not want this sculpture; erase the whole thing; empty the scene
+say_larger: increase the brush; make the brush larger; brush is too tiny; i need a wider brush; grow the brush; thicker brush; big brush; bigger tool; brush up
+say_new: another sculpture; begin a new one; fresh clay; give me a new ball of clay; i want to start from the beginning; new lump; start fresh; next sculpture
+say_remove: carve it away; scrape it off; take some off; dig a hole; cut into the clay with the brush; scoop it out; remove material here; eat away the clay; less clay here; carve here
+say_smaller: decrease the brush; make the brush smaller; brush is too big; i need a fine brush; thinner brush; tiny brush; shrink the brush; smaller tool; brush down
+[none]
+none: good morning; how are you today; what is for dinner; i have to go to work; tell me a joke; the weather is nice; call my mother; open the window; my phone is ringing; who is at the door; wait a moment; i am talking to someone; we should buy milk; what day is it; that is funny; the baby is crying; can you hear me; testing testing; i think so too; he said that yesterday; where did you put the keys; it is too warm in here; i am hungry; turn the volume down; what did you say; nobody knows; see you later; thank you very much; she is at school; the car is outside; play the next song; send a message to john; how much does it cost; i will be there soon; do we have coffee; let the dog out; stop barking; yes i know; i was just talking; not you; um; uh; oh no; blue seven river; paper chair window; monday and tuesday; once upon a time; in the year two thousand; set an alarm for seven; look at the birds
