@@ -37,6 +37,7 @@ private:
     void publish(occuclay::Changes c);   // On the thread of the clay: new triangles for the areas that the user sees
     void show(occuclay::Area a, const occuclay::Mesh& m);
     void arrange();                     // Shows the selected areas, or others while these are not ready.
+    bool fit();                         // On the thread of the clay
     bool in_need() const;               // m_ must be locked.
     void clear_views(Views& l);
     void remove(View& v);

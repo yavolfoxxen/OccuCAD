@@ -118,13 +118,16 @@ func run() -> void:
 	check(e.id != 0 and e._kept == int(e.node.call("get_state")["version"]), "the part has the last version")
 	e.finish()
 	# The start must not wait for the ball. If the user stops the mode immediately, the part gets the full ball.
+	var old: AABB = e.box()
 	e.start()
 	check(e.active and e.node.call("get_state")["busy"], "the start does not wait for the ball")
 	e.finish()
 	var all: Array = ui.cad.get_state()["sculptures"]
 	check(not e.active and all.size() == 5, "the part has the new ball")
 	e.node = e.views[int(all[-1]["id"])]["node"]
-	check(absf((e.node.call("get_state")["box"] as AABB).size.x - 80.0) < 1.0, "the ball is complete")
+	var ball: AABB = e.node.call("get_state")["box"]
+	check(absf(ball.size.x - old.get_longest_axis_size() * 0.5) < 1.0, "the ball is complete")
+	check(old.size != Vector3.ZERO and ball.position.z > old.end.z - 1.0, "the ball is above the other sculptures")
 	e.node = null
 	# The command "delete sculpture" gives the last strokes to the part first. One Undo gives all of the clay back.
 	e.edit(int(all[-1]["id"]))

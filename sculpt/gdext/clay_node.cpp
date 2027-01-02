@@ -122,10 +122,10 @@ void VrClay::loop() {
         const occuclay::Hollow was = clay_.hollow;
         busy_ = true; running_ = it.name.utf8().get_data(); clay_.progress = 0;
         l.unlock();
-        Dictionary r; std::string error; float touch = 1e9f; const auto start = std::chrono::steady_clock::now();
+        Dictionary r; std::string error; float touch = 1e9f; bool coarser = false; const auto start = std::chrono::steady_clock::now();
         try {
-            if (it.stroke) { if (clay_.surfaceBlocks() < occuclay::kMostBlocks * 3 / 2) for (const Pose& p : it.poses) clay_.move(p); touch = clay_.touch(it.poses.back().at) - it.poses.back().radius; r = good(); }
-            else r = it.job(clay_);
+            if (it.stroke) { for (const Pose& p : it.poses) { clay_.move(p); if (fit()) { coarser = true; break; } } touch = clay_.touch(it.poses.back().at) - it.poses.back().radius; r = good(); }
+            else { r = it.job(clay_); if (r["ok"]) coarser = fit(); }
         } catch (const std::exception& e) { error = e.what(); if (error.empty()) error = "The command did not work."; }
         if (!error.empty()) r = fail(text(error));
         occuclay::Changes p = clay_.changed();
@@ -139,10 +139,17 @@ void VrClay::loop() {
         if (f.drawing) { f.lo = facts_.lo; f.hi = facts_.hi; f.whole = facts_.whole; }
         facts_ = f;
         if (!it.stroke) results_.push_back({it.name, r});
+        if (coarser) {                          // The hand moved during the calculation. The stroke continues at its position now.
+            Dictionary d = good(); d["ms"] = r["ms"]; results_.push_back({"coarser", d});
+            if (it.stroke && !items_.empty() && items_.front().stroke) items_.front().poses.erase(items_.front().poses.begin(), items_.front().poses.end() - 1);
+        }
         clay_.stop = false; busy_ = false; running_.clear();
         if (items_.empty() && !in_need()) idle_.notify_all();
     }
 }
+
+// The memory of the headset has a limit. The user must be able to continue, so the clay gets a lower resolution.
+bool VrClay::fit() { return clay_.fit(occuclay::kMostBlocks, [this] { std::lock_guard<std::mutex> l(m_); running_ = "coarser"; clay_.progress = 0; clay_.stop = false; }); }
 
 bool VrClay::in_need() const { return !need_.empty() || !free_.empty(); }
 
@@ -228,12 +235,9 @@ Dictionary VrClay::run(const Dictionary& c) {
         return add(cmd, [s](Clay& k) { k.begin(s); return good(); });
     }
     if (cmd == "stroke.end") return add(cmd, [](Clay& k) {
-        k.end(); Dictionary d = good();
-        // The memory of the headset has a limit. The user must be able to continue, so the clay gets a lower resolution.
-        if (k.surfaceBlocks() > occuclay::kMostBlocks) { k.halve(); d["coarser"] = true; }
-        return d;
+        k.end(); return good();
     });
-    if (cmd == "cancel") { std::lock_guard<std::mutex> l(m_); if (busy_ && running_ != "stroke.move") clay_.stop = true; return good(); }
+    if (cmd == "cancel") { std::lock_guard<std::mutex> l(m_); if (busy_ && running_ != "stroke.move" && running_ != "coarser") clay_.stop = true; return good(); }
     if (cmd == "undo") return add(cmd, [](Clay& k) { return k.undo() ? good() : fail("There is no step to undo."); });
     if (cmd == "redo") return add(cmd, [](Clay& k) { return k.redo() ? good() : fail("There is no step to do again."); });
     if (cmd == "clear") {                       // New clay with this step

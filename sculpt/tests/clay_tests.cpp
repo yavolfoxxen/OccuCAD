@@ -214,6 +214,15 @@ static void levels() {
     const double v = volume(c); Stroke paint; paint.tool = Tool::Mask; stroke(c, paint, {3, 2, 130}, {3, 2, 130}, 30, 1, 1); c.changed(); c.resample(2); c.changed(); close(volume(c), v, 0.003, "two times the step"); c.undo(); c.changed(); close(volume(c), v, 1e-6, "undo of two times the step"); c.halve(); c.changed(); close(volume(c), v, 0.003, "each second value"); check(closed(c.mesh()), "each second value closed"); check(c.step == 2 && !c.canUndo() && !c.mask.empty(), "the grid and the mask"); close(double(c.triangles()), double(n[0]) / 4, 0.03, "a quarter of the triangles");
     { double w = 0; for (int i = 0; i < 2000; ++i) { const float a = float(i) * 2.39996f, z = 1 - 2 * (float(i) + 0.5f) / 2000, h = std::sqrt(1 - z * z), q = float(i % 7 - 3) * 1.9f; const V3 p{o.x + h * std::cos(a) * (130 + q), o.y + h * std::sin(a) * (130 + q), o.z + z * (130 + q)}; if (p.x < 70 && (p - V3{15, 2, 131}).length() > 50) w = std::max(w, std::fabs(double(c.touch(p)) - q)); } check(w < 0.35, "distances after that", w, 0); }
 }
+// The limit of the memory acts during a stroke, and the stroke continues.
+static void memory() {
+    Clay c(4); c.step = 1; c.ball({}, 60); c.changed(); const size_t most = c.surfaceBlocks() + 40; int calls = 0; bool coarser = false; Stroke s; c.begin(s); size_t top = 0;
+    for (int i = 0; i < 40; ++i) { Pose p; p.at = {60 + float(i) * 8, 0, 0}; p.radius = 20; c.move(p); top = std::max(top, c.surfaceBlocks()); if (c.fit(most, [&] { ++calls; })) { coarser = true; check(c.drawing() && c.step == 2 && !c.canUndo(), "the stroke continues"); } }
+    c.end(); c.changed(); check(coarser && calls == 1 && top < most + 60, "the limit acts during the stroke", double(top), double(most)); check(c.canUndo(), "undo after the change"); check(closed(c.mesh()), "closed after the change"); V3 lo, hi; c.bounds(lo, hi); close(hi.x, 392, 0.02, "the full length of the stroke"); check(!c.fit(1000000, [&] { ++calls; }) && calls == 1, "no change below the limit");
+    // The same stroke at once, or with a new shape in its middle, gives almost the same clay and one step.
+    Clay a(4); a.step = 0.25f; a.ball({}, 20); a.changed(); const size_t before = a.surfaceBlocks(); const double v = volume(a); a.begin(s); for (int i = 0; i < 400; ++i) { Pose p; p.at = {float(i % 20) * 15, float(i / 20) * 15, 0}; p.radius = 8; a.move(p); } a.end(); a.changed(); check(a.surfaceBlocks() > before + kMostTool, "a long stroke", double(a.surfaceBlocks()));
+    check(closed(a.mesh()), "a long stroke closed"); a.undo(); a.changed(); close(volume(a), v, 1e-6, "one step for a long stroke");
+}
 // The same work as for the display: new triangles for the areas with all details
 static void surface(Clay& c) { const Changes d = c.changed(); if (d.all) { for (auto& q : Counts(c.counts())) if (!levelOf(q.first)) c.area(q.first); } else for (Area a : d.areas) if (!levelOf(a) && c.counts().count(a)) c.area(a); }
 static void bench() {
@@ -263,7 +272,7 @@ static void combinations() {
 }
 int main(int n, char** a) {
     if (n > 1 && !std::strcmp(a[1], "bench")) { bench(); return 0; }
-    shapes(); position(); strokes(); limits(); distances(); files(); hollows(); masks(); levels(); combinations();
+    shapes(); position(); strokes(); limits(); distances(); files(); hollows(); masks(); levels(); memory(); combinations();
     std::printf("%d checks, %d faults\n", checks, failed);
     return failed != 0;
 }

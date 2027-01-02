@@ -25,6 +25,7 @@ constexpr int kN = 16;              // A block has kN * kN * kN values.
 constexpr float kBand = 4;          // The largest distance in the field, in grid steps
 constexpr float kScale = 32767.f / kBand;
 constexpr size_t kMostBlocks = 100000;  // At the surface. They use 800 MB. The headset does not have much more memory for an app.
+constexpr size_t kMostTool = 10000;       // Blocks at the surface of a stroke. They use 80 MB.
 constexpr size_t kLarge = 8000;          // Blocks at the surface. A larger sculpture has parts in the file (format 3).
 struct Block { int16_t v[kN * kN * kN]; };
 using BlockPtr = std::shared_ptr<const Block>;
@@ -98,13 +99,15 @@ public:
 
     bool empty() const { return blocks.empty(); }
     bool bounds(V3& lo, V3& hi) const;                                      // Of the surface. It is exact to one grid step.
-    size_t triangles() const { return triangles_; }                         // At the last call of changed()
+    size_t triangles() const { return triangles_; }                         // If you set "blocks" directly, call changed() first.
     size_t surfaceBlocks() const { return surface_; }                       // At the last call of changed()
     Changes changed();                                                      // Since the last call
     const Counts& counts() const { return counts_; }
     Mesh area(Area a);                                                      // The triangles of one area. They extend a little over the next area, so that no opening is visible.
+    // If there are more than "most" blocks at the surface, it calls "before" and then halve(). An open stroke continues after that.
+    bool fit(size_t most, const std::function<void()>& before);
     void halve();                                                           // Keeps each second value of the grid. This is for clay that is too large: there is no undo, and a wall that is too thin for the grid goes away.
-    void allChanged() { all_dirty_ = true; packs_.clear(); }
+    void allChanged();
     Mesh mesh() const;                                                      // The full surface. Triangles share their corners.
     Inside inside();                                                        // The surface with the empty space and its openings
     bool ray(V3 from, V3 direction, V3& point, V3& normal) const;           // The first point of the surface on this line
@@ -169,6 +172,7 @@ private:
     float saved_ = 0;                                                       // Strength that waits until it moves the surface sufficiently
     V3 plane_[2], plane_normal_[2];
     Blocks base_, tool_;                                                    // base_: the old blocks of those that the stroke changed. With "blocks", they are the clay at the start of the stroke. tool_: the shape of the stroke
+    size_t tool_surface_ = 0;                                               // Blocks of tool_ that use memory
     std::unordered_set<Key, KeyHash> dirty_;                                // Blocks that changed
     bool all_dirty_ = true;
     size_t triangles_ = 0, surface_ = 0;

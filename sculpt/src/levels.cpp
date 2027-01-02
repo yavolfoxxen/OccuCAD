@@ -16,6 +16,7 @@ template <class M> void join(Mesh& to, const M& m) {
 }
 size_t trianglesOf(Area a, uint32_t n) { return std::max<size_t>(1, n >> 2 * levelOf(a)); }   // Each level has approximately 1/4 of the triangles.
 Areas above(const std::vector<Area>& l) { Areas o; for (Area a : l) while (levelOf(a) < kLevels - 1 && o.insert(a = parentOf(a)).second) {} return o; }
+float square(float a) { return a * a; }
 int fdiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 }
 
@@ -140,15 +141,36 @@ Changes Clay::changed() {
 
 // The block with each second or fourth value of the grid. The new distances are in the new steps.
 BlockPtr Clay::shrink(const Blocks& from, Key k, int f) const {
-    const int m = int(kBand), w = kN + 2 * m; const I3 c = cellOf(k); const Box b{{c.x * kN - m, c.y * kN - m, c.z * kN - m}, {w, w, w}}; const I3 e = b.hi();
-    bool air = true, clay = true;                // Usually, all of the blocks here are full, or there is no block.
-    for (int z = b.lo.z * f >> 4; z <= (e.z - 1) * f >> 4 && (air || clay); ++z) for (int y = b.lo.y * f >> 4; y <= (e.y - 1) * f >> 4; ++y) for (int x = b.lo.x * f >> 4; x <= (e.x - 1) * f >> 4; ++x) { const auto it = from.find(keyOf(x, y, z)); air &= it == from.end(); clay &= it != from.end() && it->second == full(); }
+    const int m = f > 2 ? 3 : 2, w = kN + 2 * m, sy = w, sz = w * w; const I3 c = cellOf(k), lo{(c.x * kN - m) * f, (c.y * kN - m) * f, (c.z * kN - m) * f};
+    const I3 a{lo.x >> 4, lo.y >> 4, lo.z >> 4}, n{((lo.x + (w - 1) * f) >> 4) - a.x + 1, ((lo.y + (w - 1) * f) >> 4) - a.y + 1, ((lo.z + (w - 1) * f) >> 4) - a.z + 1};
+    const Block* near[7 * 7 * 7]; bool air = true, clay = true;     // Usually, all of the blocks here are full, or there is no block.
+    for (int z = 0, i = 0; z < n.z; ++z) for (int y = 0; y < n.y; ++y) for (int x = 0; x < n.x; ++x, ++i) { const auto it = from.find(keyOf(a.x + x, a.y + y, a.z + z)); near[i] = it == from.end() ? nullptr : it->second.get(); air &= !near[i]; clay &= near[i] == full().get(); }
     if (air || clay) return clay ? full() : nullptr;
-    thread_local Dense d; d.resize(b.size()); Reader r(from); size_t i = 0;
-    for (int z = b.lo.z; z < e.z; ++z) for (int y = b.lo.y; y < e.y; ++y) for (int x = b.lo.x; x < e.x; ++x) d[i++] = r.get(x * f, y * f, z * f) / float(f);
-    redistance(b, d);
+    thread_local Dense d, t; thread_local std::vector<int> open; d.resize(size_t(w * sz)); open.clear();
+    const float scale = kBack / float(f); bool any = false;
+    for (int z = 0, i = 0; z < w; ++z) for (int y = 0; y < w; ++y) {
+        const int gz = lo.z + z * f, gy = lo.y + y * f; const Block* const* row = &near[(((gz >> 4) - a.z) * n.y + (gy >> 4) - a.y) * n.x]; const int at = (gz & 15) * kNN + (gy & 15) * kN;
+        for (int x = 0; x < w; ++x, ++i) {
+            const int gx = lo.x + x * f; const Block* b = row[(gx >> 4) - a.x]; const int v = b ? b->v[at + (gx & 15)] : 32767;
+            if (std::abs(v) < 32767) { d[size_t(i)] = float(v) * scale; any = true; }
+            else { d[size_t(i)] = v < 0 ? -kBand : kBand; if (x && y && z && x < w - 1 && y < w - 1 && z < w - 1) open.push_back(i); }
+        }
+    }
+    if (!any && std::all_of(d.begin(), d.end(), [&](float v) { return v == d[0]; })) return d[0] < 0 ? full() : nullptr;
+    t = d;                                       // The old grid does not have the larger distances. They come from the nearest values.
+    for (int round = 0; round < m + 1; ++round) {
+        for (const int i : open) {
+            const auto side = [&](int s) { return std::min(std::fabs(d[size_t(i - s)]), std::fabs(d[size_t(i + s)])); };
+            float p = side(1), q = side(sy), r = side(sz); if (p > q) std::swap(p, q); if (q > r) std::swap(q, r); if (p > q) std::swap(p, q);
+            if (p > kBand - 0.3f) continue;      // Most values are far from the surface.
+            float v = p + 1;
+            if (v > q) { v = 0.5f * (p + q + std::sqrt(std::max(0.f, 2 - square(p - q)))); if (v > r) { const float s = p + q + r; v = (s + std::sqrt(std::max(0.f, s * s - 3 * (p * p + q * q + r * r - 1)))) / 3; } }
+            v = std::clamp(v, kBand / float(f), kBand); t[size_t(i)] = d[size_t(i)] < 0 ? -v : v;
+        }
+        for (const int i : open) d[size_t(i)] = t[size_t(i)];
+    }
     float o[kN * kNN];
-    for (int z = 0; z < kN; ++z) for (int y = 0; y < kN; ++y) std::copy_n(&d[(size_t(z + m) * size_t(w) + size_t(y + m)) * size_t(w) + size_t(m)], kN, &o[z * kNN + y * kN]);
+    for (int z = 0; z < kN; ++z) for (int y = 0; y < kN; ++y) std::copy_n(&d[size_t((z + m) * sz + (y + m) * sy + m)], kN, &o[z * kNN + y * kN]);
     return packed(o);
 }
 void Clay::updateFar(const std::vector<Key>& keys) {
