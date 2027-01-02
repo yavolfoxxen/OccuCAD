@@ -4,6 +4,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "This headset" in the table "From network": the headset can be a server with a page for a browser and with SFTP. The switches are off until you set your own user name and password, which replace the code of 6 digits. With SFTP, you can also copy parts to the PC. No person tested this in a headset.
+- Saved servers: the switch "Save the password" keeps the password with encryption. If not, the app asks one time after each start.
 - "Add a server" in the table "From network" gets files from a server with SFTP, an SSH shell, FTP, FTP with TLS, Samba or Windows (#188). No person tested this in a headset.
 - Correction: after a change of a size, a hole on the top could move to a lower step without an error. This occurred if the step got the old height of the top.
 - Correction: after a change of a size, a fillet could move to the other end of a round pad without an error.

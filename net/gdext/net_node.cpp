@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "net_node.h"
+#include "secret.h"
 #include <csignal>
 #include <gdextension_interface.h>
 #include <godot_cpp/core/class_db.hpp>
@@ -83,7 +84,29 @@ Array VrNet::poll() {
 bool VrNet::is_busy() { std::lock_guard<std::mutex> l(m_); return busy_ || !items_.empty(); }
 double VrNet::progress() const { const int64_t n = size_; return n > 0 ? double(got_) / double(n) : -1.0; }
 String VrNet::address() const { return text(ownAddress()); }
+namespace {
+Bytes bytes(const PackedByteArray& a) { return {a.ptr(), a.ptr() + a.size()}; }
+PackedByteArray bytes(const Bytes& b) { PackedByteArray a; a.resize(int64_t(b.size())); std::copy(b.begin(), b.end(), a.ptrw()); return a; }
+}
+PackedByteArray VrNet::seal(const PackedByteArray& d) const { return bytes(occunet::seal(bytes(d))); }
+PackedByteArray VrNet::unseal(const PackedByteArray& d) const { return bytes(occunet::unseal(bytes(d))); }
+String VrNet::share_start(const Dictionary& c) {
+    share_.reset(); ShareOptions o; o.folder = utf8(c.get("folder", "")); o.key_file = utf8(c.get("key_file", "")); o.user = utf8(c.get("user", "")); o.realm = utf8(c.get("realm", "")); o.hash = utf8(c.get("hash", "")); o.spare = c.get("spare", 0);
+    for (const String& t : PackedStringArray(c.get("types", PackedStringArray()))) o.types.push_back(utf8(t));
+    const int p = c.get("port", 2222); for (int i = 0; i < 5; ++i) o.ports.push_back(p + i);
+    try { share_ = std::make_unique<Share>(std::move(o)); } catch (const std::exception& e) { return text(e.what()); }
+    return "";
+}
+void VrNet::share_stop() { share_.reset(); }
+Dictionary VrNet::share_state() {
+    Dictionary r; if (!share_) return r;
+    PackedStringArray done; for (const std::string& n : share_->take()) done.push_back(text(n));
+    Array now; for (const Transfer& t : share_->now()) { Dictionary d; d["name"] = text(t.name); d["bytes"] = t.done; now.push_back(d); }
+    r["port"] = share_->port(); r["key"] = text(share_->fingerprint()); r["clients"] = share_->clients(); r["done"] = done; r["now"] = now; return r;
+}
 void VrNet::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("seal", "data"), &VrNet::seal); ClassDB::bind_method(D_METHOD("unseal", "data"), &VrNet::unseal);
+    ClassDB::bind_method(D_METHOD("share_start", "options"), &VrNet::share_start); ClassDB::bind_method(D_METHOD("share_stop"), &VrNet::share_stop); ClassDB::bind_method(D_METHOD("share_state"), &VrNet::share_state);
     ClassDB::bind_method(D_METHOD("exec", "cmd"), &VrNet::exec); ClassDB::bind_method(D_METHOD("poll"), &VrNet::poll); ClassDB::bind_method(D_METHOD("is_busy"), &VrNet::is_busy);
     ClassDB::bind_method(D_METHOD("progress"), &VrNet::progress); ClassDB::bind_method(D_METHOD("address"), &VrNet::address);
 }

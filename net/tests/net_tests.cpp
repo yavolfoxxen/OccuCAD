@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // net_tests: the functions that need no server.
+// net_tests share <folder> <port> <user> <password>: an SFTP server for share.sh. It stops at the end of the input.
 // net_tests read <type> <host> <port> <user> <password> <folder> <files>: reads each file of a folder of a real server, and compares it with the same name in the local folder <files>.
 #include "../src/net.h"
+#include "../src/share.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
 using namespace occunet;
@@ -15,6 +18,38 @@ static void check(bool ok, const std::string& what) { ++count; if (!ok) { ++fail
 static std::string text(const std::vector<Entry>& l) { std::string s; for (const Entry& e : l) s += e.name + (e.folder ? "/" : "") + ":" + std::to_string(e.size) + " "; return s; }
 static std::string bytes(const std::string& p) { std::ifstream f(p, std::ios::binary); return {std::istreambuf_iterator<char>(f), {}}; }
 template <class F> static std::string error(F f) { try { f(); } catch (const Error& e) { return e.what(); } return ""; }
+static ShareOptions options(const std::string& folder, int port, const std::string& user, const std::string& password) {
+    ShareOptions o; o.folder = folder; o.key_file = folder + "/../host_key"; o.user = user; o.realm = "OccuCAD"; o.hash = sha256(user + ":OccuCAD:" + password); o.types = {"stl", "step"}; o.ports = {port, port + 1}; o.spare = 1 << 20; o.address = "127.0.0.1"; return o;
+}
+static void share() {
+    check(sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256");
+    for (auto [a, b] : std::vector<std::pair<std::string, std::string>>{{"a b.STEP", "a b.step"}, {"../../x/evil.stl", "evil.stl"}, {"..\\evil.stl", "evil.stl"}, {"..stl", ""}, {".hidden.stl", "hidden.stl"}, {"no_type", ""}, {"", ""}, {"a:b?.stl", "a_b_.stl"}, {"a\x01\n.stl", "a.stl"}, {"Größe.stl", "Größe.stl"}, {std::string(199, 'x') + "ö.stl", std::string(199, 'x') + ".stl"}})
+        check(cleanName(a) == b, "the name " + a + ": " + cleanName(a));
+    for (const char* a : {"192.168.1.5", "10.0.0.1", "172.16.0.1", "172.31.9.9", "127.0.0.1"}) check(isLocal(a), a);
+    for (const char* a : {"8.8.8.8", "172.32.0.1", "192.169.0.1", "100.64.0.1", "::1", ""}) check(!isLocal(a), a);
+    char t[] = "/tmp/net_share_XXXXXX"; const std::string top = ::mkdtemp(t), folder = top + "/files"; ::mkdir(folder.c_str(), 0700); ::mkdir((folder + "/inner").c_str(), 0700);
+    const std::string data(3000001, 'q'); std::ofstream(folder + "/a b.stl") << data; std::ofstream(folder + "/.secret") << "x"; std::ofstream(folder + "/upload_1.part") << "x"; check(::symlink("/etc/passwd", (folder + "/link.stl").c_str()) == 0, "a link");
+    check(!error([&] { ShareOptions o = options(folder, 2301, "me", "pass"); o.hash.clear(); Share s(o); }).empty(), "no server without a password");
+    std::string key;
+    {
+        Share s(options(folder, 2301, "me", "pass word")); key = s.fingerprint(); check(key.size() == 50 && s.port() == 2301, "the server starts: " + key);
+        struct stat st{}; check(::stat((top + "/host_key").c_str(), &st) == 0 && (st.st_mode & 0777) == 0600, "only this user reads the key");
+        Share two(options(folder, 2301, "me", "pass word")); check(two.port() == 2302 && two.fingerprint() == key, "the next port, and the same key");
+        Stop stop{false}; Server v; v.type = "sftp"; v.host = "127.0.0.1"; v.port = 2301; v.user = "me"; v.password = "pass word"; v.key = key; auto l = connect(v, stop);
+        check(l->home() == "/" && text(l->list("/")) == "a b.stl:3000001 ", "the list: " + text(l->list("/")) + " " + l->home()); check(s.clients() == 1, "one client");
+        l->get("/a b.stl", top + "/copy", [](int64_t, int64_t) {}); check(bytes(top + "/copy") == data, "the copy");
+        for (const char* p : {"/.secret", "/upload_1.part", "/link.stl", "/inner", "/../../etc/passwd", "/inner/x", "/../host_key", "/no.stl"}) check(!error([&] { l->get(p, top + "/no", [](int64_t, int64_t) {}); }).empty(), std::string("the client does not see ") + p);
+        check(!error([&] { l->list("/inner"); }).empty(), "no other folder");
+        Server w = v; w.type = "shell"; check(!error([&] { connect(w, stop)->home(); }).empty(), "no shell");
+        w = v; w.user = "you"; check(error([&] { connect(w, stop); }) == "The user name or the password is not correct", "an incorrect user");
+        w = v; w.password = ""; check(!error([&] { connect(w, stop); }).empty(), "no password");
+        w.password = "x"; for (int i = 2; i < Share::TRIES; ++i) check(!error([&] { connect(w, stop); }).empty(), "an incorrect password");
+        check(!error([&] { connect(v, stop); }).empty(), "too many incorrect passwords"); check(!l->list("/").empty(), "the open connection continues");
+    }
+    { Share s(options(folder, 2301, "me", "pass word")); check(s.fingerprint() == key, "the key stays after a new start"); }
+    for (const char* f : {"/files/a b.stl", "/files/.secret", "/files/upload_1.part", "/files/link.stl", "/copy", "/host_key"}) ::unlink((top + f).c_str());
+    ::rmdir((folder + "/inner").c_str()); ::rmdir(folder.c_str()); check(::rmdir(top.c_str()) == 0, "no other files");
+}
 static void direct() {
     auto l = parseMlsd("type=cdir;modify=20260102030405; .\r\ntype=dir;modify=20260102030405; my parts\r\nType=file;Size=12;Modify=20260102030405.123; a b.step\r\ntype=file;size=1; ../evil\r\nbad\r\n");
     check(text(l) == "my parts/:-1 a b.step:12 " && l[1].time == 1767323045, "MLSD: " + text(l));
@@ -33,6 +68,7 @@ static void direct() {
     Stop stop{false};
     for (const char* t : {"sftp", "shell", "ftp", "ftps", "smb"}) { Server v; v.type = t; v.host = "127.0.0.1"; v.port = 1; const std::string e = error([&] { connect(v, stop); }); check(!e.empty(), std::string(t) + " without a server: " + e); }
     Server v; v.type = "ftp"; v.host = "127.0.0.1"; v.user = "a\r\nDELE x"; check(error([&] { connect(v, stop); }).find("incorrect character") != std::string::npos, "a name with a line end");
+    share();
     std::printf("Address: %s\n", ownAddress().c_str());
 }
 static void read(char** a) {
@@ -61,6 +97,12 @@ static void read(char** a) {
     check(e == "The copy stopped" && ::access("/tmp/net_stop", F_OK) != 0, "the user stops a copy: " + e);
 }
 int main(int n, char** a) {
-    if (n == 9 && std::string(a[1]) == "read") read(a + 2); else direct();
+    if (n == 9 && std::string(a[1]) == "read") read(a + 2);
+    else if (n == 6 && std::string(a[1]) == "share") {
+        Share s(options(a[2], std::atoi(a[3]), a[4], a[5])); std::printf("%s\n", s.fingerprint().c_str()); std::fflush(stdout);
+        while (std::getchar() != EOF) {}
+        for (const std::string& f : s.take()) std::printf("%s\n", f.c_str());
+        return 0;
+    } else direct();
     std::printf("net_tests: %d checks, %d failures\n", count, fails); return fails > 0;
 }

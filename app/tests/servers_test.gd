@@ -56,6 +56,8 @@ func run() -> void:
 	s = v.network.servers
 	s.file = folder.path_join("servers.cfg")
 	s.list.clear()
+	s.seal = func(t: String) -> String: return "x" + t.reverse()   # A PC has no Android Keystore.
+	s.unseal = func(t: String) -> String: return t.substr(1).reverse()
 	check(ClassDB.class_exists("VrNet"), "the library")
 	await _tables()
 	var live := OS.get_environment("OCCUNET_TEST").split("\n")
@@ -82,7 +84,7 @@ func _tables() -> void:
 	for k: String in ["sftp", "shell", "ftps", "ftp"]:
 		v._on_table("net_set:type")
 		check(s.list[0]["type"] == k and s.list[0]["path"] == "", "the next type: %s" % [s.list[0]])
-	check(v.table.rows.size() == 7, "the warning for FTP")
+	check(str(v.table.rows).contains("No encryption"), "the warning for FTP")
 	v._on_table("net_set:port")
 	type("99999")
 	check(int(s.list[0]["port"]) == 0, "an incorrect port")
@@ -96,7 +98,27 @@ func _tables() -> void:
 	var again: RefCounted = s.get_script().new()
 	again.file = s.file
 	again.setup()
-	check(again.list == s.list, "the file keeps the server: %s" % [again.list])
+	check(again.list[0]["host"] == "127.0.0.1" and again.list[0]["user"] == "me" and again.list[0]["password"] == "" and not FileAccess.get_file_as_string(s.file).contains("Secret"), "the file keeps the server without the password: %s" % [again.list])
+	v._on_table("net_keep:0")
+	again.list.clear()
+	again.setup()
+	check(again.list[0]["secret"] == "x1 terceS" and not FileAccess.get_file_as_string(s.file).contains("Secret 1"), "the encrypted password")
+	s.list[0]["password"] = ""
+	v._on_table("net_keep:0")
+	check(s.list[0]["secret"] == "" and s.list[0]["password"] == "Secret 1" and not FileAccess.get_file_as_string(s.file).contains("terceS"), "the switch removes the saved password")
+	s.seal = func(_t: String) -> String: return ""
+	v._on_table("net_keep:0")
+	check(s.list[0]["secret"] == "" and v._toast_bad and not FileAccess.get_file_as_string(s.file).contains("Secret"), "no encryption: the app does not save the password")
+	s._no_keep = false
+	s.seal = func(t: String) -> String: return "x" + t.reverse()
+	v._on_table("net_keep:0")
+	v._on_table("net_set:host")
+	type("127.0.0.2")
+	check(s.list[0]["secret"] == "" and s.list[0]["password"] == "", "a password does not go to a different server")
+	v._on_table("net_set:host")
+	type("127.0.0.1")
+	v._on_table("net_set:password")
+	type("Secret 1")
 	v._on_table("net_open:0")
 	check(v._table_kind == "folder", "the table of the folder")
 	await done()
@@ -113,7 +135,7 @@ func _tables() -> void:
 
 ## The full way with a real server: a new key, the folder, a copy, and the message after a change of the key.
 func _live(kind: String, port: int, user: String, password: String, path: String) -> void:
-	s.list.assign([{"name": kind, "type": kind, "host": "127.0.0.1", "port": port, "user": user, "password": "", "key": "", "path": path + "/old"}])
+	s.list.assign([{"name": kind, "type": kind, "host": "127.0.0.1", "port": port, "user": user, "password": "", "secret": "", "key": "", "path": path + "/old"}])
 	v._on_table("net_open:0")
 	type(password)
 	await done()
@@ -122,7 +144,11 @@ func _live(kind: String, port: int, user: String, password: String, path: String
 		v._on_table("answer:0")
 		await done()
 		check(s.list[0]["key"].begins_with("SHA256:"), kind + ": the key is saved")
-	check(s.list[0]["password"] == "", kind + ": the app does not save the typed password")
+	check(s.list[0]["secret"] == "" and not FileAccess.get_file_as_string(s.file).contains(password), kind + ": the app does not save the typed password")
+	check(has("net_keep:0"), kind + ": the question to save the password")
+	v._on_table("net_keep:0")
+	check(s.list[0]["secret"] != "" and not has("net_keep:0"), kind + ": the app saves the password")
+	s.list[0]["password"] = ""
 	check(v._table_kind == "folder" and s._path == s._home, "%s: the first folder, because the last one does not exist: %s" % [kind, s._path])
 	s._go(path)
 	await done()
@@ -149,7 +175,7 @@ func _live(kind: String, port: int, user: String, password: String, path: String
 	if s.list[0]["key"] != "":
 		s.list[0]["key"] = "SHA256:other"
 		v._on_table("net_open:0")
-		type(password)
+		check(not v.keypad.visible, kind + ": the saved password")
 		await done()
 		check(str(v.questions._message["title"]).begins_with("CAUTION"), kind + ": a different key")
 	s.close()
