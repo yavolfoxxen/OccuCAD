@@ -128,6 +128,7 @@ int threadsCross(const TopoDS_Shape& a, const TopoDS_Shape& b);   // 2: two thre
 TopoDS_Shape threadShell(const TopoDS_Shape& s, const std::vector<int>& open, double t, const std::vector<ThreadRing>& threads);   // The hollow space does not follow the threads.
 TopoDS_Shape patternShell(const TopoDS_Shape& s, const TopoDS_Shape& plain, const std::vector<int>& open, double t, double deep);   // plain: the solid before the pattern. deep: the depth of the pattern. The hollow space does not follow the pattern.
 TopoDS_Shape prismShell(const TopoDS_Shape& s, const std::vector<int>& open, double t, bool* thick = nullptr);   // Null if the solid does not have the same outline at each height, or if the function does not work
+TopoDS_Shape ballShell(const TopoDS_Shape& s, const std::vector<int>& open, double t, bool& thick);   // Null if the solid is not a ball with flat sides, or if the function does not work
 bool curvedWalls(const TopoDS_Shape& s);   // True if a face is not a plane, a cylinder, a cone, a ball or a ring
 TopoDS_Shape smallerArea(const TopoDS_Shape& area, double border);   // The area without its border. The result can have some faces or none.
 TopoDS_Shape makeBox(const gp_Ax3& p, double x, double y, double z);
