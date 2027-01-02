@@ -5,6 +5,7 @@
 #include <BRepBndLib.hxx>
 #include "datum.h"
 #include "measures.h"
+#include "screw_joint.h"
 #include <optional>
 #include "session_util.h"
 namespace vrcad {
@@ -68,6 +69,7 @@ static const char* const kUses[] = {
     "plane_body2",
     "axis_body",
     "axis2_body",
+    "last",
     "follows",
     "datum",
     "axis_datum",
@@ -413,6 +415,16 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         HingeSpec q; q.diameter = value(p, "diameter", vars, "6"); q.gap = value(p, "clearance", vars, "0.3"); q.border = value(p, "border", vars, "0"); q.space = !flag(p, "touch");
         if (p.contains("count")) { const double n = value(p, "count", vars); if (!(n >= 2 && n <= 100)) bad("The number of parts must be from 2 to 100"); q.parts = (int)std::lround(n); }
         int n = 0; TopoDS_Shape x = s.bodies.at(a), y = s.bodies.at(b); makeHinge(x, e.at(0).index, y, q, &n); s.bodies[a] = x; s.bodies[b] = y; s.now["parts"] = n; return;
+    }
+    if (f.type == "screws") {
+        std::vector<V2> at; gp_Ax3 a = plane("sketch"); const bool back = flag(p, "reversed"); if (back) a = gp_Ax3(a.Location(), a.Direction().Reversed(), a.XDirection());
+        for (auto& g : sk("sketch").geos) if (givesPoint(g)) { const V2 q = g.at(Center), c{q.x, back ? -q.y : q.y}; if (std::none_of(at.begin(), at.end(), [&](V2 o) { return std::hypot(o.x - c.x, o.y - c.y) < 1e-6; })) at.push_back(c); }
+        int first = num(p, "body"), last = num(p, "last"); const json old = p.value("now", json::object()); std::map<int, TopoDS_Shape> on;   // Without these fields, the feature keeps the solids that it used the first time.
+        if (!first) first = num(old, "body"); if (!first) if (auto* k = d.find(num(p, "sketch"))) first = num(k->p, "face_body"); if (!last) last = num(old, "last"); if (num(p, "body") && !s.bodies.count(first)) bad("The body does not exist");
+        for (auto& [id, b] : s.bodies) if (!isFrame(d, id) || id == first || id == last) on[id] = b;
+        const ScrewHoles r = screwHoles(screwJoint(p, vars), a, at, on, first, last, flag(p, "model")); s.now["body"] = r.first; s.now["last"] = r.last; if (r.length) s.now["length"] = r.length; if (r.thin) s.now["thin"] = true;
+        std::vector<Tool> all; for (auto& [id, c] : r.cuts) { combine(c, '-', id); all.push_back({{c}, '-', id, {}}); } s.now["solids"] = r.cuts.size();
+        Tool t = all[0]; t.more.assign(all.begin() + 1, all.end()); s.tools[f.id] = t; if (!r.model.IsNull()) s.bodies[f.id] = r.model; return;
     }
     if (f.type == "remove") { s.bodies.erase(bodyOf("body")); return; }
     if (f.type == "scale") {   // One point stays: the centre of the box, the origin or a corner.

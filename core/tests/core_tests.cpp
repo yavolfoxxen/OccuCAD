@@ -4248,6 +4248,30 @@ static void measuresTest() {   // Measurements and views that stay in the part
     r = ok(q, {{"cmd", "measure_between"}, {"a", {{"body", ball}, {"face", 1}}}, {"b", {{"body", tube}, {"face", round}}}, {"longest", true}}); NEAR(r["longest"], 5 + std::sqrt(34 * 34 + 25), 1e-6); NEAR(r["distance"], 21, 1e-6);
     r = ok(q, {{"cmd", "measure.add"}, {"a", {{"body", ball}, {"face", 1}}}, {"b", {{"body", tube}, {"face", round}}}, {"of", "longest"}}); NEAR(r["value"], 5 + std::sqrt(34 * 34 + 25), 1e-6);
 }
+static void screwsTest() {   // Screws that connect two or three solids
+    Session s; setVar(s, "t", "10"); const double pi = std::numbers::pi; auto box = [&](const json& z, const json& at) { return ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "60"}, {"y", "40"}, {"z", z}, {"at", {0, 0, at}}})["feature"].get<int>(); };
+    const int top = box("t", 0), low = box("20", -20); noErrors(s); auto lost = [&](int b, double v) { return v - volume(s.wait()->bodies.at(b).shape); }; auto cyl = [&](double d, double h) { return pi * d * d / 4 * h; };
+    int face = 0; for (int f = 1; f < 7; ++f) if (faceInfo(s.wait()->bodies.at(top).shape, f).normal.z > 0.9) face = f;
+    const int k = ok(s, {{"cmd", "sketch.begin"}, {"body", top}, {"face", face}})["sketch"]; for (double x : {-20.0, 20.0}) ok(s, {{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{x, 0}}}}); ok(s, {{"cmd", "sketch.close"}});
+    const int f = ok(s, {{"cmd", "feature.add"}, {"type", "screws"}, {"sketch", k}, {"screw", "M4"}})["feature"]; noErrors(s); auto edit = [&](json c) { c["cmd"] = "feature.edit"; c["feature"] = f; ok(s, c); };
+    auto usual = [&] { s.wait(); const json all = s.state(); for (auto& x : all["features"]) if (x["id"] == f) return x["usual"]; return json(); };
+    NEAR(lost(top, 24000), 2 * cyl(4.5, 10), 1e-4); NEAR(lost(low, 48000), 2 * cyl(3.3, 12), 1e-4); CHECK(usual()["last"] == low && usual()["body"] == top && usual()["length"] == 20 && !usual().contains("thin"));
+    edit({{"head", "counterbore"}}); noErrors(s); NEAR(lost(top, 24000), 2 * (cyl(4.5, 5.6) + cyl(8, 4.4)), 1e-4); CHECK(usual()["length"] == 16);
+    setVar(s, "t", "14"); noErrors(s); NEAR(lost(top, 33600), 2 * (cyl(4.5, 9.6) + cyl(8, 4.4)), 1e-4); NEAR(lost(low, 48000), 2 * cyl(3.3, 12), 1e-4); CHECK(usual()["length"] == 20);
+    edit({{"end", "insert"}}); noErrors(s); NEAR(lost(low, 48000), 2 * cyl(5.6, 9.1), 1e-4); edit({{"depth", "7"}}); noErrors(s); NEAR(lost(low, 48000), 2 * cyl(5.6, 7), 1e-4);
+    edit({{"end", "nut"}, {"head", "none"}}); noErrors(s); const double hex = std::sqrt(3.0) / 2 * 7.4 * 7.4; NEAR(lost(low, 48000), 2 * (cyl(4.5, 16.8) + hex * 3.2), 1e-3); CHECK(usual()["length"] == 35);
+    // The screws as a construction solid
+    edit({{"model", true}}); noErrors(s); CHECK(s.wait()->bodies.count(f) && BRepCheck_Analyzer(s.wait()->bodies.at(f).shape).IsValid()); CHECK(s.state()["solids"][std::to_string(f)]["frame"] == true); { Vec3 a, z; exactBounds(s.wait()->bodies.at(f).shape, a, z); NEAR(z.z, 18, 1e-6); NEAR(a.z, -21, 1e-6); }
+    { Vec3 a, z; edit({{"head", "countersink"}, {"end", "thread"}}); noErrors(s); exactBounds(s.wait()->bodies.at(f).shape, a, z); NEAR(z.z, 14, 1e-6); NEAR(a.z, 14 - 25, 1e-6); }
+    ok(s, {{"cmd", "save"}, {"path", "screws.vrcad"}}); CHECK(json::parse(fileText("screws.vrcad"))["version"] == 18); { Session z; ok(z, {{"cmd", "load"}, {"path", "screws.vrcad"}}); noErrors(z); CHECK(z.wait()->bodies.size() == 3); }
+    edit({{"model", false}, {"head", "none"}}); noErrors(s); CHECK(!s.wait()->bodies.count(f));
+    // A pattern copies the holes of the two solids.
+    const int m = ok(s, {{"cmd", "feature.add"}, {"type", "linear"}, {"source", f}, {"axis", "Y"}, {"count", "2"}, {"step", "12"}})["feature"]; noErrors(s); NEAR(lost(top, 33600), 4 * cyl(4.5, 14), 1e-4); NEAR(lost(low, 48000), 4 * cyl(3.3, 12), 1e-4); ok(s, {{"cmd", "feature.delete"}, {"feature", m}});
+    // Three solids
+    const int under = box("4", -24); ok(s, {{"cmd", "feature.move"}, {"feature", under}, {"before", k}}); noErrors(s); CHECK(usual()["last"] == low); edit({{"last", under}}); noErrors(s); NEAR(lost(low, 48000), 2 * cyl(4.5, 20), 1e-4); NEAR(lost(under, 9600), 2 * cyl(3.3, 4), 1e-4); CHECK(usual()["thin"] == true && usual()["solids"] == 3);
+    edit({{"last", 0}}); noErrors(s); CHECK(usual()["last"] == low); ok(s, {{"cmd", "feature.edit"}, {"feature", low}, {"x", "30"}}); auto e = s.wait()->errors; CHECK(e[f] == "One of the screws does not touch the last solid"); ok(s, {{"cmd", "undo"}}); noErrors(s);
+    const json bad = s.exec({{"cmd", "feature.edit"}, {"feature", f}, {"end", "glue"}}); CHECK(bad["ok"] == false && bad["error"] == "The end must be thread, insert or nut");
+}
 static void rowsTest() {   // A line pattern with two directions, two sides, the full length, and copies that the user leaves out
     Session s; setVar(s, "n", "4"); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "100"}, {"y", "60"}, {"z", "5"}})["feature"];
     const int h = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "cut"}, {"body", b}, {"radius", "2"}, {"height", "5"}, {"at", {-40, -20, 0}}})["feature"]; noErrors(s); const double hole = std::numbers::pi * 20; const int axis = ok(s, {{"cmd", "feature.add"}, {"type", "datum"}, {"kind", "axis"}, {"from", {{{"axis", "Z"}}}}})["feature"];
@@ -5269,7 +5293,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"measurements", measuresTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"rows", rowsTest}, {"screw connection", screwsTest}, {"measurements", measuresTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"model lines", modelLinesTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},
