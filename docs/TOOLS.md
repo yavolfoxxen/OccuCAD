@@ -346,7 +346,7 @@ These tools are on the wheel while you sculpt. To start, select "Sculpture" in t
 | Twist | Turns the clay around the direction of the pointer. Push A to change the direction. | Shape > Twist | "twist", "swirl" |
 | Flatten | Makes the surface flat. The first contact gives the plane. | Shape > Flatten | "flatten", "flat" |
 | Cut clay | Cuts the clay at a plane. Move the plane with your hand and pull the trigger. Push A to select the other side. | Shape > Cut clay | "cut clay", "cut" |
-| Smooth clay | Makes the surface below the brush smooth. | Smooth clay | "smooth clay", "smooth" |
+| Smooth clay | Makes the surface below the brush smooth. Push A to sharpen: hills become higher and hollows deeper. | Smooth clay | "smooth clay", "smooth" |
 | Add solid to clay | Adds a copy of a solid to the clay. The solid does not change. "Add with a mask" also protects the area of this solid. | Solids > Add solid to clay | "add solid to clay", "add solid" |
 | Hollow | Makes an empty space in the clay. Type the thickness of the wall. Select it again to fill the clay. If the grid of the clay is too large for the wall, the app proposes finer clay. | Solids > Hollow | "hollow", "make hollow" |
 | Cut solid from clay | Cuts the shape of a solid out of the clay. The app asks for the space around the solid, for example 0.2 mm for a printed part. | Solids > Cut solid from clay | "cut solid from clay", "cut solid", "subtract" |
@@ -367,12 +367,30 @@ These tools are on the wheel while you sculpt. To start, select "Sculpture" in t
 | Mask | Protects the clay below the brush. Protected clay is dark, and the brushes and "Smooth all" do not change it. Push A to remove the mask with the brush. | Brush > Mask | "mask", "protect" |
 | Invert mask | Protects the free area, and makes the protected area free. | Brush > Invert mask | "invert mask", "invert" |
 | Grow mask | Makes the protected area larger by three steps of the grid. | Brush > Grow mask | "grow mask", "larger mask" |
-| Shape of the tip | Selects the tip of "Clay": ball, cube, cylinder or your own stamp. "My shape" makes a stamp from a solid. Pull the trigger one time for each stamp. The list keeps the last five stamps. | Brush > Shape of the tip | "shape of the tip", "tip", "change tip", "stamp", "my shape" |
+| Shape of the tip | Selects the tip of "Clay": ball, cube, cylinder, cone, ring, capsule, half ball or your own stamp. The last five make one shape for each pull. "My shape" makes a stamp from a solid. Pull the trigger one time for each stamp. The list keeps the last five stamps. | Brush > Shape of the tip | "shape of the tip", "tip", "change tip", "stamp", "my shape" |
 | Clear mask | Removes the full mask. | Brush > Clear mask | "clear mask", "remove mask" |
+| Build up | Adds layers that follow the surface. It fills hollows first. Push A to carve layers away. | Brush > Surface > Build up | "build up", "build", "add layers" |
+| Scrape | Removes the hills of an area. The plane follows the surface. Push A to fill only the hollows. | Brush > Surface > Scrape | "scrape", "scrape clay", "polish" |
+| Texture | Adds a pattern to the surface. Push A to press the pattern in. The size of the pattern follows the size of the brush. | Brush > Surface > Texture | "texture", "add texture" |
+| Pattern of the texture | Selects the pattern: bumps, scales, plates with cracks, stone, or an even layer. | Brush > Surface > Pattern of the texture | "pattern of the texture", "pattern" |
+| Nudge | Pushes the surface in the direction of your hand. | Brush > Surface > Nudge | "nudge", "push the surface", "smear" |
+| Line of clay | Makes a straight tube. Hold the trigger at the start and release it at the end. Change the size of the brush during the pull for a different size at the end. Start near the end of the last line to continue it. Push A to remove clay. | Brush > More > Line of clay | "line of clay", "straight line", "tube" |
+| Steady stroke | The brush follows your hand slowly, for clean lines. Select it again to stop. | Brush > More > Steady stroke | "steady stroke", "steady", "steady hand" |
+| Repeat around an axis | Makes each change at 2 to 16 places around the vertical axis of the clay. Select it again to stop. | Brush > More > Repeat around an axis | "repeat around an axis", "repeat around", "radial symmetry" |
+| Shell from the mask | Makes a new sculpture from the area with the mask, for example armor or a cover. Type the thickness. | Brush > More > Shell from the mask | "shell from the mask", "make shell", "make armor" |
+| Smaller mask | Makes the protected area smaller by three steps of the grid. | Brush > More > Smaller mask | "smaller mask", "shrink mask" |
+| Softer mask | Makes the border of the mask wider. "Pose" then gives a softer joint. | Brush > More > Softer mask | "softer mask", "soft mask", "blur mask" |
+| Pose | Moves and turns all clay without the mask. Hold the trigger: a copy follows your hand. Release the trigger to move the clay. | Sculpture > Deform > Pose | "pose", "pose clay", "move free clay" |
+| Bend clay | Bends all of the clay. Select the long direction and type the angle. An angle below 0 bends to the other side. | Sculpture > Deform > Bend clay | "bend clay", "bend" |
+| Stretch clay | Makes the clay longer or shorter in one direction. Type the factor. | Sculpture > Deform > Stretch clay | "stretch clay", "stretch" |
+| Twist all | Twists all of the clay. Select the axis and type the angle. | Sculpture > Deform > Twist all | "twist all" |
+| Taper clay | Makes the far end of the clay smaller or larger. Type its size as a factor. | Sculpture > Deform > Taper clay | "taper clay", "taper" |
+| Divide clay | Makes two sculptures with a plane. Move the plane with your hand and pull the trigger. You continue with the near side. Push A to select the other side. | Sculpture > Deform > Divide clay | "divide clay", "divide", "split clay" |
 
 These functions are not on the wheel. Say them while you sculpt:
 
 - "remove clay", "remove" or "erase": the brush removes clay.
+- "carve" or "carve clay": "Build up" removes layers. "fill hollows" or "fill the hollows": "Scrape" fills hollows. "sharpen" or "sharpen details": "Smooth clay" makes details stronger.
 - "larger brush" or "smaller brush" (also "larger", "bigger", "smaller"): changes the size of the brush.
 - "size of the brush" or "brush size": type or say the radius.
 - "delete sculpture", "delete", "delete clay", "delete all" or "clear all": deletes this sculpture. Undo gives it back.

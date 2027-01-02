@@ -1033,6 +1033,17 @@ Start with large shapes and a large brush. When the shape is correct, select "Fi
 
 A sculpture can become very large. The app then shows full detail only near you, and simpler shapes far away. The clay itself keeps its detail. If the memory for the clay is full, a message tells you that the smallest detail is now larger.
 
+To make a figure quickly:
+
+1. Make arms and legs with "Line of clay". Hold the trigger at the start, and release it at the end. Start near the end of a line to continue it.
+2. Add form with "Build up". It makes layers that follow the surface. Push A to carve.
+3. Make planes with "Scrape", and details with "Crease" and "Texture".
+4. To change the pose, paint a mask on the part that must stay. Select "Softer mask" for a soft joint. Then select "Pose", hold the trigger and move the free part.
+
+For a vase, a flower or a knob, select "Repeat around an axis" and type the number of places. To bend, twist, taper or stretch all of the clay, open "Sculpture", then "Deform" on the wheel. "Divide clay" makes two sculptures, for example for a print without supports.
+
+To make armor or a cover, paint its area with "Mask" and select "Shell from the mask". The shell is a new sculpture.
+
 To make the clay fit a solid, select "Cut solid from clay" and point to the solid. Type the space around it, for example 0.2 mm.
 
 To protect a finished area:

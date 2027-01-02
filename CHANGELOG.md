@@ -2,6 +2,15 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- Sculptures have many new tools. No person tested them in a headset:
+  - Brushes: "Build up", "Scrape", "Nudge" and "Texture" with five patterns. Push A with "Smooth clay" to sharpen details (#647 to #650).
+  - "Line of clay", "Steady stroke", and "Repeat around an axis" with 2 to 16 places (#651, #652).
+  - "Pose" moves all clay without the mask. "Bend clay", "Twist all", "Taper clay" and "Stretch clay" change all of the clay (#653, #654).
+  - "Divide clay" and "Shell from the mask" make a new sculpture (#655, #656).
+  - More shapes for the tip, and a smaller or softer mask (#657, #658).
+
 ## 0.28.0 (2027-01-02)
 
 - "This headset" in the table "From network": the headset can be a server with a page for a browser and with SFTP. The switches are off until you set your own user name and password, which replace the code of 6 digits. With SFTP, you can also copy parts to the PC. No person tested this in a headset.

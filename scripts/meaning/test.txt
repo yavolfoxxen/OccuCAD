@@ -72,6 +72,16 @@ clay_hollow: make it empty inside
 clay_flatten: press this down level
 clay_inflate: puff this up
 clay_twist: spiral this around
+clay_build: put a layer of muscle here
+clay_scrape: shave off the bumps
+clay_texture: give it dragon skin
+clay_line: make an arm between these points
+clay_around: make it like a flower with petals
+clay_pose: lift up the leg
+clay_divide: cut it in two but keep both
+clay_shell: make a helmet for the head
+clay_stretch: make the whole thing taller
+clay_taper: thinner at the top please
 [mesh]
 mesh_point: let me pick corners; i want to grab single dots
 mesh_edge: pick the lines between the corners
