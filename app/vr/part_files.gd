@@ -39,6 +39,8 @@ func files_rows() -> Array:
 			continue
 		rows.append([{"picture": f["path"], "w": 0.09}, {"id": "open:" + f["name"], "text": f["name"], "w": 0.5},
 			{"text": _date(f["time"]), "w": 0.26, "col": U.C_DIM}, {"id": "file:" + f["name"], "text": "More", "w": 0.15, "align": 1}])
+	if not ui.older.all().is_empty():
+		rows.append([{"id": "older", "text": "Older and deleted files", "w": 1.0}])
 	foot = [{"id": "save", "text": "Save", "w": 0.17, "bg": Color("20734a"), "align": 1}, {"id": "save_as", "text": "Save as", "w": 0.21, "align": 1}, {"id": "imports", "text": "Import", "w": 0.19, "align": 1},
 		{"id": "exports", "text": "Export", "w": 0.19, "align": 1}, {"id": "clear", "text": "New part", "w": 0.24, "align": 1}]
 	return [title, rows, foot]
@@ -53,6 +55,7 @@ func file_rows() -> Array:
 		[{"id": "fcopy", "text": "Copy", "w": 1.0}], [{"id": "fdelete", "text": "Delete", "w": 1.0, "bg": Color("4a3340")}]]
 	if ui.transfer.available():
 		rows.insert(3, [{"id": "fsend", "text": "Copy to Download", "w": 1.0, "off": ui.transfer.busy}])
+	rows.append_array(ui.older.rows_of(_shown_file))
 	rows.append_array(_variants.rows(_path(_shown_file + ".vrcad"), ui.state.get("variables", [])))
 	foot = [{"id": "files", "text": "Files", "w": 0.3, "align": 1}]
 	return [title, rows, foot]
@@ -88,7 +91,7 @@ func press(k: String, a: String) -> void:
 			_ask_file_name("Name of the copy", _next_name(from), "", func(n: String) -> void: _copy_file(from, n))
 		"fdelete":
 			var n := _shown_file
-			ui.message("Delete the file", "The app deletes the part \"%s\" from the headset. Undo cannot bring it back." % n,
+			ui.message("Delete the file", "The part \"%s\" goes to \"Older and deleted files\". You can get it back there. The app keeps the 3 newest versions of each part." % n,
 				[["Do not delete", func() -> void: ui._show_table("files", false)], ["Delete", func() -> void: _delete_file(n), Color("7a2f3a")]])
 		"scan_file":
 			_shown_file = a
@@ -192,6 +195,7 @@ func _rename_file(from: String, to: String) -> void:
 		return
 	if FileAccess.file_exists(_picture_path(from)):
 		DirAccess.rename_absolute(_picture_path(from), _picture_path(to))
+	ui.older.renamed(from, to)
 	for s in _switches:
 		for k: String in ["name", "to"]:
 			if s[k] == from:
@@ -245,7 +249,7 @@ func _delete_scan(n: String) -> void:
 	ui._show_table("files", false)
 
 func _delete_file(n: String) -> void:
-	if DirAccess.remove_absolute(_path(n + ".vrcad")) != OK:
+	if not ui.older.remove(n):
 		ui.toast("The app cannot delete the file.", true)
 		return
 	DirAccess.remove_absolute(_picture_path(n))
@@ -370,7 +374,9 @@ func _ask_save(name_: String, then := Callable()) -> void:
 func _save_as(n: String, then := Callable(), show := true) -> void:
 	ui.clay.keep_copy()
 	var was := _file if _sure and _file.to_lower() != n.to_lower() and _in_use(_file, ["vrcad"]) else ""
+	var other := _in_use(n) and not (_sure and n.to_lower() == _file.to_lower())   # The old file is a different part.
 	var save := func() -> void:
+		ui.older.before_save(n, other)
 		if ui.exec({"cmd": "save", "path": _path(n + ".vrcad")}).get("ok", false):
 			_file = n
 			_sure = true
@@ -382,8 +388,8 @@ func _save_as(n: String, then := Callable(), show := true) -> void:
 				ui._show_table("files", false)
 			if then.is_valid():
 				then.call()
-	if _in_use(n) and not (_sure and n.to_lower() == _file.to_lower()):
-		_ask_replace(n, save, func() -> void: _ask_save(_next_name(n), then))
+	if other:
+		_ask_replace(n, save, func() -> void: _ask_save(_next_name(n), then), "You can get the old file back in \"Older and deleted files\".")
 	else:
 		save.call()
 
@@ -403,8 +409,8 @@ func _new_part() -> void:
 		ui.table.visible = false
 		ui.toast("New part. Use Undo to go back.")
 
-func _ask_replace(n: String, yes: Callable, no: Callable) -> void:
-	ui.message("The name is in use", "There is already a file with the name \"%s\". It is possibly a different part. If you replace it, Undo cannot bring it back." % n,
+func _ask_replace(n: String, yes: Callable, no: Callable, after := "Undo cannot bring it back.") -> void:
+	ui.message("The name is in use", "There is already a file with the name \"%s\". It is possibly a different part. %s" % [n, after],
 		[["Do not replace", no], ["Replace", yes, Color("7a2f3a")]])
 
 func _path(f: String) -> String:

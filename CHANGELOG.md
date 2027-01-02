@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- Files panel: you can get an older version of a part back, and also a part that you deleted or replaced (#530).
 - Hold X or Y to do many Undo or Redo steps (#527). No person tested this in a headset.
 - Number pad: if the first key is `+`, `*` or `/`, the calculation starts with the present size (#526). No person tested this in a headset.
 - "Add a worm" in the table of a gear makes a screw that turns the gear. "Turn together" also operates for bevel gears and worms. No person tested this in a headset or printed it.
