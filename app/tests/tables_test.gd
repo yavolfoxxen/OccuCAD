@@ -81,6 +81,7 @@ func run() -> void:
 	await _joint_of_selection(v)
 	await _insert_on_face(v)
 	await _space_for_fit(v)
+	await _nut_of_bolt(v)
 	await _hidden_export(v)
 	await _export_again(v)
 	await _move_again(v)
@@ -792,6 +793,31 @@ func _space_for_fit(v: Node) -> void:
 	check(v.fits.pairs().is_empty(), "the gap is sufficient: %s" % [v.fits.pairs()])
 	v.fits.gap = "0"
 	v.fits.end()
+
+
+## The table of a bolt changes its nut. A nut of a different bolt does not change.
+func _nut_of_bolt(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var ids := []
+	for x in 2:
+		var d := {"cmd": "feature.add", "type": "bolt", "op": "new", "at": [60 * x, 0, 0], "diameter": "6", "length": "10", "clearance": "(0.2) / 2"}
+		ids.append(int(v.exec(d)["feature"]))
+		ids.append(int(v.exec(v.part.BoltTool.nut_for(d))["feature"]))
+	await _ready_solids(v)
+	v._shown = ids[0]
+	check(v.part.BoltTool.nut_change(v.state["features"], ids[0]).is_empty(), "the nut fits")
+	v.exec({"cmd": "feature.edit", "feature": ids[0], "diameter": "10", "pitch": "1.25", "left": true})
+	await _ready_solids(v)
+	v._show_table("feature", false)
+	v._on_table("nut_fit")
+	await _ready_solids(v)
+	var nut: Dictionary = v._feature(ids[1])
+	check(nut["diameter"] == "10" and nut["pitch"] == "1.25" and nut["left"] and str(nut["at"][0]).ends_with("2.5 * (10)") and str(nut.get("error", "")) == "", "the nut changes: %s" % [nut])
+	check(v._feature(ids[3])["diameter"] == "6" and v.part.BoltTool.nut_change(v.state["features"], ids[0]).is_empty(), "the other nut stays")
+	v.exec({"cmd": "feature.edit", "feature": ids[0], "pitch": "", "left": false})
+	v._on_table("nut_fit")
+	await _ready_solids(v)
+	check(not v._feature(ids[1]).get("left", false) and str(v._feature(ids[1]).get("pitch", "")) == "", "the usual pitch: %s" % [v._feature(ids[1])])
 
 
 ## After a copy to Download, one push makes the same export and copies it.

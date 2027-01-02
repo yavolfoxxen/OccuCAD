@@ -211,7 +211,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Bolt and nut:** set the position. Type the diameter, the length without the head, and the gap. 6 makes an M6 bolt with the usual pitch, head and nut. The app makes two solids. The gap is the distance between the two threads. Each thread gets half of it.
   - On the pad for the diameter, the purple key changes between six sides and a round head, for example for a knob.
   - The tables change the pitch, the head, the nut and the chamfer at the start. The gray sizes are the usual sizes. They change with the diameter until you type your own size.
-  - "Add a nut that fits" makes one more nut from the values of the bolt. If you type a new number in the bolt, change the nut too. A variable changes the two together.
+  - "Add a nut that fits" makes one more nut from the values of the bolt. If you type a new number in the bolt, push "Change the nut" in its table. A variable changes the two together.
   - A very large gap removes the thread. For M3, use 0.2 mm or less.
 - **Helix:** the sketch is the section of the wire. Put it at the side of the axis. The pitch must be larger than the wire, because the turns must not touch.
 - **Combine selected solids:** select one face of each solid first. Then push "Join" or "Subtract" on the hand panel. "Join" can use more than two solids.
