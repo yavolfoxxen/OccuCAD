@@ -787,6 +787,8 @@ If the part has more than one solid, the table has a button for the solids. Push
 - "Selected solid" exports the solid of the selected face or edge. You see this only after you select a face or an edge.
 - "One file for each" makes one file for each solid. The name of each file contains the name of the solid.
 
+To export a part again after a change, open the table "Export" and push the first button, for example "3MF again". The app also copies the file to Download. You see this button after the first copy to Download.
+
 At the bottom, the table shows the full size of the part and the number of separate solids. More than one solid is usually an error for a 3D print. The app tells you, and you can continue.
 
 If some solids are hidden, the app asks if the file must contain only the visible solids or all solids.

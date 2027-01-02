@@ -79,6 +79,7 @@ func run() -> void:
 	await _new_plane(v)
 	await _delete_solid(v)
 	await _hidden_export(v)
+	await _export_again(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -707,3 +708,33 @@ func _delete_solid(v: Node) -> void:
 	v._on_table("bdelete:%d" % b)
 	await _ready_solids(v)
 	check(v.part.bodies.is_empty(), "no question without other features")
+
+
+## After a copy to Download, one push makes the same export and copies it.
+func _export_again(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "10", "y": "10", "z": "10"})
+	await _ready_solids(v)
+	var was: String = v.transfer.folder
+	v.transfer.folder = v.part_files._path("test_download")
+	v.part_files._file = "again_part"
+	var here: String = v.part_files._path("again_part.stl")
+	var there: String = v.transfer.folder.path_join("again_part.stl")
+	DirAccess.remove_absolute(here)
+	var has := func() -> bool: return v.exchange.export_rows()[1].any(func(r: Array) -> bool: return r.any(func(c: Dictionary) -> bool: return c.get("id", "") == "again"))
+	check(not has.call(), "no button before the first export")
+	v._on_table("export:stl")
+	check(not FileAccess.file_exists(there), "the app asks before the first copy")
+	v._on_table("answer:0")
+	while v.transfer.busy:
+		await process_frame
+	check(FileAccess.file_exists(there) and has.call(), "the file is in Download")
+	DirAccess.remove_absolute(there)
+	v._on_table("again:")
+	while v.transfer.busy:
+		await process_frame
+	check(FileAccess.file_exists(there), "one push makes and copies the file")
+	for p: String in [here, there, v.transfer.folder]:
+		DirAccess.remove_absolute(p)
+	v.transfer.folder = was
+	v.part_files._file = ""
