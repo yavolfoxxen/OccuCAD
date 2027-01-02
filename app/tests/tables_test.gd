@@ -78,6 +78,7 @@ func run() -> void:
 	await _selected_solids(v)
 	await _new_plane(v)
 	await _delete_solid(v)
+	await _joint_of_selection(v)
 	await _hidden_export(v)
 	await _export_again(v)
 	await _move_again(v)
@@ -708,6 +709,19 @@ func _delete_solid(v: Node) -> void:
 	v._on_table("bdelete:%d" % b)
 	await _ready_solids(v)
 	check(v.part.bodies.is_empty(), "the last solid goes away")
+
+
+## "Joint" with a selected face makes the joint immediately if there is only one other solid.
+func _joint_of_selection(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var a := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "10", "y": "10", "z": "10"})["feature"])
+	var b := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "10", "y": "10", "z": "10", "at": [0, 0, 10]})["feature"])
+	await _ready_solids(v)
+	v.part.picks.assign([{"kind": "face", "body": b, "n": 1, "p": Vector3.ZERO}])
+	v.action("joint")
+	var all: Array = v.state["joints"]
+	check(v.joint.active and all.size() == 1 and int(all[0]["body"]) == b and int(all[0]["to"]) == a and v._table_kind == "joint", "a joint from the selection: %s" % [all])
+	v.joint.finish()
 
 
 ## After a copy to Download, one push makes the same export and copies it.
