@@ -17,19 +17,24 @@ std::set<int> withUsers(const Document& d, int id, bool now) {
 json Session::deleteSolid(const json& c) {
     auto r = result(); const int id = num(c, "body"); if (!r->bodies.count(id)) bad("The body does not exist");
     const std::set<int> gone = withUsers(doc_, id, true);
-    // The features can go away if they make or change only this solid. If not, a step at the end removes the solid, and the other solids stay as they are.
+    // The features can go away only if they make or change no other solid.
+    // Otherwise a new "remove" step at the end removes the solid, and the other solids stay as they are.
+    // This avoids losing faces on dependent solids or restoring the inputs of a Join.
     auto only = [&](const Feature& q) {
         if (q.type == "sketch") return true;
-        if (num(q.p, "body2")) return false;
-        if (kPattern.count(q.type)) for (int i : usesOf(q.p)) if (!gone.count(i)) return false;   // It copies a feature of a different solid, and changes that solid.
+        // A combination (Join, Subtract, ...) or a pattern that copies another solid cannot be dropped safely.
+        if (num(q.p, "body2") || text(q.p, "op") == "join" || text(q.p, "op") == "cut" || text(q.p, "op") == "common") return false;
+        if (kPattern.count(q.type)) for (int i : usesOf(q.p)) if (!gone.count(i)) return false;
         if (q.id == id) return q.type == "copy" || text(q.p, "op") == "new" || !(num(q.p, "body") || (q.p.contains("now") && num(q.p["now"], "body")));
-        if (std::any_of(r->steps.begin(), r->steps.end(), [&](auto& k) { return k.second.count(q.id) > 0; })) return false;
+        // If this feature produced its own solid that is still present, it affects more than the deleted solid.
+        if (std::any_of(r->steps.begin(), r->steps.end(), [&](auto& k) { return k.second.count(q.id) > 0 && q.id != id; })) return false;
         const int b = num(q.p, "body"); return (b ? b : q.p.contains("now") ? num(q.p["now"], "body") : 0) == id;
     };
     if (doc_.find(id) && std::all_of(doc_.features.begin(), doc_.features.end(), [&](auto& q) { return !gone.count(q.id) || only(q); })) {
         json l = json::array(); for (auto& q : doc_.features) if (gone.count(q.id)) l.push_back(q.id);
         dropFeatures(gone); return {{"features", l}};
     }
+    // File version becomes 16 because of the "remove" feature.
     return featureCmd("add", {{"type", "remove"}, {"body", id}});
 }
 void Session::dropFeatures(const std::set<int>& gone) {
