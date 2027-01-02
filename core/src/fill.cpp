@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Fills a flat face with a pattern of equal shapes: honeycomb, round holes, slots or diamonds.
 #include "kernel.h"
+#include "stop.h"
 #include <algorithm>
 #include <cmath>
 #include <BRepAdaptor_Curve.hxx>
@@ -70,6 +71,8 @@ TopoDS_Face faceAt(const Cell& c, V2 m, const gp_Ax3& ax) {
     BRepBuilderAPI_MakePolygon w; for (auto& q : c.bone) w.Add(P(q.x, q.y)); w.Close(); return BRepBuilderAPI_MakeFace(plane, w.Wire()).Face();
 }
 double areaOf(const TopoDS_Shape& s) { GProp_GProps g; BRepGProp::SurfaceProperties(s, g); return std::fabs(g.Mass()); }
+// Check for cancellation during long pattern placement. Related to #405.
+void checkStop() { if (auto* s = stopNow(); s && s->ask()) fail("The app stopped this calculation"); }
 }
 V2 fillStep(const FillShape& f) {
     const double step = f.size + f.wall, k = f.spread; const bool diamond = f.kind == FillShape::Diamond || f.kind == FillShape::Grip;
@@ -91,9 +94,11 @@ TopoDS_Shape fillFace(const TopoDS_Shape& area, const gp_Ax3& plane, const FillS
         double reach = cell.round; for (auto& p : cell.bone) reach = std::max(reach, std::hypot(p.x, p.y) + cell.round);
         std::vector<V2> full, part; const int I = (int)(nx / 2) + 1, J = (int)(ny / 2) + 1;
         for (int j = -J; j <= J; ++j) {
+            if ((j & 15) == 0) checkStop();   // Frequent enough for large patterns without slowing normal ones.
             const double y = mid.y + j * dy; if (y < lo.y - reach || y > hi.y + reach) continue;
             std::vector<Seg> near; for (auto& s : edge) if (std::max(s.a.y, s.b.y) > y - reach - f.border - 1e-3 && std::min(s.a.y, s.b.y) < y + reach + f.border + 1e-3) near.push_back(s);
             for (int i = -I; i <= I; ++i) {
+                if ((i & 63) == 0) checkStop();
                 const V2 c{mid.x + (i + (j % 2 ? 0.5 : 0.0)) * dx, y}; if (c.x < lo.x - reach || c.x > hi.x + reach) continue;
                 double d = 1e99; const size_t n = cell.bone.size();
                 for (auto& s : near) for (size_t k = 0; k < std::max<size_t>(1, n == 2 ? 1 : n); ++k) { const V2 a{c.x + cell.bone[k].x, c.y + cell.bone[k].y}, b{c.x + cell.bone[(k + 1) % n].x, c.y + cell.bone[(k + 1) % n].y}; d = std::min(d, apart(a, b, s.a, s.b)); }
@@ -109,10 +114,11 @@ TopoDS_Shape fillFace(const TopoDS_Shape& area, const gp_Ax3& plane, const FillS
                 for (int i = l.empty() ? 1 : 2; i <= n; ++i) { const gp_Pnt v = p.Value(back ? n + 1 - i : i); l.push_back({v.X(), v.Y(), v.Z()}); }
             }
             lines->push_back(l); } };
-        for (auto& c : full) add(faceAt(cell, c, ax));
+        for (auto& c : full) { if ((total & 31) == 0) checkStop(); add(faceAt(cell, c, ax)); }
         if (!part.empty()) {
             const TopoDS_Shape region = smallerArea(area, f.border); TopTools_ListOfShape tools, args; for (TopExp_Explorer e(region, TopAbs_FACE); e.More(); e.Next()) tools.Append(e.Current()); for (auto& c : part) args.Append(faceAt(cell, c, ax));
             if (!tools.IsEmpty()) {
+                checkStop();
                 BRepAlgoAPI_Common o; o.SetArguments(args); o.SetTools(tools); o.SetNonDestructive(true); o.Build(); if (o.HasErrors()) fail("The border is not possible for this face. Use only full shapes");
                 for (TopExp_Explorer e(o.Shape(), TopAbs_FACE); e.More(); e.Next()) if (areaOf(e.Current()) > 0.1 * cell.area) add(TopoDS::Face(e.Current()));   // A very small opening is not useful.
             }
