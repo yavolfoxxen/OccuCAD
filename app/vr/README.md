@@ -130,6 +130,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `fill_tool.gd` | The last step of "Fill with pattern": the shapes on the face, and their type |
 | `hole_places.gd` | The positions of "Hole" and "Screw post" on a flat face: one, at each corner, or on a circle |
 | `next_hole.gd` | The hole for the thread in the solid below a screw hole |
+| `measure_tool.gd` | "Measure": distances and angles between points, edges and faces. `part_measure.gd` has the sizes of the selection |
 | `same_hole.gd` | "Same hole": more holes with the sizes of an earlier one |
 | `pipe_tool.gd` | The points of a pipe in space, for "Pipe" and "Change points" |
 | `pull_handle.gd` | The arrow on a finished feature or on a face (`face.handle`). It sends the next size only when the solid of the last size is ready. |

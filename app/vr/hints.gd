@@ -167,6 +167,7 @@ const TEXT := {   # One entry on each line. This prevents git conflicts.
 	"save": "Saves the part.",
 	"save_as": "Saves the part with a new name.",
 	"fit_view": "Moves the full model in front of you.",
+	"measure_part": "Shows distances and angles between points, edges and faces.",
 	"section": "Cuts the view, so that you see the inside.",
 	"magnifier": "Shows the area around the pointer three times larger.",
 	"true_size": "Shows the part in its real size.",

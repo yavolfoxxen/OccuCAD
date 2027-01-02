@@ -26,6 +26,7 @@ const STEPS := {
 	"fill_pattern": ["filled", "size", "wall", "border", "fill"],
 	"edit_edges": ["edge?"], "edit_faces": ["face?"], "edit_body": ["body"], "edit_plane": ["plane"], "edit_axis": ["axis"],
 	"areas": ["area?"],
+	"measure_part": ["ends"],
 }
 ## The names of the tools that only a table starts
 const TITLES := {"edit_corner": "Select corner", "edit_plane": "Select plane", "edit_axis": "Select axis"}
