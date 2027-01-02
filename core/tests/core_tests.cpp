@@ -3132,6 +3132,15 @@ static void dividedFaceTest() {   // A round face that other features divide int
         CHECK(threaded()); hide(s, g, true); CHECK(volumeOf(s) > v + 100); hide(s, g, false); NEAR(volumeOf(s), v, 1e-4); CHECK(threaded());
     }
 }
+static void coneChamferTest() {   // A chamfer at the two ends of a pad and a pocket with inclined sides
+    for (bool hole : {false, true}) for (double angle : {-30.0, -5.0, 5.0, 30.0}) for (bool end : {false, true}) for (bool two : {false, true}) {
+        Session s; if (hole) ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "40"}, {"z", "4"}, {"op", "new"}}); const int k = profile(s, "XY", {{"kind", "circle"}, {"points", {{0, 0}}}, {"radius", 8}}); json c = {{"cmd", "feature.add"}, {"type", hole ? "pocket" : "pad"}, {"sketch", k}, {"length", "4"}, {"taper", angle}}; if (hole) c["body"] = 1, c["reversed"] = true; else c["op"] = "new";
+        const int f = ok(s, c)["feature"], b = hole ? 1 : f; const TopoDS_Shape q = s.wait()->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(q, TopAbs_EDGE, m); int edge = 0; for (int i = 1; i <= m.Extent(); ++i) if (const EdgeSig e = edgeSig(q, i); e.kind == 2 && std::fabs(e.at.z - (end ? 4 : 0)) < 1e-6) edge = i;
+        json d = {{"cmd", "feature.add"}, {"type", "chamfer"}, {"body", b}, {"edges", {edge}}, {"radius", "1"}}; if (two) d["radius2"] = "0.8"; ok(s, d); auto r = s.wait(); for (auto& e : r->errors) std::printf("  %g: %s\n", angle, e.second.c_str()); CHECK(r->errors.empty()); CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid());
+        // A triangle turns around the axis: 1 mm along the flat face, and 1 or 0.8 mm along the cone.
+        const double t = std::tan(angle * PI / 180), R = end ? 8 - 4 * t : 8, l = (two ? 0.8 : 1) / std::sqrt(1 + t * t), flat = R + (hole ? 1 : -1), side = R + (end ? t : -t) * l; NEAR(exactVolume(q) - exactVolume(r->bodies.at(b).shape), PI * l * (R + flat + side) / 3, 1e-3);
+    }
+}
 static void lidClipsTest() {   // A lid with clips (#429)
     auto good = [](Session& s, int b) { auto r = s.wait(); for (auto& e : r->errors) std::printf("  %d: %s\n", e.first, e.second.c_str()); CHECK(r->errors.empty() && r->bodies.count(b)); if (!r->bodies.count(b)) return 0.0; CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); return exactVolume(r->bodies.at(b).shape); };
     auto error = [](Session& s, int f, const char* text) { auto r = s.wait(); const std::string e = r->errors.count(f) ? r->errors.at(f) : "no error"; if (e.find(text) == std::string::npos) std::printf("  %s: %s\n", text, e.c_str()); CHECK(e.find(text) != std::string::npos); };
@@ -5053,7 +5062,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"joints", jointsTest},
         {"lid", lidTest},
         {"lid with screws", lidScrewsTest},
-        {"lid with clips", lidClipsTest}, {"divided round faces", dividedFaceTest},
+        {"lid with clips", lidClipsTest}, {"divided round faces", dividedFaceTest}, {"chamfers at cones", coneChamferTest},
         {"screw posts", screwPostTest},
         {"pictures", pictures}, {"picture_height", pictureHeight},
         {"scan and cancel", scanAndCancel},

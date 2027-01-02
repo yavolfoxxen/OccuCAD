@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Changes early sizes and features of a usual part, and compares it with the same part that is made directly with these sizes.
 // A difference shows that a later feature lost its face or edge, or uses an incorrect one. Each feature selects its face or edge at a calculated point.
-// Usage: core_change <first seed> <number of seeds> [features]    TRACE=1 shows the commands. GEARS=1 makes gears, ROUND=1 makes turned parts, and BRACKET=1 makes brackets.
+// Usage: core_change <first seed> <number of seeds> [features]    TRACE=1 shows the commands. GEARS=1 makes gears, ROUND=1 makes turned parts, BRACKET=1 makes brackets, and SHAPES=1 makes lofts, sweeps and other shapes.
 #include "session.h"
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -26,7 +26,8 @@ enum Kind { Boss, Pocket, Hole, SideHole, CornerEdges, TopEdges, Shell, BossTop,
     Copy, Board, Insert, Peg, Hinge, Split,   // More than one solid
     Hub, Bore, Key, HubFoot, BoreEdge, Spokes, Second,   // Only for a gear
     Flange, BoltCircle, TopRim, ScrewThread, Grip, Flat, FlatEdge, CrossHole, CrossEdge, Groove, Label, Cup, TopBore,   // Only for a turned part
-    InnerFillet, RibLine, Screws, UpScrews, Bar, BarEdge, Slot, Copies, EndCorners, UpCorners, UpEdge, Through, Twin };   // Only for a bracket
+    InnerFillet, RibLine, Screws, UpScrews, Bar, BarEdge, Slot, Copies, EndCorners, UpCorners, UpEdge, Through, Twin,   // Only for a bracket
+    TaperBoss, TaperRim, WallPad, WallRim, LoftTop, SweepUp, PipeUp, PathCopies, Bigger, Gone, MoveTop, MoveSide, ShapeKinds };   // Only for other shapes
 struct Op { Kind kind; int cell, option, on; bool round; };   // on: the number of the feature that this one uses, or -1
 struct Skip { std::string why; };
 static std::string partFile;   // A small plate with its own sizes
@@ -52,7 +53,9 @@ struct Builder {
             return f.planar && gp_Vec(f.normal.x, f.normal.y, f.normal.z).Dot(gp_Vec(n)) > 0.999999 && std::fabs(gp_Vec(gp_Pnt(f.origin.x, f.origin.y, f.origin.z), p).Dot(gp_Vec(n))) < 1e-5; });
     }
     int tube(gp_Pnt p, double radius) { return nearest(TopAbs_FACE, p, 1e300, [&](auto&, auto& k, int) { const BRepAdaptor_Surface a(TopoDS::Face(k), false); return a.GetType() == GeomAbs_Cylinder && std::fabs(a.Cylinder().Radius() - radius) < 1e-6; }); }
-    void side() { last.back() = sketch = run({{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; const gp_Ax3 a = s.wait()->planes.at(sketch); to = [a](double x, double y, double z) { gp_Vec d(a.Location(), gp_Pnt(x, y, z)); return json{d.Dot(gp_Vec(a.XDirection())), d.Dot(gp_Vec(a.YDirection()))}; }; }
+    void side() { last.back() = sketch = run({{"cmd", "sketch.begin"}, {"plane", "XZ"}})["sketch"]; aim(); }
+    void flatAt(const char* z) { last.back() = sketch = run({{"cmd", "sketch.begin"}, {"plane", "XY"}, {"offset", z}})["sketch"]; aim(); }
+    void aim() { const gp_Ax3 a = s.wait()->planes.at(sketch); to = [a](double x, double y, double z) { gp_Vec d(a.Location(), gp_Pnt(x, y, z)); return json{d.Dot(gp_Vec(a.XDirection())), d.Dot(gp_Vec(a.YDirection()))}; }; }
     void open(gp_Pnt p, gp_Dir n) {
         sketch = run({{"cmd", "sketch.begin"}, {"body", body}, {"face", face(p, n)}})["sketch"]; last.back() = sketch; const gp_Ax3 a = s.wait()->planes.at(sketch);
         to = [a](double x, double y, double z) { gp_Vec d(a.Location(), gp_Pnt(x, y, z)); return json{d.Dot(gp_Vec(a.XDirection())), d.Dot(gp_Vec(a.YDirection()))}; };
@@ -155,7 +158,20 @@ struct Builder {
             case UpEdge: f = bevel({edge({0, 0, H})}, "fr/2"); break;
             case Through: this->side(); circle(to(2.4, 0, 31), "fr/2", v["fr"] / 2); f = add({{"type", "pocket"}, {"sketch", sketch}, {"through", true}, {"through2", true}}); break;
             case Twin: f = add({{"type", "mirror"}, {"source", 0}, {"plane_body", body}, {"plane_face", side ? face({v["len"], 0, T / 2}, {1, 0, 0}) : face({0, 0, 12}, {-1, 0, 0})}}); break;
-            case Kinds: break;
+            case TaperBoss: open(top, up); circle(to(c[0], c[1], H), "bd/2", r); f = add({{"type", "pad"}, {"sketch", sketch}, {"length", "bh"}, {"taper", side ? "5" : "-5"}, {"op", "add"}}); break;
+            case TaperRim: { const double q = r - out * h * std::tan(5 * 0.017453292519943295); f = bevel({edge({c[0] + q * std::cos(0.7), c[1] + q * std::sin(0.7), H + h})}, "fr/4"); break; }
+            case WallPad: open(top, up); run({{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {to(c[0] - 4, c[1], H), to(c[0] + 4, c[1], H)}}}); run({{"cmd", "sketch.close"}}); f = add({{"type", "pad"}, {"sketch", sketch}, {"length", "bh"}, {"thin", "wall"}, {"op", "add"}}); break;
+            case WallRim: f = bevel({edge({c[0], c[1] + out * v["wall"] / 2, H + h})}, "wall/4"); break;
+            case LoftTop: { open(top, up); circle(to(c[0], c[1], H), "bd/2", r); const int low = sketch; last.push_back(0); flatAt("hgt+bh"); if (o.round) circle(to(c[0], c[1], H + h), "bd/3", r / 1.5); else rect(to(c[0] - 2, c[1] - 2, H + h), to(c[0] + 2, c[1] + 2, H + h)); f = add({{"type", "loft"}, {"sketches", {low, sketch}}, {"op", "add"}}); last.erase(last.end() - 2); break; }
+            case SweepUp: { flatAt("5"); circle(to(c[0], c[1], 5), "fr", v["fr"]); const int shape = sketch; last.push_back(0); last.back() = sketch = run({{"cmd", "sketch.begin"}, {"plane", "XZ"}, {"offset", text(-c[1])}})["sketch"]; aim();
+                for (auto [a, e] : {std::pair{gp_Pnt(c[0], c[1], 5), gp_Pnt(c[0], c[1], 24)}, {gp_Pnt(c[0], c[1], 24), gp_Pnt(c[0] + 7, c[1], 24)}}) run({{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {to(a.X(), a.Y(), a.Z()), to(e.X(), e.Y(), e.Z())}}}); run({{"cmd", "sketch.close"}}); f = add({{"type", "sweep"}, {"sketch", shape}, {"path", sketch}, {"op", "add"}}); last.erase(last.end() - 2); break; }
+            case PipeUp: f = add({{"type", "pipe"}, {"diameter", "fr*2"}, {"bend", "fr*1.5"}, {"op", "add"}, {"points", {{c[0], c[1], "hgt-2"}, {c[0], c[1], "hgt+bh+6"}, {c[0] + 7, c[1], "hgt+bh+6"}}}}); break;
+            case PathCopies: { open(top, up); circle(to(c[0], c[1], H), "fr", v["fr"]); const int k = cut("kd"); last.push_back(0); open(top, up); run({{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {to(c[0], c[1], H), to(c[0] + 22, c[1], H)}}}); run({{"cmd", "sketch.close"}}); f = add({{"type", "path_pattern"}, {"source", k}, {"path", sketch}, {"count", "cnt+1"}}); last.erase(last.end() - 2); break; }
+            case Bigger: f = add({{"type", "move_faces"}, {"faces", {tube({c[0] + r / 2, c[1], H}, r / 2)}}, {"radius", "bd/4+0.5"}}); break;
+            case Gone: f = add({{"type", "remove_faces"}, {"faces", {tube({c[0] + r / 2, c[1], H}, r / 2)}}}); break;
+            case MoveTop: f = add({{"type", "move_faces"}, {"faces", {face({x(0), y(0), H}, up)}}, {"distance", side ? "fr" : "-fr"}}); break;
+            case MoveSide: f = add({{"type", "move_faces"}, {"faces", {face({x(1), y(0), 0}, {1, 0, 0})}}, {"distance", o.round ? "fr" : "-fr"}}); break;
+            case Kinds: case ShapeKinds: break;
         }
         id[n] = f;
     }
@@ -197,6 +213,19 @@ static std::vector<Op> bracketOps(const std::function<int(int)>& R, size_t many)
         ops.push_back(o);
     }
     if (R(3) == 0) ops.push_back({Twin, 0, R(15), -1, false}); return ops;
+}
+// A plate with other shapes
+static std::vector<Op> shapeOps(const std::function<int(int)>& R, size_t many) {
+    std::vector<Op> ops; std::set<int> cells; std::set<std::pair<int, int>> used; auto one = [&](Kind k) { std::vector<int> l; for (size_t i = 0; i < ops.size(); ++i) if (ops[i].kind == k) l.push_back((int)i); return l.empty() ? -1 : l[(size_t)R((int)l.size())]; };
+    for (int t = 0; t < 200 && ops.size() < many; ++t) {
+        Op o{(Kind)(TaperBoss + R(MoveTop - TaperBoss + 3)), R(6), R(15), -1, R(2) > 0}; if (o.kind == MoveTop) o.kind = Hole; else if (o.kind == MoveSide) o.kind = CornerEdges; else if (o.kind == ShapeKinds) o.kind = SideHole;
+        if (o.kind == TaperRim || o.kind == WallRim || o.kind == Bigger || o.kind == Gone) { o.on = one(o.kind == TaperRim ? TaperBoss : o.kind == WallRim ? WallPad : Hole); if (o.on < 0 || !used.insert({o.kind == WallRim || o.kind == TaperRim ? 1 : 2, o.on}).second) continue; if (o.kind == TaperRim) o.option = ops[(size_t)o.on].option; }
+        else if (o.kind == CornerEdges || o.kind == SideHole) { if (!used.insert({o.kind * 2 + (o.option & 1), 0}).second || (o.kind == CornerEdges && one(CornerEdges) >= 0)) continue; }
+        else if (o.kind == PathCopies) { o.cell = o.cell / 3 * 3; if (cells.count(o.cell) || cells.count(o.cell + 1) || cells.count(o.cell + 2)) continue; for (int i : {0, 1, 2}) cells.insert(o.cell + i); }
+        else if (!cells.insert(o.cell).second) continue;
+        ops.push_back(o);
+    }
+    if (R(3) == 0) ops.push_back({MoveTop, 0, R(15), -1, false}); if (R(3) == 0) ops.push_back({MoveSide, 0, R(15), -1, R(2) > 0}); return ops;
 }
 // Adds features with more than one solid at random positions.
 static void addSolids(std::vector<Op>& ops, const std::function<int(int)>& R) {
@@ -249,9 +278,9 @@ int main(int n, char** a) {
     int faults = 0, changes = 0, skipped = 0; const std::string file = "/tmp/change" + std::to_string(getpid()) + ".vrcad";
     for (int seed = first; seed < first + count; ++seed) {
         std::mt19937 r((unsigned)seed); auto R = [&](int m) { return (int)(r() % (unsigned)m); };
-        const int gear = getenv("GEARS") ? 1 + R(4) : 0; const bool round = getenv("ROUND"), bracket = getenv("BRACKET"), box = R(3) == 0 && !round && !bracket;
+        const int gear = getenv("GEARS") ? 1 + R(4) : 0; const bool round = getenv("ROUND"), bracket = getenv("BRACKET"), shapes = getenv("SHAPES"), box = R(3) == 0 && !round && !bracket && !shapes;
         auto pick = [&] { Sizes v; v["len"] = 42 + R(20); v["wid"] = 32 + R(14); v["hgt"] = 9 + R(10); v["bd"] = 5 + R(8) * 0.5; v["bh"] = 2 + R(10) * 0.5; v["kd"] = 2 + R(9) * 0.5; v["fr"] = 1 + R(5) * 0.25; v["wall"] = 1.6 + R(5) * 0.3; v["cnt"] = 2 + R(3); if (box) v["hgt"] += 12; if (gear) { v["teeth"] = 20 + R(16); v["teeth2"] = 20 + R(16); v["mod"] = 1.5 + R(4) * 0.25; v["ang"] = R(40); v["slant"] = R(50) - 25; v["hub"] = v["bd"] + 6; v["hgt"] = 4 + R(6); } if (bracket) { v["len"] = 36 + R(20); v["hgt"] = 36 + R(20); v["th"] = 4.5 + R(7) * 0.5; } if (round) { v["rad"] = 9 + R(13) * 0.5; v["hgt"] = 14 + R(12); } return v; };
-        const Sizes A = pick(); const bool middle = R(2); std::vector<Op> ops = gear ? gearOps(R) : round ? roundOps(R, (size_t)many) : bracket ? bracketOps(R, (size_t)many) : box ? boxOps(R, (size_t)many) : randomOps(R, (size_t)many); if (!gear && !round && !bracket && R(2)) addSolids(ops, R);
+        const Sizes A = pick(); const bool middle = R(2); std::vector<Op> ops = gear ? gearOps(R) : round ? roundOps(R, (size_t)many) : bracket ? bracketOps(R, (size_t)many) : shapes ? shapeOps(R, (size_t)many) : box ? boxOps(R, (size_t)many) : randomOps(R, (size_t)many); if (!gear && !round && !bracket && !shapes && R(2)) addSolids(ops, R);
         for (;;) {   // Remove the features that are not possible with the first sizes, and the features that use them.
             Session s; Builder b{s, A, middle, gear, round, bracket}; const int bad = makePart(b, ops); if (bad < 0) break; std::vector<Op> l; std::vector<int> now(ops.size(), -1);
             for (size_t i = 0; i < ops.size(); ++i) { Op o = ops[i]; if ((int)i == bad || (o.on >= 0 && now[(size_t)o.on] < 0)) continue; if (o.on >= 0) o.on = now[(size_t)o.on]; now[i] = (int)l.size(); l.push_back(o); } ops = l;
@@ -260,7 +289,7 @@ int main(int n, char** a) {
         Session s; Builder b{s, A, middle, gear, round, bracket}; makePart(b, ops); const State start = state(s);
         std::string list = "Features:"; for (size_t i = 0; i < ops.size(); ++i) list += " " + std::to_string(b.id[i]) + "/" + std::to_string(ops[i].kind);   // The number of the feature and its Kind
         auto compare = [&](const std::string& what, const State& got, const State& want) { ++changes; if (got.errors.empty() && std::fabs(got.volume - want.volume) < 1e-5 * want.volume && std::fabs(got.place - want.place) < 0.03 * want.volume) return true; ++faults; std::fflush(stdout); std::printf("FAULT seed %d, %s: volume %.4f, not %.4f, place %.4f, not %.4f. %s%s\n", seed, what.c_str(), got.volume, want.volume, got.place / want.volume, want.place / want.volume, got.errors.substr(0, 300).c_str(), list.c_str()); std::fflush(stdout); return false; };
-        auto alone = [&](int k) { return ops[(size_t)k].kind != VentRow && ops[(size_t)k].kind != Spokes && ops[(size_t)k].kind != Second && ops[(size_t)k].kind != BoltCircle && ops[(size_t)k].kind != Copies && (ops[(size_t)k].kind < Copy || ops[(size_t)k].kind > Split) && std::none_of(ops.begin(), ops.end(), [&](auto& o) { return o.on == k; }); };
+        auto alone = [&](int k) { return ops[(size_t)k].kind != VentRow && ops[(size_t)k].kind != Spokes && ops[(size_t)k].kind != Second && ops[(size_t)k].kind != BoltCircle && ops[(size_t)k].kind != PathCopies && ops[(size_t)k].kind != Copies && (ops[(size_t)k].kind < Copy || ops[(size_t)k].kind > Split) && std::none_of(ops.begin(), ops.end(), [&](auto& o) { return o.on == k; }); };
         bool good = true;   // After a fault, the part is different. Then the next comparisons show nothing new.
         for (int t = 0; t < 4 && good; ++t) {   // Other sizes, and the first sizes again
             const Sizes P = pick(); Sizes B = t == 3 ? P : A; std::string what = "sizes"; if (t < 3) for (int i = R(2); i >= 0; --i) { auto k = P.begin(); std::advance(k, R((int)P.size())); B[k->first] = k->second; what += " " + k->first + "=" + text(k->second); }
