@@ -267,11 +267,11 @@ json Session::dispatch(const json& c) {
         if (f->suppressed || step == r->steps.end()) bad("This feature has no handle now");
         const bool second = num(c, "side") == 2; std::string field = f->type == "move_faces" ? f->p.contains("radius") ? "radius" : "distance" : f->type == "fillet" || f->type == "chamfer" ? "radius" : second ? "length2" : "length";
         if (second && (f->type == "chamfer" || f->type == "fillet")) { if (!f->p.contains("radius2")) bad("This feature has no handle for a second direction"); field = "radius2"; }
-        else if (second && ((f->type != "pad" && f->type != "pocket") || flag(f->p, "symmetric") || flag(f->p, "through2") || f->p.contains("to_sig2"))) bad("This feature has no handle for a second direction");
+        else if (second && ((f->type != "pad" && f->type != "pocket") || flag(f->p, "symmetric") || flag(f->p, "through2") || f->p.contains("to_sig2") || flag(f->p, "to_next") || f->p.contains("now") && f->p["now"].contains("begin_at"))) bad("This feature has no handle for a second direction");
         if ((f->type == "pad" || f->type == "pocket") && (second || (f->p.contains("length") && !flag(f->p, "through") && !f->p.contains("to_sig")))) {
             auto a = r->planes.find(num(f->p, "sketch")); if (a == r->planes.end()) bad("This feature has no handle now");
             FaceInfo q = faceInfo(profileOf(f->p, *doc_.find(num(f->p, "sketch"))->sketch, a->second, v), 1); double k = !flag(f->p, "symmetric") && flag(f->p, "reversed") != (f->type == "pocket") ? -1 : 1;
-            gp_Dir n = a->second.Direction(); o = q.origin;
+            gp_Dir n = a->second.Direction(); o = q.origin; if (f->p.contains("now") && f->p["now"].contains("begin_at")) { const double by = f->p["now"]["begin_at"]; o = {o.x + n.X() * by, o.y + n.Y() * by, o.z + n.Z() * by}; }
             if (second) {   // Without a second length, the value is 0. Thus the user can pull it out of the sketch.
                 k = -k; x = f->p.contains("length2") ? value(f->p, "length2", v) : 0;
                 if (f->p.contains("to_sig")) { double h = 0; auto at = r->steps.begin() == step ? r->steps.end() : std::prev(step); const int b = num(f->p, "to_body"); json now;

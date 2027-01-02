@@ -111,7 +111,7 @@ static const std::set<std::string> kNew9 = {
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
     if (!d.measures.empty() || !d.views.empty()) return 20;
-    for (auto& f : d.features) if (f.type == "screws" || (f.part && fileVersion(f.part->doc()) > 19)) return 20;
+    for (auto& f : d.features) if (f.type == "screws" || f.p.contains("to_next") || f.p.contains("to_round") || (f.type != "datum" && f.p.contains("begin")) || f.p.contains("begin_sig") || f.p.contains("begin_datum") || (f.part && fileVersion(f.part->doc()) > 19)) return 20;
     auto needs18 = [&](const Sketch& s) {
         return std::any_of(s.geos.begin(), s.geos.end(), [&](auto& g) { return g.extBody && isDatum(d, g.extBody); }) || std::any_of(s.cons.begin(), s.cons.end(), [](auto& k) { return k.type >= Con::Gap; });
     };

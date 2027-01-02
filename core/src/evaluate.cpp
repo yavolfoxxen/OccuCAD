@@ -4,6 +4,7 @@
 #include "track.h"
 #include <BRepBndLib.hxx>
 #include "datum.h"
+#include "extrude_end.h"
 #include "measures.h"
 #include "screw_joint.h"
 #include <optional>
@@ -59,6 +60,7 @@ static const char* const kUses[] = {
     "plane_sketch",
     "to_body",
     "to_body2",
+    "begin_body",
     "face_body",
     "edge_body",
     "corner_body",
@@ -76,6 +78,7 @@ static const char* const kUses[] = {
     "axis2_datum",
     "to_datum",
     "to_datum2",
+    "begin_datum",
 };
 const Geometry* onlyPoint(const Sketch& s) {   // The point, if the sketch has one point and no curve
     const Geometry* p = nullptr; for (auto& g : s.geos) if (g.type != Geo::Point ? !g.construction : !g.construction || g.extBody) { if (p || g.type != Geo::Point) return nullptr; p = &g; } return p;
@@ -94,7 +97,7 @@ Vec3 wayOf(const std::string& k) {   // "x", "-x" and so on
     const bool back = k.size() == 2 && k[0] == '-'; const size_t i = k.empty() ? 3 : std::string("xyz").find(k.back()); if (k.size() != (back ? 2u : 1u) || i > 2) bad("The direction must be x, y, z, -x, -y or -z");
     Vec3 v{0, 0, 0}; (i == 0 ? v.x : i == 1 ? v.y : v.z) = back ? -1 : 1; return v;
 }
-bool toFace(const json& p) { return p.contains("to_sig") || p.contains("to_sig2") || p.contains("to_datum") || p.contains("to_datum2"); }   // A pad or a pocket that stops at a face
+bool toFace(const json& p) { return p.contains("to_sig") || p.contains("to_sig2") || p.contains("to_datum") || p.contains("to_datum2") || p.contains("to_next") || p.contains("begin") || p.contains("begin_sig") || p.contains("begin_datum"); }   // A pad or a pocket with an end that only the solids give
 std::pair<double, double> padEnds(const json& p, const std::map<std::string, double>& vars) {
     const double L = value(p, "length", vars), back = p.contains("length2") ? value(p, "length2", vars) : 0;
     if (flag(p, "symmetric")) return {-L / 2, L / 2};
@@ -561,7 +564,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         return r;
     };
     if (f.type == "pad" || f.type == "pocket") {
-        const gp_Ax3& a = plane("sketch"); TopoDS_Shape face = profileOf(p, sk("sketch"), a, vars, &s.now); double from = 0, to;
+        gp_Ax3 a = plane("sketch"); TopoDS_Shape face = profileOf(p, sk("sketch"), a, vars, &s.now); double from = 0, to = 0;
         const double lean = p.contains("taper") ? value(p, "taper", vars) : 0; if (std::fabs(lean) > 80) bad("The angle of the sides must be from -80 to 80 degrees");
         // With inclined sides, a shape that goes through all stops directly after the solid. If not, its sides can touch.
         auto all = [&](double back) { if (lean == 0) return across(a.Location()); double r = 0; for (auto& [id, b] : s.bodies) if (find ? !isFrame(d, id) : id == body) r = std::max(r, reachOf(b, a, back)); if (r < 1e-6) bad("There is no solid on this side of the sketch"); return r; };
@@ -572,17 +575,31 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             const char* const on = body[7] ? "to_datum2" : "to_datum"; if (p.contains(on)) return extrudeTo(face, a.Direction(), datumFace(datum(on, 0)), p.contains(gap) ? value(p, gap, vars) : 0, &h, lean);
             const int end = bodyOf(body); const TopoDS_Shape& b = s.bodies.at(end); int i = faceOf(b, p, key, s.now, end, s.moves);
             if (!i) bad("The face at the end was not found");
-            return extrudeTo(face, a.Direction(), faceInfo(b, i), p.contains(gap) ? value(p, gap, vars) : 0, &h, lean);
+            const FaceInfo q = faceInfo(b, i); const double off = p.contains(gap) ? value(p, gap, vars) : 0; if (q.planar) return extrudeTo(face, a.Direction(), q, off, &h, lean);
+            return extrudeToCurved(face, a.Direction(), subFace(b, i), off, body[7] ? (to > 0 ? -1 : 1) : flag(p, "reversed") ? (cut ? 1 : -1) : 0, &h, lean);
         };
-        TopoDS_Shape one;
+        const int way = flag(p, "reversed") != cut ? -1 : 1; TopoDS_Shape one;
+        if (p.contains("begin") || p.contains("begin_sig") || p.contains("begin_datum")) {   // The start is not at the sketch. The full shape moves there.
+            double by = 0;
+            if (p.contains("begin")) { by = value(p, "begin", vars); double h = way; if (by && (p.contains("to_sig") || p.contains("to_datum"))) atFace("to_body", "to_sig", "gap", h); if (h < 0) by = -by; }
+            else {
+                FaceInfo q; if (p.contains("begin_datum")) q = datumFace(datum("begin_datum", 0)); else { const int on = bodyOf("begin_body"), i = faceOf(s.bodies.at(on), p, "begin_sig", s.now, on, s.moves); if (!i) bad("The face at the start was not found"); q = faceInfo(s.bodies.at(on), i); }
+                const gp_Vec n(a.Direction()); if (std::fabs(std::fabs(n.Dot(gp_Vec(q.normal.x, q.normal.y, q.normal.z))) - 1) > 1e-7) bad("The start must be parallel to the sketch"); by = gp_Vec(a.Location(), gp_Pnt(q.origin.x, q.origin.y, q.origin.z)).Dot(n);
+            }
+            gp_Trsf t; t.SetTranslation(gp_Vec(a.Direction()) * by); face = BRepBuilderAPI_Transform(face, t).Shape(); a.Transform(t); s.now["begin_at"] = by;
+        }
         if (p.contains("to_sig") || p.contains("to_datum")) one = atFace("to_body", "to_sig", "gap", to);
+        else if (flag(p, "to_next")) {   // A pad stops at each solid. A pocket stops where its solid ends.
+            std::vector<TopoDS_Shape> all; for (auto& [id, b] : s.bodies) if (cut && !find ? id == body : !isFrame(d, id)) all.push_back(b);
+            one = extrudeToNext(face, a.Direction(), all, way, cut, p.contains("gap") ? value(p, "gap", vars) : 0, &to, lean); if (to == 0) to = way;
+        }
         else {
             to = flag(p, "through") ? flag(p, "symmetric") ? std::max(all(1), all(-1)) : all(flag(p, "reversed") != cut ? -1 : 1) : value(p, "length", vars);
             if (flag(p, "symmetric")) { from = -to / 2; to = to / 2; if (flag(p, "through")) { from *= 2; to *= 2; } }
             else if (flag(p, "reversed") != cut) to = -to;
         }
         if (second) {
-            const double back = p.contains("to_sig") || p.contains("to_datum") ? (to > 0 ? -1 : 1) : flag(p, "reversed") != cut ? 1 : -1;
+            const double back = p.contains("to_sig") || p.contains("to_datum") || flag(p, "to_next") ? (to > 0 ? -1 : 1) : flag(p, "reversed") != cut ? 1 : -1;
             TopoDS_Shape two;
             if (p.contains("to_sig2") || p.contains("to_datum2")) { two = atFace("to_body2", "to_sig2", "gap2", from); if (from * back < 0) bad("The two ends must be on different sides of the sketch"); }
             else from = back * (flag(p, "through2") ? all(back) : value(p, "length2", vars));
@@ -867,12 +884,13 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             const bool fresh = solidType && text(f.p, "op") == "new" &&
                 (!cur.bodies.empty() || (f.type != "pocket" && f.type != "groove" && f.type != "hole"));
             bool toBody = true;
-            for (auto [face, on] : {std::pair{"to_sig", "to_body"}, std::pair{"to_sig2", "to_body2"}}) if (f.p.contains(face)) {
+            for (auto [face, on] : {std::pair{"to_sig", "to_body"}, std::pair{"to_sig2", "to_body2"}, std::pair{"begin_sig", "begin_body"}}) if (f.p.contains(face)) {
                 auto selectedTo = [&, on = on](const std::map<int, TopoDS_Shape>& bodies) {
                     int id = num(f.p, on); return id ? id : bodies.empty() ? 0 : bodies.rbegin()->first;
                 };
                 int id = selectedTo(cur.bodies); toBody = toBody && id == selectedTo(before) && sameBody(id);
             }
+            if (f.p.contains("to_next")) toBody = false;   // It reads all solids.
             if (f.p.contains("path_sigs")) toBody = toBody && sameBody(num(f.p, "path_body"));
             if (const Feature* q = d.find(num(f.p, "path")); q && q->type == "pipe") toBody = false;   // The path is not one of the solids.
             if (f.p.contains("way")) for (auto& x : f.p["way"]) if (const int i = num(x, "body")) toBody = toBody && sameBody(i);
