@@ -96,7 +96,13 @@ void selectGrow(const Mesh& m, Selection& s);
 void selectShrink(const Mesh& m, Selection& s);
 void selectLinked(const Mesh& m, Selection& s);
 void selectOpen(const Mesh& m, Selection& s);           // The open edges. The selection becomes edges.
-void selectLoop(const Mesh& m, Selection& s);           // Edges: the line of edges through each one. Faces: the strip through two adjacent faces.
+void selectLoop(const Mesh& m, Selection& s);           // Edges: the line of edges through each one. Points: the line through two adjacent points. Faces: the strip through two adjacent faces.
+void selectFlat(const Mesh& m, Selection& s, double degrees);      // The connected faces with almost the same direction
+void selectCorners(const Mesh& m, Selection& s, double degrees);   // The edges where the surface has a corner. The selection becomes edges.
+void selectBorder(const Mesh& m, Selection& s);         // The edges around the selected faces
+struct Element { int item = -1; Edge edge{-1, -1}; };   // A point or a face, or an edge
+void selectPath(const Mesh& m, Selection& s, Element from, Element to);   // Adds the shortest path
+Selection loopAt(const Mesh& m, Kind kind, Element at, V from, V dir);    // The loop through this element. The ray selects one of its edges.
 void selectRing(const Mesh& m, Selection& s);           // The edges that a loop cut would divide
 void selectMirror(const Mesh& m, Selection& s, int axis);
 void selectSphere(const Mesh& m, Selection& s, V center, double radius, bool add);
@@ -122,6 +128,13 @@ void bevel(Mesh& m, Selection& s, double width);
 double largestBevel(const Mesh& m, const Selection& s);
 void loopCut(Mesh& m, Selection& s, Edge at, int cuts, double position);     // position: 0 to 1 from the first point of "at", only for one cut
 std::vector<std::vector<V>> loopCutLines(const Mesh& m, Edge at, int cuts, double position);
+// Moves points along their edges, and a line of edges between its two sides. hand: the movement from "grab". part: 0 to 1, or -1 to use the length of "hand". Gives the part; it is negative on the second side.
+double slide(Mesh& m, const Selection& s, V grab, V hand, double part, int axis);
+int knife(Mesh& m, Selection& s, int from, int item, Edge e, double t, int axis);   // A cut from a point to a point or an edge of the same face. Gives the number of the new point.
+double circleRadius(const Mesh& m, const Selection& s);
+void circle(Mesh& m, const Selection& s, double radius);   // Puts the points of each closed line on a circle
+void poke(Mesh& m, Selection& s);                       // A point in the middle of each face, with triangles around it
+void splitTriangles(Mesh& m, Selection& s);             // The selected faces, or all
 void connect(Mesh& m, Selection& s);                    // Divides faces between two selected points
 void divide(Mesh& m, Selection& s);                     // Four faces from one, or a point in the middle of each edge
 void planeCut(Mesh& m, Selection& s, V point, V normal);   // New edges where a plane cuts the faces

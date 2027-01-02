@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Puts random features on useful solids: a wrapped shape, a pattern, a hinge, a grid box, a draft, booleans and patterns together.
 // After each feature it examines each solid and the direction of the change of the volume, and then undo, redo, variables and files.
-// Seeds from 100000 also use balls, rings, gears, bolts, turned solids, line patterns and more edges. The smaller seeds always give the same parts as before.
+// Seeds from 100000 also use balls, rings, gears, bolts, turned solids, line patterns and more edges. Seeds from 200000 also use lofts, sweeps, pipes, springs, ribs and patterns along a path or at points. The smaller seeds always give the same parts as before.
 // Usage: core_mix <first seed> <number of seeds> [steps]    TRACE=1 shows the commands. USED=1 shows the errors of the features.
 // After a fault, the part is in /tmp/mix_fault<seed>.vrcad.
 #include "session.h"
@@ -22,7 +22,7 @@ int main(int n, char** a) {
     const int first = n > 1 ? atoi(a[1]) : 1, count = n > 2 ? atoi(a[2]) : 10, steps = n > 3 ? atoi(a[3]) : 14; int bad = 0; long done = 0; double worst = 0; std::map<std::string, std::map<std::string, int>> used;
     for (int seed = first; seed < first + count; ++seed) {
         std::mt19937 r((unsigned)seed); auto R = [&](int m) { return (int)(r() % (unsigned)m); }; auto U = [&](double p, double q) { return p + (q - p) * R(101) / 100; }; auto T = [](double v) { char b[40]; std::snprintf(b, 40, "%.3g", v); return std::string(b); };
-        const bool more = seed >= 100000; Session s; int step = 0; bool broken = false; json last; const std::string file = "/tmp/mix" + std::to_string(getpid()) + ".vrcad";
+        const bool more = seed >= 100000, paths = seed >= 200000; Session s; int step = 0; bool broken = false; json last; const std::string file = "/tmp/mix" + std::to_string(getpid()) + ".vrcad";
         auto fault = [&](const std::string& t) { if (!bad++ || !broken) s.exec({{"cmd", "save"}, {"path", "/tmp/mix_fault" + std::to_string(seed) + ".vrcad"}}); broken = true; std::printf("FAULT seed %d step %d: %s | %s\n", seed, step, t.c_str(), last.dump().substr(0, 500).c_str()); std::fflush(stdout); };
         auto run = [&](const json& c) { if (getenv("TRACE")) { std::printf("%d/%d %s\n", seed, step, c.dump().substr(0, 400).c_str()); std::fflush(stdout); } return s.exec(c); };
         std::vector<std::pair<TopoDS_Shape, double>> known;   // The exact volume of a gear or a bolt is slow. A solid that did not change keeps its volume.
@@ -33,7 +33,14 @@ int main(int n, char** a) {
         auto list = [](const std::map<int, double>& x) { std::string t; for (auto& [i, v] : x) t += std::to_string(i) + "=" + std::to_string(v) + " "; return t; };
         run({{"cmd", "var.set"}, {"name", "w"}, {"expr", "1"}});
         auto base = [&](double x) {   // A useful solid
-            json c; if (more && R(2)) { const int m = R(5);
+            json c; if (paths && R(2)) { const int m = R(4); auto sketch = [&](const char* plane, const json& offset, const std::vector<json>& l) { json q = {{"cmd", "sketch.begin"}, {"plane", plane}}; if (!offset.is_null()) q["offset"] = offset; const int k = run(q).value("sketch", 0); for (json i : l) { i["cmd"] = "sketch.add"; run(i); } run({{"cmd", "sketch.close"}}); return k; };
+                auto outline = [&](double w) -> json { const int z = R(3); if (z == 0) return {{"kind", "circle"}, {"points", {{x, 0}}}, {"radius", T(w)}}; if (z == 1) return {{"kind", "rect"}, {"points", {{x - w, -w}, {x + w, w}}}}; return {{"kind", "polygon"}, {"points", {{x, 0}, {x + w, 0.3 * w}}}, {"sides", 3 + R(5)}}; };
+                if (m == 0) { const int a = sketch("XY", nullptr, {outline(U(6, 16))}), b = sketch("XY", T(U(10, 30)), {outline(U(4, 14))}); c = {{"type", "loft"}, {"sketch", a}, {"sketch2", b}}; }
+                else if (m == 1) { const int a = sketch("XY", nullptr, {outline(U(2, 7))}); std::vector<json> l; const double h = U(15, 30); if (R(2)) l = {{{"kind", "spline"}, {"points", {{x, 0}, {x + U(-4, 8), h / 2}, {x + U(0, 12), h}}}}}; else l = {{{"kind", "line"}, {"points", {{x, 0}, {x, h}}}}, {{"kind", "line"}, {"points", {{x, h}, {x + h, h + U(0, 10)}}}}}; c = {{"type", "sweep"}, {"sketch", a}, {"path", sketch("XZ", nullptr, l)}}; }
+                else if (m == 2) { json p = {{x, 0, 5}}; for (int i = 2 + R(3); i > 0; --i) { json q = p.back(); q[(size_t)R(3)] = q[(size_t)R(3)].get<double>() + (R(2) ? 1 : -1) * U(10, 25); if (q != p.back()) p.push_back(q); } c = {{"type", "pipe"}, {"points", p}, {"diameter", T(U(3, 9))}}; if (R(2)) c["bend"] = T(U(3, 6)); if (R(3) == 0) c["wall"] = "1"; }
+                else { const double w = U(8, 16), q = U(1, 2.5); c = {{"type", "helix"}, {"sketch", sketch("XZ", nullptr, {{{"kind", "circle"}, {"points", {{w, 0}}}, {"radius", T(q)}}})}, {"axis", -2}, {"pitch", T(q * U(2.3, 4))}, {"turns", T(U(1, 4))}}; }
+                c["cmd"] = "feature.add"; c["op"] = "new"; return c; }
+            if (more && R(2)) { const int m = R(5);
                 if (m == 0) c = {{"type", "sphere"}, {"radius", T(U(8, 18))}};
                 else if (m == 1) c = {{"type", "torus"}, {"radius", T(U(12, 22))}, {"radius2", T(U(3, 9))}};
                 else if (m == 2) { c = {{"type", "gear"}, {"module", T(U(1, 2.5))}, {"teeth", T(10 + R(16))}, {"height", T(U(4, 12))}}; if (R(2)) c["bore"] = T(U(3, 6)); }
@@ -61,7 +68,7 @@ int main(int n, char** a) {
             else {
                 const int b = bodies[(size_t)R((int)bodies.size())]; const TopoDS_Shape q = before->bodies.at(b).shape; TopTools_IndexedMapOfShape F, E; TopExp::MapShapes(q, TopAbs_FACE, F); TopExp::MapShapes(q, TopAbs_EDGE, E); touched = b;
                 std::vector<int> flat, round; for (int i = 1; i <= F.Extent() && i < 400; ++i) { const FaceInfo f = faceInfo(q, i); if (f.area < 30) continue; if (f.kind == "plane") flat.push_back(i); else if (f.kind == "cylinder" || f.kind == "cone") round.push_back(i); }
-                auto any = [&](const std::vector<int>& l) { return l[(size_t)R((int)l.size())]; }; const int k = more && R(3) == 0 ? 25 + R(6) : R(25);
+                auto any = [&](const std::vector<int>& l) { return l[(size_t)R((int)l.size())]; }; const int k = paths && R(5) == 0 ? 31 + R(3) : more && R(3) == 0 ? 25 + R(6) : R(25);
                 auto draw = [&](int face, double size) {   // A sketch with a small shape or a text on a face
                     json g = {{"cmd", "sketch.begin"}, {"body", b}, {"face", face}}; if (R(2)) g["angle"] = T(R(360)); const int sk = run(g).value("sketch", 0); if (!sk) return 0; const double x = U(-2, 2), y = U(-2, 2);
                     const int m = R(5); if (m == 0) run({{"cmd", "sketch.add"}, {"kind", "text"}, {"points", {{x, y}}}, {"text", R(2) ? "B8" : "OK"}, {"height", T(size)}, {"radius", T(size)}}); else if (m == 1) run({{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{x, y}}}, {"radius", T(size / 2)}}); else if (m == 2) run({{"cmd", "sketch.add"}, {"kind", "polygon"}, {"points", {{x, y}, {x + size / 2, y}}}, {"sides", 3 + R(5)}});
@@ -113,6 +120,12 @@ int main(int n, char** a) {
                 }
                 else if (k == 29) { json e = json::array(); const int at = 1 + R(E.Extent()); for (int i = R(4); i >= 0; --i) if (at + i <= E.Extent()) e.push_back(at + i); c = {{"type", R(3) ? "fillet" : "chamfer"}, {"body", b}, {"edges", e}, {"radius", T(U(0.3, 3))}}; }
                 else if (k == 30 && !flat.empty()) { json f = {any(flat)}; if (const int g = any(flat); g != f[0]) f.push_back(g); c = {{"type", "shell"}, {"body", b}, {"faces", f}, {"thickness", T(U(0.8, 3))}}; sign = -1; }
+                else if (k == 31 || k == 32) {   // Copies of the last feature along a path, or at points
+                    const json st = s.state(); if (st["features"].empty()) continue; const int from = st["features"].back()["id"]; const int sk = run({{"cmd", "sketch.begin"}, {"plane", "XY"}}).value("sketch", 0); if (!sk) continue;
+                    if (k == 31) { run({{"cmd", "sketch.add"}, {"kind", R(2) ? "line" : "arc3"}, {"points", {{0, 0}, {U(10, 25), U(-10, 10)}, {U(-5, 5), U(15, 30)}}}}); } else for (int j = 2 + R(3); j > 0; --j) run({{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {{U(-20, 20), U(-20, 20)}}}});
+                    run({{"cmd", "sketch.close"}}); c = {{"type", k == 31 ? "path_pattern" : "point_pattern"}, {"body", b}, {"source", R(3) ? from : 0}, {k == 31 ? "path" : "sketch", sk}}; if (k == 31) c["count"] = T(2 + R(4));
+                }
+                else if (k == 33) { const int sk = run({{"cmd", "sketch.begin"}, {"plane", "XZ"}}).value("sketch", 0); const std::array<double, 6> z = bounds(q); run({{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{z[3] + U(0, 8), z[2] + 1}, {(z[0] + z[3]) / 2, z[5] + U(0, 8)}}}}); run({{"cmd", "sketch.close"}}); c = {{"type", "rib"}, {"body", b}, {"sketch", sk}, {"thickness", T(U(1, 4))}}; sign = 1; }
                 else continue;
                 c["cmd"] = "feature.add";
             }
@@ -125,8 +138,8 @@ int main(int n, char** a) {
                 if (!BRepCheck_Analyzer(b.shape).IsValid()) fault("body " + std::to_string(i) + " is not valid"); const double v = size(b.shape); if (!(v > 0)) fault("body " + std::to_string(i) + " has no volume");
                 double m = 0; auto& P = b.mesh->pos; auto at = [&](int j, int x) { return (double)P[3 * (size_t)j + (size_t)x]; };
                 for (size_t j = 0; j + 2 < b.mesh->tri.size(); j += 3) { const int x = b.mesh->tri[j], y = b.mesh->tri[j + 1], z = b.mesh->tri[j + 2]; m += (at(x, 0) * (at(y, 1) * at(z, 2) - at(y, 2) * at(z, 1)) - at(x, 1) * (at(y, 0) * at(z, 2) - at(y, 2) * at(z, 0)) + at(x, 2) * (at(y, 0) * at(z, 1) - at(y, 1) * at(z, 0))) / 6; }
-                GProp_GProps g; BRepGProp::SurfaceProperties(b.shape, g);   // A thin solid can have a larger difference.
-                if (std::fabs(m - v) > std::max(0.03 * v + 0.5, 0.02 * g.Mass())) fault("body " + std::to_string(i) + ": the triangles have the volume " + std::to_string(m) + ", and the solid " + std::to_string(v));
+                GProp_GProps g; BRepGProp::SurfaceProperties(b.shape, g);   // A thin solid or a spring can have a larger difference.
+                if (std::fabs(m - v) > std::max((paths ? 0.05 : 0.03) * v + 0.5, 0.02 * g.Mass())) fault("body " + std::to_string(i) + ": the triangles have the volume " + std::to_string(m) + ", and the solid " + std::to_string(v));
                 if (i == touched && sign) if (auto o = v0.find(i); o != v0.end() && (v - o->second) * sign < -1e-4 * v) fault("the volume changed in the incorrect direction: " + std::to_string(o->second) + " " + std::to_string(v));
                 for (auto& [j, o] : v0) if (j == i && sign && j != touched && std::fabs(o - v) > 1e-4 * (1 + o)) fault("a different solid changed");
             }

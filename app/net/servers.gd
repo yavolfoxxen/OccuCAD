@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # The saved servers and their folders: SFTP, SSH shell, FTP, FTPS and Samba. The library VrNet does the connection (docs/NETWORK.md).
-# The passwords are in the private folder of the app. They do not go into the log.
+# The app saves a password only if the user asks for it, with a key of the Android Keystore. Passwords do not go into the log.
 extends RefCounted
 
 const U := preload("res://vr/util.gd")
@@ -9,7 +9,8 @@ const UploadServer := preload("upload_server.gd")
 const TYPES := {"smb": "Samba, Windows", "sftp": "SFTP", "shell": "SSH shell", "ftps": "FTP with TLS", "ftp": "FTP"}
 const PORTS := {"smb": 445, "sftp": 22, "shell": 22, "ftps": 21, "ftp": 21}
 const FIELDS := {"name": "Name", "type": "Type", "host": "Address", "port": "Port", "user": "User name", "password": "Password"}
-const BUTTONS := ["net_add", "net_open", "net_edit", "net_set", "net_clear", "net_delete", "net_dir", "net_get", "net_up", "net_stop"]
+const SAVED := ["name", "type", "host", "port", "user", "secret", "key", "path"]   # "secret": the encrypted password. "password" stays only in the memory.
+const BUTTONS := ["net_add", "net_open", "net_edit", "net_set", "net_clear", "net_delete", "net_dir", "net_get", "net_up", "net_stop", "net_keep"]
 const AFTER := 60000   # Milliseconds. The connection stays for this time after the user closes the table.
 const TEMP := "server_%d.part"
 
@@ -17,6 +18,8 @@ var ui: Node3D
 var network: RefCounted        # network.gd
 var file := "user://servers.cfg"
 var list: Array[Dictionary] = []
+var seal := _seal              # The tests replace these two functions, because a PC has no Android Keystore.
+var unseal := _unseal
 var _net: RefCounted           # VrNet. Its thread starts with the first connection.
 var _edit := -1                # Index of the server in the table "server"
 var _now := -1                 # Index of the open server
@@ -40,8 +43,8 @@ func setup() -> void:
 	if c.load(file) != OK:
 		return
 	for s in c.get_sections():
-		var d := {}
-		for k: String in ["name", "type", "host", "port", "user", "password", "key", "path"]:
+		var d := {"password": ""}
+		for k: String in SAVED:
 			d[k] = c.get_value(s, k, 0 if k == "port" else "")
 		if TYPES.has(d["type"]):
 			list.append(d)
@@ -49,7 +52,7 @@ func setup() -> void:
 func _save() -> void:
 	var c := ConfigFile.new()
 	for i in list.size():
-		for k: String in list[i]:
+		for k: String in SAVED:
 			c.set_value("server_%d" % i, k, list[i][k])
 	if c.save(file) != OK:
 		ui.toast("The app cannot save the server.", true)
@@ -86,14 +89,17 @@ func server_rows() -> Array:
 		elif k == "port" and int(s[k]) == 0:
 			t = "%d (usual)" % PORTS[s["type"]]
 		elif k == "password":
-			t = "••••••" if t != "" else "Ask each time" if s["user"] != "" else ""
+			t = "•••••• saved" if s["secret"] != "" else "•••••• until the app closes" if t != "" else "Ask each time" if s["user"] != "" else ""
 		elif k == "user" and t == "":
 			t = "No name (guest)"
 		var row := [{"text": FIELDS[k], "w": 0.28, "col": U.C_DIM}, {"id": "net_set:" + k, "text": t, "w": 0.72}]
-		if k in ["user", "password"] and str(s[k]) != "" or k == "port" and int(s[k]) != 0:
+		if k == "user" and s["user"] != "" or k == "password" and (s["password"] != "" or s["secret"] != "") or k == "port" and int(s[k]) != 0:
 			row[1]["w"] = 0.52
 			row.append({"id": "net_clear:" + k, "text": "Clear", "w": 0.2, "align": 1})
 		out.append(row)
+	if s["user"] != "":
+		var on: bool = s["secret"] != ""
+		out.append([{"text": "Save the password", "w": 0.7, "col": U.C_DIM}, {"id": "net_keep:%d" % _edit, "text": "On" if on else "Off", "w": 0.3, "align": 1, "bg": Color("20734a") if on else U.C_KEY}])
 	if s["type"] == "ftp":
 		out.append([{"text": "No encryption: others can read the password.", "w": 1.0, "col": U.C_ACCENT}])
 	return ["Server: " + _name(s), out, [back, {"id": "net_delete", "text": "Delete", "w": 0.3, "align": 1, "bg": Color("4a3340")},
@@ -109,6 +115,8 @@ func folder_rows() -> Array:
 		out.append([{"text": t, "w": 0.75, "col": U.C_ACCENT}, {"text": "%d %%" % int(p * 100.0) if p >= 0.0 else "...", "w": 0.25, "align": 1, "col": U.C_ACCENT}])
 	elif _want != "":
 		out.append([{"text": "The app reads the folder. Wait.", "w": 1.0, "col": U.C_ACCENT}])
+	if _now >= 0 and _now < list.size() and _want == "" and list[_now]["password"] != "" and list[_now]["secret"] == "" and not _no_keep:
+		out.append([{"text": "Save the password of this server?", "w": 0.7}, {"id": "net_keep:%d" % _now, "text": "Save", "w": 0.3, "align": 1, "bg": Color("20734a")}])
 	if _now >= 0 and _path != "/":
 		out.append([{"id": "net_up", "text": "Folder above", "w": 1.0}])
 	for i in _items.size():
@@ -133,7 +141,7 @@ func folder_rows() -> Array:
 func press(k: String, a: String) -> void:
 	match k:
 		"net_add":
-			list.append({"name": "", "type": "smb", "host": "", "port": 0, "user": "", "password": "", "key": "", "path": ""})
+			list.append({"name": "", "type": "smb", "host": "", "port": 0, "user": "", "password": "", "secret": "", "key": "", "path": ""})
 			_edit = list.size() - 1
 			ui._show_table("server", false)
 			_ask_field("host")
@@ -154,10 +162,43 @@ func press(k: String, a: String) -> void:
 			_go(_path.trim_suffix("/").get_base_dir())
 		"net_get":
 			_get_file(_items[int(a)])
+		"net_keep":
+			_keep(int(a))
 		"net_stop":
 			_forget()
 			_net.exec({"cmd": "stop"})
 			ui._show_table("folder", false)
+
+## Saves the password with encryption, or removes the saved password.
+func _keep(i: int) -> void:
+	var s := list[i]
+	var kind: String = ui._table_kind
+	if s["secret"] != "":
+		s["password"] = unseal.call(s["secret"])
+		s["secret"] = ""
+	elif s["password"] == "":
+		ui.ask_text("Password of %s" % _name(s), "", func(p: String) -> void:
+			s["password"] = p
+			if p != "":
+				_keep(i))
+		ui.keypad.shift = false
+		ui.keypad.refresh_keys()
+		return
+	else:
+		s["secret"] = seal.call(s["password"])
+		if s["secret"] == "":
+			_no_keep = true
+			ui.toast("This device cannot encrypt the password, so the app does not save it.", true)
+	_save()
+	ui._show_table(kind, false)
+
+func _seal(text: String) -> String:
+	var n := node()
+	return Marshalls.raw_to_base64(n.seal(text.to_utf8_buffer())) if n != null else ""
+
+func _unseal(text: String) -> String:
+	var n := node()
+	return (n.unseal(Marshalls.base64_to_raw(text)) as PackedByteArray).get_string_from_utf8() if n != null else ""
 
 func _ask_field(k: String) -> void:
 	var s := list[_edit]
@@ -177,8 +218,15 @@ func _ask_field(k: String) -> void:
 
 func _change(k: String, v: Variant) -> void:
 	var s := list[_edit]
-	if s[k] != v:
+	if k == "password" and s["secret"] != "":   # The switch stays on for a new password.
+		s["secret"] = seal.call(v) if v != "" else ""
+		s["password"] = "" if s["secret"] != "" else v
+		_save()
+	elif s[k] != v:
 		s[k] = v
+		if k in ["host", "user"]:   # A password must not go to a different server.
+			s["password"] = ""
+			s["secret"] = ""
 		if k in ["type", "host", "port"]:   # This is possibly a different server.
 			s["key"] = ""
 			s["path"] = ""
@@ -199,13 +247,23 @@ func _delete() -> void:
 			_save()
 			ui._show_table("network", false), Color("7a2f3a")]])
 
-func _open(i: int, password := "") -> void:
+func _open(i: int) -> void:
 	var s := list[i]
 	if s["host"] == "":
 		press("net_edit", str(i))
 		return
-	if s["user"] != "" and s["password"] == "" and password == "":
-		ui.ask_text("Password of %s" % _name(s), "", func(p: String) -> void: _open(i, p))
+	var password: String = s["password"]
+	if password == "" and s["secret"] != "":
+		password = unseal.call(s["secret"])
+		if password == "":
+			s["secret"] = ""
+			_save()
+			ui.toast("The app cannot read the saved password. Type it again.", true)
+	if s["user"] != "" and password == "":
+		ui.ask_text("Password of %s" % _name(s), "", func(p: String) -> void:
+			s["password"] = p
+			if p != "":
+				_open(i))
 		ui.keypad.shift = false
 		ui.keypad.refresh_keys()
 		return
@@ -218,11 +276,10 @@ func _open(i: int, password := "") -> void:
 	_path = "/"
 	_want = "/"
 	_ready = {}
-	_send({"cmd": "open", "type": s["type"], "host": s["host"], "port": int(s["port"]), "user": s["user"], "password": s["password"] if password == "" else password, "key": s["key"]})
-	_given = password
+	_send({"cmd": "open", "type": s["type"], "host": s["host"], "port": int(s["port"]), "user": s["user"], "password": password, "key": s["key"]})
 	ui._show_table("folder", ui._table_kind != "folder")
 
-var _given := ""   # A password that the app does not save. It is only for the question about the key.
+var _no_keep := false   # The device cannot encrypt a password.
 
 func _send(c: Dictionary) -> int:
 	_number += 1
@@ -258,7 +315,6 @@ func close() -> void:
 	_forget()
 	_now = -1
 	_items = []
-	_given = ""
 	if _net != null:
 		_net.exec({"cmd": "close"})
 
@@ -341,17 +397,18 @@ func _take(path: String, temp: String) -> void:
 func _failed(error: String) -> void:
 	var i := _now
 	close()
+	if "password is not correct" in error:   # The app asks again.
+		list[i]["password"] = ""
 	ui.message("The connection did not work", "%s: %s." % [_name(list[i]), error], [["Edit the server", press.bind("net_edit", str(i)), Color("20734a")], ["Try again", _open.bind(i)], ["Close", func() -> void: ui.table.visible = false]])
 
 func _ask_key(key: String) -> void:
 	var i := _now
 	var s := list[i]
-	var given := _given
 	close()
 	var yes := func() -> void:
 		s["key"] = key
 		_save()
-		_open(i, given)
+		_open(i)
 	var no := func() -> void: ui._show_table("network", false)
 	if s["key"] == "":
 		ui.message("This server is new", "The app connects to \"%s\" for the first time. Its fingerprint is %s. If you are in your own network, this is usually correct. The app did not send the password." % [_name(s), key], [["Trust this server", yes, Color("20734a")], ["Cancel", no]])

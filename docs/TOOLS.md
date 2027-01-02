@@ -276,7 +276,7 @@ The copies join the solid. To make a new solid from them, move the thumbstick up
 | Copy to Download | Copies an exported file or a saved part to `Download/OccuCAD`, so that the browser of the headset can send it. | Push "Copy to Download" after an export. For a saved part, push "More" in the Files panel. | |
 | Export again | Makes the last export again, and copies it to Download. | Open the table "Export". Push the first button, for example "3MF again". It shows after the first copy to Download. | |
 | From Download | Brings a part, a CAD file or a scan from the folder Download into the app. | Files panel: "Import", then "From Download". Select the file. | |
-| From network | Gets a part, a CAD file, a picture or a scan from a PC or a phone in the same network. The headset makes a page for the browser of the other device. | Files panel: "Import", then "From network". Push "Start the page". Type the address in the other browser, and then the code. | |
+| From network | Gets a part, a CAD file, a picture or a scan from a PC or a phone in the same network. The headset makes a page for a browser, or an SFTP server. Both are off until you set your own user name and password. | Files panel: "Import", then "From network", then "This headset". Set a switch to "On". | |
 | Servers | Gets files from a server with SFTP, an SSH shell, FTP, FTP with TLS, Samba or Windows. | Files panel: "Import", then "From network". Push "Add a server" and type its address. Push "Connect", select a folder, and push the name of a file. | |
 | See a value before OK | Shows the new size in the model while the number pad is open. | Type a size of a finished feature or the value of a variable, or move the thumbstick up or down. Push OK or "Cancel". | |
 | Lessons | Shows five short lessons: a first part, holes and fillets, a scan, a sculpture, and a file for a 3D printer. The app keeps your part safe. | Push the menu button, then "Lessons: 2 to 5 minutes each". Or push "Lessons" on the hand panel when the part is empty. | "lessons", "lesson", "tutorial", "show me how" |
@@ -383,7 +383,7 @@ In the part, say "delete sculpture" or "edit sculpture".
 
 ## Tools for a mesh
 
-These tools are on the wheel while you edit a mesh. To start, select "Mesh" in the part. Pull the trigger to select a point, an edge or a face. Pull and hold the trigger to move the selection. Move the thumbstick left or right to change between points, edges and faces. While you move the selection, the same thumbstick movement permits only one direction. Push the thumbstick in to type the value. X and Y are undo and redo of the part.
+These tools are on the wheel while you edit a mesh. To start, select "Mesh" in the part. Pull the trigger to select a point, an edge or a face. Pull and hold the trigger to move the selection. Pull the trigger two times quickly to select the loop through the element. Move the thumbstick left or right to change between points, edges and faces. While you move the selection, the same thumbstick movement permits only one direction. Push the thumbstick in to type the value. X and Y are undo and redo of the part.
 
 | Tool | What it does | Wheel | Say |
 |---|---|---|---|
@@ -397,14 +397,19 @@ These tools are on the wheel while you edit a mesh. To start, select "Mesh" in t
 | Dissolve | Removes the selected elements, but keeps the surface. The adjacent faces become one face. | Shape > Dissolve | "dissolve" |
 | Connect points | Makes an edge between two selected points of the same face. | Shape > Connect points | "connect points", "connect" |
 | Loop cut | Makes a new edge around the full mesh. Point to an edge and pull the trigger. Move the thumbstick up or down for the number of cuts. Hold A for the middle. | Cut > Loop cut | "loop cut", "edge loop" |
-| Cut with plane | Makes new edges where a plane goes through the mesh. The plane is at the pointer and turns with your hand. Hold A for a main direction. | Cut > Cut with plane | "cut with plane", "knife", "cut" |
+| Knife | Cuts faces from point to point. Pull the trigger at an edge or a point, and then at the next one of the same face. Hold A for the middle of the edge. B starts at a different point. | Cut > Knife | "knife", "cut by hand", "cut from point to point" |
+| Cut with plane | Makes new edges where a plane goes through the mesh. The plane is at the pointer and turns with your hand. Hold A for a main direction. | Cut > Cut with plane | "cut with plane", "slice", "cut" |
 | Add points | Adds a point on the edge or at the position of the pointer. Then use Fill to make a face from the points. | Cut > Add points | "add points", "add point", "new point" |
+| Point in face | Adds a point in the middle of each selected face, with triangles around it. Then move the point for a pyramid. | Cut > Point in face | "point in face", "poke", "add middle point" |
+| Make triangles | Divides the selected faces into triangles. Without selected faces, it divides all faces. | Cut > Make triangles | "make triangles", "triangulate" |
+| Slide | Moves points along their edges, or a line of edges between its two sides. The surface keeps its shape if it is flat there. Move your hand, and pull the trigger to accept it. Hold A for steps of 10 %. Push the thumbstick in to type the part of the edge in percent. | Move > Slide | "slide", "edge slide", "vertex slide", "slide edge", "slide points" |
 | Turn elements | Turns the selection about its middle. The selection follows your hand. Move the thumbstick left or right for one axis. | Move > Turn elements | "turn elements", "turn", "rotate" |
-| Scale elements | Changes the size of the selection. Move your hand up or down. Move the thumbstick left or right for one direction. | Move > Scale elements | "scale elements", "scale", "resize" |
+| Scale elements | Changes the size of the selection. Move your hand up or down. Move the thumbstick left or right for one direction. In one direction, you can type 0 % to make the selection flat. | Move > Scale elements | "scale elements", "scale", "resize" |
 | Move by distance | Moves the selection by an exact distance in X, Y and Z. | Move > Move by distance | "move by distance", "move" |
 | Copy elements | Makes a copy of the selection in the same mesh. | Move > Copy elements | "copy elements", "duplicate", "copy" |
 | Soft movement | The points near the selection also move, but less. Move the thumbstick up or down for the radius. Select it again to stop. | Move > Soft movement | "soft movement", "proportional editing", "soft" |
-| Make flat | Moves the selected points to one plane. | Move > Make flat | "make flat", "flat" |
+| Make circle | Puts the border of the selected faces, or a closed line of edges, on a circle. You type the radius. | Move > Align > Make circle | "make circle", "circle", "make round" |
+| Make flat | Moves the selected points to one plane. | Move > Align > Make flat | "make flat", "flat" |
 | Relax | Makes the distances between the selected points more equal. Select it many times for more effect. | Move > Relax | "relax" |
 | Finish mesh | Closes the mesh tools. The mesh stays in the part. | Finish mesh | "finish mesh", "finish", "done" |
 | Smooth surface | Shows and calculates a round surface from the mesh. Select it again for a finer level. After level 3 the mesh has flat faces again. | Surface > Smooth surface | "smooth surface", "smooth", "round surface" |
@@ -424,12 +429,17 @@ These tools are on the wheel while you edit a mesh. To start, select "Mesh" in t
 | Edges | The pointer selects edges. | Select > Type > Edges | "edges", "edge" |
 | Faces | The pointer selects faces. | Select > Type > Faces | "faces", "face", "polygons" |
 | Select all | Selects the full mesh. Select it again to select nothing. | Select > Select all | "select all" |
-| Select loop | Selects the line of edges that continues from the selected edge. With two adjacent faces, it selects the row of faces. | Select > Select loop | "select loop", "loop" |
+| Select loop | Selects the line of edges that continues from the selected edge. It also operates with two adjacent points, and with two adjacent faces for the row of faces. Two quick pulls of the trigger on an element do the same. | Select > Select loop | "select loop", "loop", "select loop of points" |
 | Select ring | Selects the edges that are opposite each other around the mesh. | Select > Select ring | "select ring", "ring" |
 | Select connected | Selects all elements that are connected to the selection. | Select > Select connected | "select connected" |
 | Select more | Adds the adjacent elements to the selection. | Select > Select more | "select more" |
 | Select less | Removes the elements at the border of the selection. | Select > Select less | "select less" |
-| Invert selection | Selects all elements that were not selected. | Select > Invert selection | "invert selection" |
+| Invert selection | Selects all elements that were not selected. | Select > More > Invert selection | "invert selection" |
+| Select path | Selects the shortest way between the last two elements that you selected. Select one more element and use the tool again to continue. | Select > More > Select path | "select path", "path", "shortest path" |
+| Select flat area | Selects all connected faces that have the direction of the selected face. | Select > More > Select flat area | "select flat area", "flat area" |
+| Select border | Selects the edges around the selected faces. | Select > More > Select border | "select border", "border" |
+| Select corner edges | Selects all edges where the surface has an angle of more than 30 degrees. | Select > More > Select corner edges | "select corner edges", "corner edges", "select sharp edges" |
+| Select with ball | Selects all elements that a ball at the pointer touches. Hold the trigger and move. Hold A also to remove elements. Move the thumbstick up or down for the size. | Select > More > Select with ball | "select with ball", "ball", "circle select" |
 
 ## Tools for the print plate
 

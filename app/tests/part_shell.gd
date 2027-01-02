@@ -73,6 +73,7 @@ class Keypad:
 
 var cad: Node
 var state := {}
+var active := 0   # No open sketch
 var part := PartEditor.new()
 var model := Node3D.new()
 var section := Section.new()
@@ -115,6 +116,9 @@ func _show_table(_kind: String, _place: bool = true) -> void:
 	pass
 
 func show_info(_at: Variant, _info: String, _snap: String) -> void:
+	pass
+
+func fit() -> void:
 	pass
 
 ## A fixed point at the side of the part
