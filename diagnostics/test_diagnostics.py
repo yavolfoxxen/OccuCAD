@@ -186,6 +186,11 @@ class Analysis(unittest.TestCase):
         self.assertIn("The start of the mode clay stopped the picture for 1.5 s at 2027-01-01 10:00:00.", r["problems"])
         self.assertIn("| clay | 2027-01-01 10:00:00 | 10:05:00 | 1500 |  |", analyze.summary(r))
 
+    def test_stop_of_the_picture(self):
+        text = "2027-01-01T10:00:00  Command: sketch.close\n2027-01-01T10:00:03  The picture stopped for 1329 ms. Open: part, button texts\n"
+        out = analyze.summary(analyze.examine({"app-log.txt": text}))
+        self.assertIn("| 2027-01-01 10:00:03 | 1329 | part, button texts | sketch.close |", out)
+
     def test_clay_triangles(self):
         text = ("2027-01-01T10:00:00  Mode clay: start\n2027-01-01T10:00:03  Start of mode clay: longest frame 159 ms, 1.4 s after the start\n"
                 "2027-01-01T10:00:09  Clay: 588588 triangles with a step of 0.40 mm, 245496 triangles in the view\n"
