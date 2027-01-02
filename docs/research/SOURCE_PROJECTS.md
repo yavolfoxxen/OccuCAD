@@ -52,6 +52,9 @@ The voice module has its own sound feature code and its own decoder. The voice t
 |---|---|---|---|---|
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | 1.28.2 | MIT. It contains parts with other licenses. | `libonnxruntime.so` for arm64, from the sherpa-onnx 2.0.4 Android package | Include `ONNX-Runtime-MIT.txt` and `ONNX-Runtime-ThirdPartyNotices.txt`. |
 | Speech model `sherpa-onnx-zipformer-small-en-2023-06-26` | 2023-06-26 | Apache-2.0 | English speech to text | Include `Apache-2.0.txt`. Name the model and its training data in the "About" panel. |
+| [fastText word vectors](https://fasttext.cc/docs/en/english-vectors.html) `wiki-news-300d-1M` | 2018 | CC BY-SA 3.0 | 20,000 words, changed by our training, in `app/voice/model/meaning.bin` | Name the source, the license and the change in the "About" panel. Our changed file keeps the license CC BY-SA 3.0. |
+
+Do not use all-MiniLM-L6-v2 for the meaning of sentences. Its license is Apache-2.0, but its training data contains MS MARCO, whose [terms](https://github.com/microsoft/msmarco/blob/master/Notice.md) permit only non-commercial research. Note B gives the reason.
 
 If a person copies code from sherpa-onnx or its libraries into the decoder, add that project to this record first. The license is Apache-2.0.
 
@@ -111,6 +114,19 @@ This part goes into our library `liboccuclay.so` as static code. OpenCASCADE is 
 **Parts in Manifold.** `svd.h` has the MIT license (wi-re). `disjoint_sets.h` has a license with the text of zlib (Wenzel Jakob). Parts of `linalg.h` (Sterling Orsten) and `quickhull` (Antti Kuukka) are in the public domain. We build Manifold without `CROSS_SECTION` and without threads, so Clipper2 and TBB are not in the app.
 
 The ideas for the brushes come from Adobe Medium and Shapelab. We used no code from them.
+
+### Network module
+
+These parts go into our library `liboccunet.so` as static code.
+
+| Project | Version | License | Use | Duties |
+|---|---|---|---|---|
+| [libsmb2](https://github.com/sahlberg/libsmb2) | 7.0.0 | LGPL-2.1-or-later. `md4c.c` has the license of RSA Data Security. Some files are in the public domain or from RFC 4634. | Samba and Windows folders. We do not build `libdcerpc`. | Obey the LGPL steps. Include `libsmb2-notices.txt`. |
+| [libssh2](https://github.com/libssh2/libssh2) | commit 6924c5e8 (2027-01-02) | BSD-3-Clause. Some files are MIT or in the public domain. | SFTP and the SSH shell | Include `libssh2-notices.txt`. Use the next release when it is available: version 1.11.1 has known security faults. |
+| [curl](https://github.com/curl/curl) | 8.24.0 | curl (similar to MIT). Two files are ISC. | FTP and FTPS. All other protocols are off. | Include `curl-notices.txt`. |
+| [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) | 3.6.8 | Apache-2.0 or GPL-2.0-or-later. We select Apache-2.0. | The encryption of SSH and TLS | Include `Apache-2.0.txt` and `MbedTLS-notice.txt`. |
+
+We do not change their files. The library contains Apache-2.0 code, so it uses version 3 of the LGPL, the same as the library with laz-perf. Look for new versions before each release, because these parts read data from the network.
 
 ## 4. Permitted, not in use
 

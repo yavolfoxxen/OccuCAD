@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The class that Godot uses. All the slow work is on one second thread.
 #pragma once
+#include "meaning.h"
 #include "understand.h"
 #include <atomic>
 #include <condition_variable>
@@ -25,18 +26,19 @@ public:
     // `last` is false for a request that gives an early result. The engine ignores such a request when it is busy.
     void request(int id, const godot::String& mode, const godot::PackedFloat32Array& samples, int rate, bool last);
     void clear();  // Removes the requests that did not start.
-    // Gives the next result, or an empty Dictionary. Fields: id, last, ok, words, heard (the words without a list), text, command, name, expr, expr2, expr3, sizes, ms, loss.
+    // Gives the next result, or an empty Dictionary. Fields: id, last, ok, words, heard (the words without a list), text, command, name, expr, expr2, expr3, sizes, ms, loss, near (tool -> similarity, only for refused words).
     godot::Dictionary take_result();
 protected:
     static void _bind_methods();
 private:
     struct Job { int id; occuvoice::Mode mode; std::vector<float> samples; int rate; bool last; };
-    struct Answer { int id; bool last; occuvoice::Understood u; double ms, loss; std::string heard; };
+    struct Answer { int id; bool last; occuvoice::Understood u; double ms, loss; std::string heard; std::map<std::string, float> near; };
     void run(godot::String folder, int threads);
     void readWords();
     occuvoice::Grammar& list(occuvoice::Recognizer& r, occuvoice::Mode mode);
     void prepare(occuvoice::Recognizer& r);
     void answer(occuvoice::Recognizer& r, Job job);
+    std::map<std::string, float> nearest(const std::string& words);
     std::thread worker_;
     mutable std::mutex lock_;
     std::condition_variable wake_;
@@ -52,5 +54,7 @@ private:
     bool old_[7] = {};  // The list used old words.
     std::vector<std::string> used_variables_;
     occuvoice::Commands used_commands_;
+    std::unique_ptr<occuvoice::Meaning> meaning_;  // The first refused words load it.
+    godot::String folder_;
     bool lists_ready_ = false;  // All lists agree with the used words.
 };

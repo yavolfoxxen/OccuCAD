@@ -478,6 +478,11 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 - The upload page is our own code in GDScript (`app/net/upload_server.gd`). A library is not necessary for it, and the thread of the server does not stop the picture.
 - HTTPS is not possible without a warning in the browser, because no authority gives a certificate for a local address. Thus the page uses HTTP. The code prevents use by other persons, but it does not hide the data.
 - The server accepts only local addresses, and 10 incorrect codes from one address. It is active only after the user starts it.
+- The library for servers (`net/`) uses libssh2, libcurl, libsmb2 and Mbed TLS. libcurl also knows SFTP and SMB, but only SMB 1, and it cannot show a folder through a shell. Thus it does only FTP. The program Samba has the GPL-3.0, so we do not use its code.
+- A server at home has no public certificate. Thus the app shows the fingerprint of an SSH or FTPS server at the first connection, and remembers it. If the fingerprint changes, the app tells the user before it sends the password.
+- With a user name, each SMB message must have a signature. Thus a different computer cannot change the data.
+- The passwords are in `user://servers.cfg`, in the private folder of the app. Other apps cannot read it. The file has no encryption, because the key would be in the same place. The log does not contain the servers.
+- A command that waits for a server examines the stop signal each 0.1 s. Thus the app can close at all times. Only the search for a name can need more time.
 - The app has the permission `INTERNET`, because Android needs it for each network connection. The app opens no connection without a command of the user.
 
 ## Known limits

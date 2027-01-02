@@ -6,7 +6,7 @@ OccuCAD is a parametric CAD app for the Meta Quest 2. It runs on the headset. A 
 
 You draw sketches in 3D space, add constraints and named variables, and make solid parts.
 
-**Status:** version 0.26.0 has sketches, solids, sculptures of digital clay, mesh editing, voice entry, measurements, scans, and import and export of files (STEP, IGES, BREP, STL, 3MF, OBJ, PLY and DXF; GLB only for export; SVG only for import). The automatic tests pass on a PC. No headset test is complete.
+**Status:** version 0.27.0 has sketches, solids, sculptures of digital clay, mesh editing, voice entry, measurements, scans, and import and export of files (STEP, IGES, BREP, STL, 3MF, OBJ, PLY and DXF; GLB only for export; SVG only for import). The automatic tests pass on a PC. No headset test is complete.
 
 ## Contents
 
@@ -19,6 +19,7 @@ You draw sketches in 3D space, add constraints and named variables, and make sol
 | [docs/POINT_CLOUDS.md](docs/POINT_CLOUDS.md) | Files and commands of the point cloud module |
 | [docs/SCULPTING.md](docs/SCULPTING.md) | Commands of the sculpt module, and the final combination of clay and solids |
 | [docs/PHOTOS.md](docs/PHOTOS.md) | Commands and limits of the measures in photos |
+| [docs/NETWORK.md](docs/NETWORK.md) | Commands and limits of the files from the network |
 | [docs/MESH_EDITING.md](docs/MESH_EDITING.md) | Commands and limits of the mesh tools |
 | [app/vr/README.md](app/vr/README.md) | Controls and the VR interface |
 | [app/voice/README.md](app/voice/README.md) | Voice entry |

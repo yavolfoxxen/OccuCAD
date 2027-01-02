@@ -71,7 +71,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 - **View cube.** `view_cube.gd` has the functions `hit`, `point` and `press`, the same as a panel. `turn_for()` calculates the direction of the model.
 - **Marked feature.** `marked` in `part_editor.gd` is the feature of the row below the pointer. `_faces_of()` in `part_draw.gd` asks the core one time for each face, and keeps the result until the solid changes.
 - **Look of a solid.** `look()` in `part_display.gd` reads `solids` from the state: name, color, `hidden` and `print_face`. `_paint()` gives each color its own material. `bodies[id]["solid"]` is false for a hidden solid, so all functions of the pointer ignore it. `full` is true if the solid has a mesh.
-- **Files from the network.** The folder `app/net/` has the upload page (`upload_server.gd`, `upload_page.html`) and its table (`network.gd`). `tests/upload_test.gd` sends files to the server directly.
+- **Files from the network.** The folder `app/net/` has the upload page, the saved servers and their tables. See `docs/NETWORK.md`. `tests/upload_test.gd` sends files to the server directly.
 - **Files without a cable.** `transfer.gd` copies files to and from the folder Download in a different thread. Android 11 or later lets the app write its own files there without a permission. To read a file of a different app, `pick()` opens the file selector of Android through Godot, and the answer is a `content://` address. On a Quest, the answer can be late or not there, so `resumed()` starts a time limit. In the tests, `folder` is a normal folder and `show_selector` is a false selector.
 - **Text.** `letters.gd` gets the contours from the font of Godot and gives the core lines and quadratic curves. A text is a line (the base line) with `outline` in the state. The height of the letters is a `distance` on the base line: `(height)*ratio`. `formula()` in `sketch_view.gd` separates the height from the ratio, and does the same for the angle between two lines.
 - **Empty places on a wheel.** `""` in a wheel is an empty place, and the nearest item uses it. Thus a new item does not change the directions of the other items.
@@ -120,7 +120,7 @@ The first hand draws. The second hand holds the model. The first hand is the rig
 | `actions.gd` | All commands: name, icon, wheels, spoken words |
 | `voice_commands.gd` | What the app does with the spoken words: it starts a tool, or it puts a number or a name in a field. Other files call `ui.voice_command()` |
 | `voice_training.gd` | The voice training: its words, its panel, and the rules for a learned text |
-| `voice_guess.gd` | "Did you mean...?": finds the tools with the nearest meaning for words that the app refused |
+| `voice_guess.gd` | "Did you mean...?": finds the tools with the nearest meaning for words that the app refused. It uses `voice.near` from the voice library, and it compares the words if the model does not know the tools. |
 | `voice_fields.gd` | Finds the number that a spoken number changes |
 | `hints.gd`, `advice.gd` | One sentence for each tool, what a dim tool needs, and what to do after an error |
 | `my_tools.gd` | The favorites and the last used tools of each mode |
