@@ -117,6 +117,35 @@ On 2027-01-01, we compared version 0.10.0 with more parts of FreeCAD (Assembly, 
 - **Paint and textures (Medium, Shapelab, Blender):** most 3D printers use one color for each part.
 - **Files to a PC through the local network:** the app would need the permission for the network, which it does not have now. This is a decision for the project owner.
 
+## Fourth list: sketch tools of CATIA, Pro/ENGINEER and Inventor
+
+Date: 2027-01-02. We compared our sketch tools (`docs/TOOLS.md` after version 0.27.0) with the sketchers of CATIA V5, Pro/ENGINEER Wildfire ("Pro/E") and Inventor. We read their help pages and lessons. We did not use the programs. They are commercial, so we take ideas only. The links are in the issues.
+
+| # | Function | Why it helps | Idea from | Code | State | Owner |
+|---|---|---|---|---|---|---|
+| 65 | Sketch: add the missing constraints and sizes automatically | A complete sketch does not change its shape when a size changes. In VR, each dimension needs a selection and a number. This function does most of this work in one step, also for SVG and DXF files and for shapes from a picture. | Inventor, CATIA, Pro/E | FreeCAD for constraints, our own for sizes | [Issue 596](https://github.com/yavolfoxxen/OccuCAD/issues/596) | Core, VR |
+| 66 | Sketch: show all sizes in one table, and change many at the same time | The first sketch is usually drawn with approximate sizes. With one table, the user says all the correct sizes one after the other. The table also finds a dimension that is difficult to point at. | Pro/E, CATIA | Our own | [Issue 597](https://github.com/yavolfoxxen/OccuCAD/issues/597) | Core, VR |
+| 67 | Dimension: edge of a circle to a line or a circle, arc length and arc angle | The wall between a hole and an edge is a usual size for printed parts. Now the user must add a point or calculate with the radius. The length of an arc is necessary for a strip or a belt. | Inventor, CATIA | planegcs (in the app), a part is our own | [Issue 598](https://github.com/yavolfoxxen/OccuCAD/issues/598) | Core, VR |
+| 68 | Dimension: diameter to an axis, for a shape that turns | Shafts, knobs, wheels and bottles all need this. A diameter without the division by two prevents errors. | Pro/E, CATIA | Our own | [Issue 599](https://github.com/yavolfoxxen/OccuCAD/issues/599) | Core, VR |
+| 69 | Draw a circle or an arc that touches two or three curves, and a line that touches two circles | This is the quickest way to draw a belt around two wheels, a round part in a corner, and a link between two circles. | CATIA, Pro/E | OpenCASCADE (in the app) | [Issue 600](https://github.com/yavolfoxxen/OccuCAD/issues/600) | Core, VR |
+| 70 | Pull a sketch although its sizes hold it | In VR, the hand is quicker than numbers for a first shape. The user sees the change in the solid immediately. | Inventor | Our own | [Issue 601](https://github.com/yavolfoxxen/OccuCAD/issues/601) | Core, VR |
+| 71 | Constraints for a full selection: same line, same centre, symmetric lines, equal distances | One step replaces many. The user does not have to know which smaller constraints to combine. | CATIA, Inventor | Our own | [Issue 602](https://github.com/yavolfoxxen/OccuCAD/issues/602) | Core, VR |
+| 72 | Draw a middle line, a line across a curve, and points at equal distances | A middle line gives the axis of a part and the mirror line. Points at equal distances along a curve give the positions of screws and lamps. | CATIA | OpenCASCADE (in the app), our own constraints | [Issue 603](https://github.com/yavolfoxxen/OccuCAD/issues/603) | Core, VR |
+| 73 | Connect two curve ends with a smooth curve | Handles, bottles and covers need smooth changes between lines and arcs. This is one step. | CATIA, Inventor | Our own | [Issue 604](https://github.com/yavolfoxxen/OccuCAD/issues/604) | Core, VR |
+| 74 | Keep own sketch shapes, and put them in a different sketch | Standard holes, for example for a USB socket, a switch or a fan, are the same in many parts. With a library, one shape needs a few seconds. | Pro/E, CATIA, Inventor | Our own | [Issue 605](https://github.com/yavolfoxxen/OccuCAD/issues/605) | Core, VR |
+| 75 | Examine the sketch: closed shapes in color, double lines, and very short lines | SVG and DXF files often contain double lines. The user cannot see them. A list with a correction removes the search. | Pro/E, CATIA | FreeCAD for short curves, our own for double curves | [Issue 606](https://github.com/yavolfoxxen/OccuCAD/issues/606) | Core, VR |
+| 76 | Sketch: area, length around a shape, and a size for this length | The length is necessary for a band, a seal, a wire or a belt. The area helps for a duct or a hole for air. | Inventor, Pro/E | OpenCASCADE (in the app), our own search | [Issue 607](https://github.com/yavolfoxxen/OccuCAD/issues/607) | Core, VR |
+| 77 | Trim many lines with one stroke | A stroke is easier than a point with a hand in the air, mainly while the user lies down. A grid of lines becomes clean in some seconds. | Pro/E | Our own | [Issue 608](https://github.com/yavolfoxxen/OccuCAD/issues/608) | Core, VR |
+| 78 | Text along an arc, a circle or a curve | Dials, medals, lids and wheels usually have round text. | Inventor, Pro/E | Our own | [Issue 609](https://github.com/yavolfoxxen/OccuCAD/issues/609) | Core, VR |
+| 79 | "Offset" for splines, ellipses and texts | A wall or a gap around a free shape, a logo or a text is usual for printed parts: covers, cookie cutters and letters with a border. | CATIA, Pro/E, Inventor | OpenCASCADE (in the app) | [Issue 610](https://github.com/yavolfoxxen/OccuCAD/issues/610) | Core, VR |
+| 80 | Move a size between two values, to see what changes | The user sees how a lever or a slider moves, and finds a value at which the sketch has no solution. It is also a quick way to select a good size by eye. | CATIA | Our own | [Issue 611](https://github.com/yavolfoxxen/OccuCAD/issues/611) | Core, VR |
+
+Not in the list:
+
+- Datums, switches for each type of snap, and the selection of model geometry in a sketch. Other work has these.
+- Parabola, hyperbola and a curve from a formula. A spline is sufficient for most printed parts.
+- The outline of a round solid as seen from the sketch plane (CATIA "silhouette edges"). It needs `TKHLR` of OpenCASCADE, which the app does not contain.
+
 ## Rules for comfort
 
 1. Trigger selects. Grip holds. A or X accepts. B or Y goes back. The thumbstick moves in menus. Source: [Meta controllers](https://developers.meta.com/horizon/design/controllers/).
