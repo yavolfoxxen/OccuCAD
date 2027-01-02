@@ -4171,6 +4171,18 @@ static void scalePostsTest() {
     const TopoDS_Shape was = s.wait()->bodies.at(b).shape; const double v = exactVolume(was);
     for (double x : {1.1, 0.9, 1.3, 2.0}) for (double z : {0.9, 1.2, 0.7}) { const TopoDS_Shape q = stretch(was, x, 1, z, gp_Pnt(0, 0, 0)); CHECK(BRepCheck_Analyzer(q).IsValid()); NEAR(exactVolume(q) / (v * x * z), 1, 1e-4); }
 }
+// A chamfer of an edge at the end of a thread. Before, OpenCASCADE stopped the program here.
+static void threadChamferTest() {
+    Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "9.44"}, {"height", "22.2"}, {"op", "new"}})["feature"]; noErrors(s);
+    const int k = ok(s, {{"cmd", "sketch.begin"}, {"body", b}, {"face", 3}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0.84, 1.56}}}, {"radius", "2.57"}}); ok(s, {{"cmd", "sketch.close"}});
+    ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"body", b}, {"sketch", k}, {"length", "5"}, {"op", "add"}, {"thin", "1"}}); noErrors(s);
+    ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", b}, {"faces", {1}}, {"length", "11.5"}, {"pitch", "2.44"}}); noErrors(s); const double v = volume(s.wait()->bodies.at(b).shape);
+    TopTools_IndexedMapOfShape m; TopExp::MapShapes(s.wait()->bodies.at(b).shape, TopAbs_EDGE, m);
+    for (int e = 7; e <= std::min(10, m.Extent()); ++e) {   // Edge 9 caused the stop. A chamfer can be impossible. But the program must not stop, and the solid must be correct.
+        ok(s, {{"cmd", "feature.add"}, {"type", "chamfer"}, {"body", b}, {"edges", {e}}, {"radius", "0.47"}}); auto r = s.wait(); CHECK(r->bodies.count(b)); if (r->errors.empty()) { CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); CHECK(std::fabs(volume(r->bodies.at(b).shape) - v) < 0.1 * v); }
+        ok(s, {{"cmd", "undo"}}); noErrors(s);
+    }
+}
 // The sides on which a solid can stand. The bottom of a pocket is not one of them.
 static void printSidesTest() {
     Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "30"}, {"y", "20"}, {"z", "10"}, {"op", "new"}})["feature"]; noErrors(s);
@@ -5043,7 +5055,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},
