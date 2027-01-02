@@ -69,7 +69,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `var.set` | `name`, `expr` | `value` |
 | `var.rename` | `name`, `new_name` | |
 | `var.delete` | `name`, `keep_value` (optional) | If a size uses the variable, there is an error. With `keep_value` (true), each of these sizes gets the expression of the variable. |
-| `measure` | `body` (optional) | `volume`, `center` (the centre of gravity), `min`, `max` |
+| `measure` | `body` (optional), `feature` (optional: the body immediately after this feature) | `volume`, `center` (the centre of gravity), `min`, `max` |
 | `fit.start` | `bodies` (optional: two ids or more; without it, all visible solids), `gap` (optional: the smallest permitted gap in mm, 0 to 100) | `total`: the number of pairs. See "Examine the fit". |
 | `fit.state` | | `running`, `done`, `total`, `pairs` |
 | `fit.stop` | `clear` (optional bool) | Stops the calculation. The pairs until now stay, but not with `clear`. |
@@ -207,8 +207,8 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `import.zero` | `feature`, and optional: `body` and `face` (flat) | Changes `at` of an import: its middle goes on the Z axis, and its lowest point on the XY plane. With a face, it also changes `rx`, `ry` and `rz`, so that this face is at the bottom. Later movements stay. |
 | `import.reload` | `feature`, `path` | Reads the file of an import again. The later features stay. An inserted part also keeps each value of `set` whose name is still in the file. |
 | `scan.set` | `file` (a name without a folder, or "" to remove the link), `unit` (text), `origin` (three numbers, optional) | Keeps the link to a scan in the part. The core does not read the scan. This is one undo step. |
-| `sculpture.set` | `sculpture` (id, not for a new one), `data` (Base64 text), `name`, `color`, `hidden`, `how` ("", "add", "cut" or "common"), `replaces` (Array of bodies), `format` (the format of `data`: 1 without this field), `live` | Adds or changes a sculpture. A new one must have `data`. The result has `sculpture` (the id) and `stamp`. The core does not read the data, and a sculpture has no effect on the solids. If `format` is 2 or more, the part file gets version 9, so that an older app does not open it. |
-| `sculpture.get` | `sculpture` | `data` of the sculpture. This command does not change the part. |
+| `sculpture.set` | `sculpture` (id, not for a new one), `data` (Base64 text) or `data_file` (the path of a file with this text), `name`, `color`, `hidden`, `how` ("", "add", "cut" or "common"), `replaces` (Array of bodies), `format` (the format of `data`: 1 without this field), `live` | Adds or changes a sculpture. A new one must have `data`. The result has `sculpture` (the id) and `stamp`. The core does not read the data, and a sculpture has no effect on the solids. If `format` is 2, the part file gets version 9. With 3 or more, it gets version 14. Thus an older app does not open it. |
+| `sculpture.get` | `sculpture`, `path` (optional) | `data` of the sculpture. With `path`, the text goes to this file, and not in the result. This command does not change the part. |
 | `sculpture.delete` | `sculpture` | Deletes the sculpture |
 | `picture.set` | `data` (the bytes of a JPG or WebP file as Base64 text, maximum 16 MB), `x` and `y` (the center), `width`, `height`, `angle` (degrees), `strength` (0.05 to 1), `hidden`, `camera`, `sizes`, `sketch` | Adds or changes the picture on the plane of a sketch. Only a new picture must have `data`. Without `sketch`, this and the next commands use the open sketch. A sketch has one picture or none. |
 | `picture.fit` | `how`, `a` and `b` (two points on the plane), `distance` (only for "size") | "size": the distance from `a` to `b` becomes `distance`, and `a` stays. "move": the point at `a` goes to `b`. "level": the line from `a` to `b` becomes horizontal or vertical. |
@@ -357,7 +357,7 @@ The core only stores `material` and `density`. The weight in grams is `volume * 
 
 #### Gears
 
-`gear` makes a solid with straight teeth. All values except `internal` are `expr` texts.
+`gear` makes a gear. All values except `internal` and `herringbone` are `expr` texts.
 
 - `module` (mm) and `teeth` (6 to 400) give the pitch diameter: `module` x `teeth`. Two gears turn together if they have the same `module` and `pressure`. The distance between their centers is half of the sum of the two pitch diameters. For an internal gear, it is half of the difference.
 - `pressure` (degrees, default 20, 10 to 35) is the pressure angle.
@@ -365,9 +365,11 @@ The core only stores `material` and `density`. The weight in grams is `volume * 
 - `internal` (true): the teeth are inside a ring. `rim` (mm) is the width of the ring outside the teeth. The default is 2.5 modules. The gear inside must have at least 8 teeth less than the ring.
 - `bore` (mm): the diameter of a hole in the middle of an external gear.
 - `angle` (degrees): the direction of the middle of a tooth, from the X axis.
+- `helix` (degrees, default 0, -45 to 45): the slant of the teeth at the pitch circle. A positive value makes a right-hand gear. `module`, `pressure` and `backlash` are then measured across the teeth. Thus the pitch diameter is `module` x `teeth` / cos(`helix`).
+- `herringbone` (true): the upper half has the opposite slant.
 
 An empty text removes an optional value. In the state, `pitch_diameter`, `tip_diameter` and `root_diameter` (mm) show the result. 
-With `mate` (the id of a gear before this one), the gear is on a circle around that gear, and its teeth fit at each angle. `around` (degrees, default 0) is the angle on the circle, from the X axis of the first gear. `teeth` is necessary. `height` and `backlash` are optional: without them, the gear has the values of the first gear. `bore`, `rim` and `internal` are its own. `module`, `pressure`, `angle`, `plane`, `at` and `down` give an error, because they come from the first gear. One of the two gears can be internal. The gear follows each change of the first gear. It also follows a `transform` or `place` of the first gear that is before it in the history. In the state, `distance` is the distance between the centers, and `usual` has the module and the other values of the first gear.
+With `mate` (the id of a gear before this one), the gear is on a circle around that gear, and its teeth fit at each angle. `around` (degrees, default 0) is the angle on the circle, from the X axis of the first gear. `teeth` is necessary. `height` and `backlash` are optional: without them, the gear has the values of the first gear. `bore`, `rim` and `internal` are its own. `module`, `pressure`, `angle`, `helix`, `herringbone`, `plane`, `at` and `down` give an error, because they come from the first gear. An outer pair has opposite slants. Herringbone gears must have the same height. One of the two gears can be internal. The gear follows each change of the first gear. It also follows a `transform` or `place` of the first gear that is before it in the history. In the state, `distance` is the distance between the centers, and `usual` has the module and the other values of the first gear.
 
 #### Grid boxes
 

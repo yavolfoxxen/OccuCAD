@@ -13,6 +13,10 @@ static func buttons(f: Dictionary) -> Array:
 static func more_sizes(f: Dictionary) -> Array:
 	return ["height", "backlash", "rim" if f.get("internal", false) else "bore"]
 
+## Straight teeth do not use this option. A second gear has the teeth of the first gear.
+static func can_be_herringbone(f: Dictionary) -> bool:
+	return not f.has("mate") and str(f.get("helix", "0")) != "0"
+
 ## A gear with the same teeth and the same hole.
 static func clone(all: Array, id: int) -> Dictionary:
 	var f := _of(all, id)

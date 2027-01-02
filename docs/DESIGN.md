@@ -72,7 +72,10 @@ To add a feature:
 | Only blocks near the surface, with 16-bit values | The memory increases with the surface, not with the volume. |
 | A block does not change after it is made | A stroke makes new blocks. Thus an undo step keeps only the old blocks. |
 | One thread for each sculpture | The display never waits for the clay. |
-| Three levels of triangles for the display | A headset with too many triangles shows only 10 frames per second, and the step from 70 to 10 is sudden. The levels come from the same grid, and levels 1 and 2 extend over the next group. Thus there are no openings between the groups. |
+| A tree of areas with five levels for the display | A headset with too many triangles shows only 10 frames per second, and the step from 70 to 10 is sudden. All levels come from the same grid, and the higher ones extend over the next area. Thus there are no openings between the areas. |
+| The library makes triangles only for the areas that the app shows | The triangles of very large clay use more memory than the grid: with 25 million of them, the app used 2.2 GB in the headset. |
+| Levels 3 and 4 use a second grid with each fourth value and correct distances | The first grid has distances only up to 4 steps. With larger steps between the values, the surface would have stairs. |
+| The app halves the resolution when the memory for the clay is full | The user can continue to work and can always save. An error at this time would lose the last strokes. |
 | Solids and clay stay separate until the export | The user can change a size or the clay at any time. |
 | The final combination uses triangles, not the grid | The grid makes sharp edges round. With triangles, the edges and the flat faces of the solids stay exact. |
 | The mask is a second grid with one byte for each value, and only near the surface | It uses half of the memory of the clay, and most clay has no mask. For a value far from the surface, the protection is the same as at the nearest surface. Thus a large brush leaves no clay above a protected area. |
@@ -352,6 +355,8 @@ The sharp upper ends of the box and of the plate are 0.25 mm lower than in Gridf
 Our external gear has the shape that the standard rack (ISO 53) cuts. The corner of the rack makes the curve at the root of the tooth, and also the undercut of a small gear. The side of the tooth is an involute through 9 points. In our test, two gears turn with an overlap of less than 0.001 mm, also with 6 teeth.
 
 `gear_mate.cpp` calculates the position of a gear with `mate`. The turn of its teeth comes from the turn of the first gear and the angle on the circle: at the point where the two pitch circles touch, a tooth of the one gear is in the middle of a space of the other. The core does not keep the result, so the gear is always correct after a change. The step key contains the position of the first gear.
+
+`twist.cpp` makes the faces of slanted teeth directly. The turn is a curve of degree 5 in the complex plane. Its poles, multiplied by the poles of the outline, are the poles of a face. The error is less than 1e-9 of the radius. The tips and the roots are cylinders, so a joint or a measurement can use them. The outline is the same at each height, thus the volume is area x height.
 
 The teeth of an internal gear are 0.6 modules high at the tip, not 1. If not, they touch the root of the gear inside. FreeCAD uses the same value.
 

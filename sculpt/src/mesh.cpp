@@ -6,17 +6,7 @@
 #include <array>
 namespace occuclay {
 namespace {
-constexpr int kGroup = 4;                        // Blocks on each side of a group. Each group is one draw call.
 constexpr int kPad = 2, kW = kN + 2 * kPad;      // A block with two more values on each side
-template <class M> void join(Mesh& to, const M& m) {
-    const uint32_t o = uint32_t(to.pos.size());
-    to.pos.insert(to.pos.end(), m.pos.begin(), m.pos.end()); to.normal.insert(to.normal.end(), m.normal.begin(), m.normal.end());
-    if (!m.shade.empty()) to.shade.resize(o, 0);
-    to.shade.insert(to.shade.end(), m.shade.begin(), m.shade.end());
-    if (!to.shade.empty()) to.shade.resize(to.pos.size(), 0);
-    for (uint32_t t : m.tri) to.tri.push_back(t + o);
-}
-int groupOf(int b) { return b >= 0 ? b / kGroup : -((-b + kGroup - 1) / kGroup); }
 }
 void Clay::meshBlock(const Blocks& from, Key key, BlockMesh& m) const {
     m.pos.clear(); m.normal.clear(); m.tri.clear(); m.cell.clear(); m.shade.clear();
@@ -76,18 +66,17 @@ void Clay::meshBlock(const Blocks& from, Key key, BlockMesh& m) const {
         }
     }
     if (m.tri.empty()) { m.pos.clear(); m.normal.clear(); m.cell.clear(); }
-    shadeOf(key, m);
 }
 
-// The surface of one block from each second or fourth value of the grid. Only for the display.
-void Clay::coarse(Key key, int level, BlockMesh& m) const {
+// The surface of one block from each second or fourth value of the grid. Only for the display. size: of a step in "from". side: blocks on each side of the area
+void Clay::coarse(const Blocks& from, float size, int side, Key key, int level, BlockMesh& m) const {
     const int f = 1 << level, n = kN / f;
     const I3 c = cellOf(key); const Block* near[27]; bool in = false, out = false;
-    for (int i = 0; i < 27; ++i) { const auto it = blocks.find(keyOf(c.x + i % 3 - 1, c.y + i / 3 % 3 - 1, c.z + i / 9 - 1)); near[i] = it == blocks.end() ? nullptr : it->second.get(); if (!near[i]) out = true; else if (near[i] == full().get()) in = true; else in = out = true; }
+    for (int i = 0; i < 27; ++i) { const auto it = from.find(keyOf(c.x + i % 3 - 1, c.y + i / 3 % 3 - 1, c.z + i / 9 - 1)); near[i] = it == from.end() ? nullptr : it->second.get(); if (!near[i]) out = true; else if (near[i] == full().get()) in = true; else in = out = true; }
     if (!in || !out) return;
     const auto fine = [&](int x, int y, int z) { const Block* b = near[((z >> 4) + 1) * 9 + ((y >> 4) + 1) * 3 + (x >> 4) + 1]; return b ? float(b->v[(z & 15) * kNN + (y & 15) * kN + (x & 15)]) * kBack : kBand; };
-    // At the upper sides of a group, one more layer of cells goes into the next group. That group can have a different level.
-    const auto last = [&](int b) { return ((b % kGroup) + kGroup) % kGroup == kGroup - 1 ? n + 1 : n; };
+    // At the upper sides of an area, one more layer of cells goes into the next area. That area can have a different level.
+    const auto last = [&](int b) { return (b & (side - 1)) == side - 1 ? n + 1 : n; };
     const int nx = last(c.x), ny = last(c.y), nz = last(c.z), w = n + 3;         // Values -1 to n + 1
     float v[(kN / 2 + 3) * (kN / 2 + 3) * (kN / 2 + 3)]; int corner[(kN / 2 + 3) * (kN / 2 + 3) * (kN / 2 + 3)];
     const auto idx = [w](int x, int y, int z) { return ((z + 1) * w + y + 1) * w + x + 1; };
@@ -110,7 +99,7 @@ void Clay::coarse(Key key, int level, BlockMesh& m) const {
         if (g.length() < 1e-3f) for (int k = 0; k < 8; ++k) g = g + V3{k & 1 ? q[k] : -q[k], k & 2 ? q[k] : -q[k], k & 4 ? q[k] : -q[k]};
         const float l = g.length();
         corner[i] = int(m.pos.size());
-        m.pos.push_back(origin + (V3{float(c.x * kN), float(c.y * kN), float(c.z * kN)} + p) * step);
+        m.pos.push_back(origin + (V3{float(c.x * kN), float(c.y * kN), float(c.z * kN)} + p) * size);
         m.normal.push_back(l > 1e-6f ? g * (1 / l) : V3{0, 0, 1});
     }
     for (int z = 0; z < nz; ++z) for (int y = 0; y < ny; ++y) for (int x = 0; x < nx; ++x) {
@@ -124,7 +113,6 @@ void Clay::coarse(Key key, int level, BlockMesh& m) const {
         }
     }
     if (m.tri.empty()) { m.pos.clear(); m.normal.clear(); }
-    shadeOf(key, m);
 }
 
 void thin(Mesh& m, size_t most) {
@@ -147,68 +135,6 @@ void thin(Mesh& m, size_t most) {
         if (o.tri.size() / 3 <= most) break;
     }
     if (!o.tri.empty()) m = std::move(o);
-}
-
-size_t chooseLevels(std::vector<Group>& groups, V3 eye, V3 forward, float step, size_t most) {
-    constexpr float kPixel = 0.001f;             // Approximately the angle of one pixel in the headset, in radians. A smaller step is not visible.
-    struct Seen { float far; Group* group; };
-    std::vector<Seen> seen; size_t all = 0;
-    for (Group& g : groups) {
-        const V3 to = (g.lo + g.hi) * 0.5f - eye; const float r = (g.hi - g.lo).length() * 0.5f, d = to.length(), far = std::max(0.f, d - r);
-        if (d > r && to.dot(forward) < d * std::cos(std::min(3.1f, 1.1f + std::asin(r / d)))) continue;   // Not in the view: the level stays. 1.1 is more than half of the field of view.
-        g.level = 0;
-        while (g.level < kLevels - 1 && g.triangles[g.level + 1] && step * float(1 << g.level) < far * kPixel) ++g.level;
-        all += g.triangles[g.level]; seen.push_back({d, &g});
-    }
-    std::sort(seen.begin(), seen.end(), [](const Seen& a, const Seen& b) { return a.far > b.far; });
-    for (int l = 1; l < kLevels; ++l) for (const Seen& s : seen) {
-        if (all <= most) return all;
-        Group& g = *s.group; if (g.level >= l || !g.triangles[l]) continue;   // A very small piece of clay has no triangles at a higher level.
-        all = all - g.triangles[g.level] + g.triangles[l]; g.level = l;
-    }
-    return all;
-}
-
-// The mask at the corners of the surface
-void Clay::shadeOf(Key key, BlockMesh& m) const {
-    if (mask.empty() || m.pos.empty()) return;
-    const I3 c = cellOf(key); const Shade* near[27]; bool any = false;
-    for (int i = 0; i < 27; ++i) { const auto it = mask.find(keyOf(c.x + i % 3 - 1, c.y + i / 3 % 3 - 1, c.z + i / 9 - 1)); near[i] = it == mask.end() ? nullptr : it->second.get(); any |= near[i] != nullptr; }
-    if (!any) return;
-    const auto get = [&](int x, int y, int z) { const Shade* s = near[((z >> 4) + 1) * 9 + ((y >> 4) + 1) * 3 + (x >> 4) + 1]; return s ? float(s->v[(z & 15) * kNN + (y & 15) * kN + (x & 15)]) : 0.f; };
-    for (V3 p : m.pos) {
-        const V3 g = grid(p) - V3{float(c.x * kN), float(c.y * kN), float(c.z * kN)}; const int x = std::clamp(int(std::floor(g.x)), -kN, 2 * kN - 2), y = std::clamp(int(std::floor(g.y)), -kN, 2 * kN - 2), z = std::clamp(int(std::floor(g.z)), -kN, 2 * kN - 2);
-        const float u = g.x - x, v = g.y - y, w = g.z - z; const auto row = [&](int j, int k) { return get(x, j, k) * (1 - u) + get(x + 1, j, k) * u; };
-        m.shade.push_back(uint8_t(std::clamp((row(y, z) * (1 - v) + row(y + 1, z) * v) * (1 - w) + (row(y, z + 1) * (1 - v) + row(y + 1, z + 1) * v) * w, 0.f, 255.f)));
-    }
-}
-
-void Clay::allChanged() { for (auto& b : blocks) { const I3 c = cellOf(b.first); for (int i = 0; i < 27; ++i) dirty_.insert(keyOf(c.x + i % 3 - 1, c.y + i / 3 % 3 - 1, c.z + i / 9 - 1)); } for (auto& m : meshes_) dirty_.insert(m.first); }
-
-std::vector<Piece> Clay::changed() {
-    std::vector<Key> keys(dirty_.begin(), dirty_.end()); dirty_.clear();
-    std::vector<Levels> made(keys.size());
-    pool.run(int(keys.size()), [&](int i) { Levels& m = made[size_t(i)]; meshBlock(blocks, keys[size_t(i)], m.m[0]); for (int l = 1; l < kLevels; ++l) coarse(keys[size_t(i)], l, m.m[l]); });
-    std::unordered_set<Key, KeyHash> groups;
-    for (size_t i = 0; i < keys.size(); ++i) {
-        const auto it = meshes_.find(keys[i]); const auto& m = made[i].m;
-        if (std::all_of(std::begin(m), std::end(m), [](const BlockMesh& q) { return q.tri.empty(); })) { if (it == meshes_.end()) continue; triangles_ -= it->second.m[0].tri.size() / 3; meshes_.erase(it); }
-        else { Levels& q = meshes_[keys[i]]; triangles_ += m[0].tri.size() / 3; triangles_ -= q.m[0].tri.size() / 3; q = std::move(made[i]); }
-        const I3 c = cellOf(keys[i]); groups.insert(keyOf(groupOf(c.x), groupOf(c.y), groupOf(c.z)));
-    }
-    std::vector<Piece> out(groups.size()); const std::vector<Key> g(groups.begin(), groups.end());
-    pool.run(int(g.size()), [&](int n) {
-        Piece& p = out[size_t(n)]; p.key = g[size_t(n)]; const I3 c = cellOf(p.key);
-        std::vector<const Levels*> parts;
-        for (int i = 0; i < kGroup * kGroup * kGroup; ++i) { const auto it = meshes_.find(keyOf(c.x * kGroup + i % kGroup, c.y * kGroup + i / kGroup % kGroup, c.z * kGroup + i / (kGroup * kGroup))); if (it != meshes_.end()) parts.push_back(&it->second); }
-        for (int l = 0; l < kLevels; ++l) {
-            Mesh& to = l ? p.less[l - 1] : p.mesh; size_t a = 0, b = 0;
-            for (const Levels* q : parts) { a += q->m[l].pos.size(); b += q->m[l].tri.size(); }
-            to.pos.reserve(a); to.normal.reserve(a); to.tri.reserve(b);
-            for (const Levels* q : parts) join(to, q->m[l]);
-        }
-    });
-    return out;
 }
 
 // The blocks have copies of the corners at their sides. Each corner belongs to one cell, so the cell finds the copies.

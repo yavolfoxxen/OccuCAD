@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.20.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.21.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -200,6 +200,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - The table shows the pitch diameter. The distance between the centers of two gears is half of the sum of their pitch diameters.
   - "Gap between the teeth" starts with 0.1 mm for a 3D print. "Diameter of the middle hole" makes a hole for the shaft.
   - "Teeth on the inside" makes a ring with internal teeth.
+  - For slanted teeth, type "Slant of the teeth" in the table. They make less noise, but they push the gear along its axis. "Herringbone teeth" removes this push. A second gear gets the correct slant automatically.
   - "Clone" in the table of a gear makes the same gear again. "Add a gear that fits" asks for a different number of teeth. The new gear is on a circle around the first gear, and its teeth fit at each angle.
   - To move the new gear around the first one, select it in the history and pull its arrow. Hold the grip for small steps. As an alternative, type "Angle around the first gear" in the table.
   - The new gear follows each change of the first gear. You can also clone the clone, for a row of gears.
@@ -225,6 +226,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
   - Push A to accept. Push B to put the solid back.
   - The table of the feature changes the distance, the angle and the position along the face. The solid follows when one of the two solids changes.
 - **Scale:** this tool makes a solid larger or smaller. Use it, for example, for the shrinkage of a 3D print, or for an imported file with incorrect units. If there is more than one solid, select it first. Type the factor: 2 makes the solid two times larger. The table then opens:
+  - "Size X, Y, Z" shows the size of the solid. Point to one of these sizes and type the real size. The app then calculates the factor.
   - "In percent" accepts a percentage, for example 101.5.
   - "Different for X, Y and Z" gives a factor for each direction. Round faces then become free curved faces. You cannot make a thread on them, and the arrows for the earlier sizes are not there.
   - "Point that does not move" is the centre of the solid, the origin or a corner. For a corner, the model shows the solid before the scale. Select the corner there.
@@ -254,7 +256,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 ## Measure
 
 1. Stop the tool with B.
-2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the volume of the solid. If the solid has a material, it shows the weight.
+2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the size of the solid along X, Y and Z, and its volume. If the solid has a material, it shows the weight.
 3. Select a second face or edge. The hand panel shows the shortest distance and the angle. A line in the view shows the distance. If one of them is round, for example a hole, the first size is from its centre. Between two holes, this is the distance between the centres. "Make variable" uses it.
 4. To use the value again, push "Make variable". The app gives a name. Change it if necessary, and push OK. If the two elements touch, the variable contains the angle.
 
@@ -790,7 +792,7 @@ The app can read `.step`, `.stp`, `.iges`, `.igs`, `.brep`, `.brp`, `.3mf`, `.st
 3. Wait until the app tells you that the import is complete. A large file can take some time.
 4. STL, OBJ and PLY files have no unit. The app shows the size and asks for the unit: millimetre, inch or metre.
 
-The import is a row in the history. Select the row to change the scale, the direction, the position or the operation (new solid, add or cut). You can also use the solid with other tools, for example Fillet or Subtract.
+The import is a row in the history. Select the row to change the scale, the direction, the position or the operation (new solid, add or cut). If you know a real size, type it in "Size X, Y, Z", and the app calculates the scale. You can also use the solid with other tools, for example Fillet or Subtract.
 
 If the solid is far from the origin or has an incorrect direction, select the flat face that must be at the bottom. Push "Edit sizes", then "The selected face down". The middle of the solid is then on the Z axis, and this face is on the XY plane. Without a selected flat face, the button is "The lowest point down", and the solid does not turn.
 
@@ -949,6 +951,8 @@ To make a sculpture:
 
 Start with large shapes and a large brush. When the shape is correct, select "Finer clay" and make the small details. Fine clay needs more time for each change.
 
+A sculpture can become very large. The app then shows full detail only near you, and simpler shapes far away. The clay itself keeps its detail. If the memory for the clay is full, a message tells you that the smallest detail is now larger.
+
 To make the clay fit a solid, select "Cut solid from clay" and point to the solid. Type the space around it, for example 0.2 mm.
 
 To protect a finished area:
@@ -1025,7 +1029,7 @@ To edit clay as a mesh, select "Make solid from clay" first. Then change this so
 | The import of an STL file gives an error | Push "Repair the mesh". See [Import](#import). |
 | A mesh has an error in the history | Edit the mesh. The hand panel shows the problem. Usually, "Close holes" or "Outside" corrects it. |
 | "Smooth surface" gives a message about too many faces | The solid can have 20 000 triangles. Select a lower level, or use "Fewer faces". |
-| The clay is slow | Select "Less fine clay" on the wheel in "Sculpture", or use a smaller brush. |
+| The clay is slow | Use a smaller brush, or select "Less fine clay" on the wheel in "Sculpture". |
 | A sculpture is not in the file | STEP, IGES and BREP files cannot contain it. For other files, look at its function in the history. A sculpture with "Cut" or "Intersect" must touch a solid. |
 | A text tells that resin stays inside | The sculpture is hollow and has no opening. Edit the sculpture and select "Hole for resin". For a printer without resin, an opening is not necessary. |
 | The app does not hear you | Give the microphone permission in the headset settings. |

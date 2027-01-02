@@ -184,6 +184,7 @@ json solidLook(const json& j);
 inline std::atomic<int> sculptStamp{0};
 std::shared_ptr<const std::string> base64(const json& j, const std::string& what, size_t most);
 std::shared_ptr<const std::string> sculptData(const json& j);
+std::shared_ptr<const std::string> sculptFile(const std::string& path);   // The same text from a file
 // A joint in the document: id, body, to, kind, on (the solid of the axis), face, sig, t, and optional angle, distance, flip, gear, ratio
 json jointData(const json& j);
 // The places of the objects on the print plate. An empty list: the object is not on the plate.

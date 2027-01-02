@@ -2,6 +2,7 @@
 // Reads values between the grid points.
 #pragma once
 #include "clay.h"
+#include <algorithm>
 namespace occuclay {
 constexpr float kBack = 1.f / kScale;
 constexpr int kNN = kN * kN;
@@ -39,4 +40,9 @@ struct Reader {
         return sum;
     }
 };
+inline BlockPtr packed(const float* d) {
+    auto b = std::make_shared<Block>(); bool air = true, clay = true;
+    for (int i = 0; i < kN * kNN; ++i) { const int16_t v = int16_t(std::lrint(std::clamp(d[i], -kBand, kBand) * kScale)); b->v[i] = v; air &= v == 32767; clay &= v == -32767; }
+    return air ? nullptr : clay ? full() : BlockPtr(b);
+}
 }

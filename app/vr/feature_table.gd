@@ -141,7 +141,7 @@ func feature_rows() -> Array:
 			continue
 		if o == "flat" and f.get("kind", "box") == "plate":   # Only a box can have this edge.
 			continue
-		if o == "herringbone" and (f.has("mate") or str(f.get("helix", "0")) == "0"):   # Straight teeth and a second gear do not use it.
+		if o == "herringbone" and not GearTool.can_be_herringbone(f):
 			continue
 		if o == "flip" and not f.has("radius2") and not f.has("angle"):
 			continue
@@ -189,6 +189,7 @@ func feature_rows() -> Array:
 		rows.append([{"text": "Places", "w": 0.4}, {"id": "pin_auto", "text": "Selected: %d" % f["places"].size() if f.get("places") is Array else "Automatic", "w": 0.6}])
 	if f.get("type") == "point_pattern":
 		rows.append([{"text": "The first shape is at", "w": 0.5}, {"id": "base_point", "text": "Select a different point", "w": 0.5}])
+	rows.append_array(ui.real_size.rows(f))
 	if f.get("type") == "scale":
 		if f.has("factor"):
 			rows.append([{"text": "In percent", "w": 0.5}, {"id": "percent", "text": "%s %%" % U.num(_factor(f) * 100.0), "w": 0.5}])
