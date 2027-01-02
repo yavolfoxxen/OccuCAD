@@ -20,6 +20,9 @@ void writeSolids(const Named& bodies, const std::string& format, const std::stri
 std::vector<TriMesh> readMesh(const std::string& data, const std::string& format);   // "stl", "obj", "ply" or "3mf"
 TopoDS_Shape meshSolid(const TriMesh& m);                         // The mesh must be closed.
 std::map<std::string, std::string> readZip(const std::string& data);
+std::array<uint8_t, 3> rgbOf(const std::string& color);          // "#rrggbb", or the usual gray for ""
+TriMesh ownColors(const TriMesh& m, const std::string& color);   // Each point has one color, so a point at the border of the paint is there two times. color: of the triangles without paint
+std::string paintedTriangles(const TriMesh& m, int group, std::string& colors);   // For a 3MF file. colors: the list with the number "group"
 void writeMesh(const Named& bodies, const std::string& format, const std::string& path, const Colors& colors = {}, const std::vector<NamedMesh>& meshes = {});
 bool write3mf(const Named& s, const std::string& path, double deflection, const Colors& colors = {}, const std::vector<NamedMesh>& meshes = {});   // colors: "#rrggbb" or "" for each solid
 bool writeStl(const TopoDS_Shape& s, const std::string& path, double deflection, const std::vector<NamedMesh>& meshes = {});

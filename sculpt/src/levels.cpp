@@ -12,6 +12,9 @@ template <class M> void join(Mesh& to, const M& m) {
     if (!m.shade.empty()) to.shade.resize(o, 0);
     to.shade.insert(to.shade.end(), m.shade.begin(), m.shade.end());
     if (!to.shade.empty()) to.shade.resize(to.pos.size(), 0);
+    if (!m.tint.empty()) to.tint.resize(o);
+    to.tint.insert(to.tint.end(), m.tint.begin(), m.tint.end());
+    if (!to.tint.empty()) to.tint.resize(to.pos.size());
     for (uint32_t t : m.tri) to.tri.push_back(t + o);
 }
 size_t trianglesOf(Area a, uint32_t n) { return std::max<size_t>(1, n >> 2 * levelOf(a)); }   // Each level has approximately 1/4 of the triangles.
@@ -203,7 +206,7 @@ Mesh Clay::area(Area a) {
         if (parts[size_t(i)]) return;
         BlockMesh& m = made[size_t(i)]; const Key k = keys[size_t(i)];
         if (!l) meshBlock(blocks, k, m); else if (away) coarse(far_, step * 4, side, k, l - 2, m); else coarse(blocks, step, side, k, l, m);
-        shadeOf(m);
+        shadeOf(m); m.tint = colors(m.pos);
     });
     Mesh to; size_t np = 0, nt = 0;
     for (size_t i = 0; i < keys.size(); ++i) { if (!parts[i]) parts[i] = &made[i]; np += parts[i]->pos.size(); nt += parts[i]->tri.size(); }

@@ -46,6 +46,7 @@ add_library(vrcad_core STATIC   # One file on each line. This prevents git confl
     core/src/svg.cpp
     core/src/kernel.cpp
     core/src/output.cpp
+    core/src/painted.cpp
     core/src/pick.cpp
     core/src/place.cpp
     core/src/joints.cpp

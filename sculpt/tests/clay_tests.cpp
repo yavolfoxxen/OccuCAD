@@ -308,6 +308,40 @@ static void bench() {
         t = T::now(); const size_t n = c.save().size(); std::printf("  save %.0f ms, %.1f MB", ms(t), n / 1e6); t = T::now(); c.resample(step * 0.7f); std::printf(", finer %.0f ms\n", ms(t));
     }
 }
+static void paints() {
+    const Rgba red{220, 30, 40, 255}, blue{20, 60, 230, 255};
+    const auto is = [](const Clay& c, V3 p, const Rgba& want, const char* what) { const Rgba g = c.colorAt(p); const int e = want[3] ? std::abs(g[0] - want[0]) + std::abs(g[1] - want[1]) + std::abs(g[2] - want[2]) + std::abs(g[3] - want[3]) : g[3]; check(e < 14, what, e); };
+    const auto at = [](const Clay& c, V3 to) { V3 p, n; return c.ray(to * 3, to * (-1 / to.length()), p, n) ? p : V3{1e6f, 0, 0}; };   // The surface in this direction
+    Clay c(3); c.step = 1; c.ball({}, 40); check(c.format() == 1, "no paint: the old format"); const std::vector<uint8_t> was = c.save(); const double v = volume(c);
+    Stroke s; s.tool = Tool::Paint; s.ink = red; stroke(c, s, {40, 0, 0}, {40, 0, 0}, 14, 1, 30);
+    is(c, {40, 0, 0}, red, "paint"); is(c, {0, 40, 0}, {}, "no paint beside it"); is(c, {-40, 0, 0}, {}, "no paint on the other side"); close(volume(c), v, 1e-9, "paint does not change the surface"); check(c.format() == 4, "format with paint");
+    bool shown = false; for (auto& q : areas(c)) for (const Rgba& t : q.second.tint) shown |= t[3] > 250 && t[0] > 210; check(shown, "the display has the paint"); shown = false; for (auto& q : areas(c, 2)) for (const Rgba& t : q.second.tint) shown |= t[3] > 250 && t[0] > 210; check(shown, "a coarse level has the paint");
+    { const std::vector<uint8_t> d = c.save(); Clay e(2); e.load(d.data(), d.size()); is(e, {40, 0, 0}, red, "paint in the file"); check(e.tints.size() == c.tints.size(), "the file has all paint");
+      c.undo(); check(c.tints.empty() && c.save() == was, "undo of paint"); c.redo(); is(c, {40, 0, 0}, red, "redo of paint");
+      std::vector<std::vector<uint8_t>> parts; c.saveParts([](const auto& q) { return q; }, [&](const auto& q) { parts.push_back(q); }); size_t i = 0; e.load([&](std::vector<uint8_t>& o) { if (i == parts.size()) return false; o = parts[i++]; return true; }); is(e, {40, 0, 0}, red, "paint in the parts of a file"); }
+    s.reverse = true; stroke(c, s, {40, 0, 0}, {40, 0, 0}, 20, 1, 3); check(c.tints.empty(), "remove paint"); c.undo(); s.reverse = false;
+    // The paint follows the surface
+    for (Tool t : {Tool::Inflate, Tool::Build, Tool::Smooth, Tool::Flatten, Tool::Crease, Tool::Pinch, Tool::Scrape, Tool::Texture}) for (bool back : {false, true}) { Stroke q; q.tool = t; q.reverse = back; q.grain = 5; stroke(c, q, {40, 0, 0}, {40, 0, 0}, 9, 1, 60); is(c, at(c, {40, 0, 0}), red, "paint after a brush"); is(c, {0, 40, 0}, {}, "no new paint"); c.undo(); }
+    { Stroke q; q.tool = Tool::Move; stroke(c, q, {40, 0, 0}, {75, 0, 0}, 18, 1, 40); is(c, at(c, {70, 0, 0}), red, "paint after a move"); c.undo(); q.tool = Tool::Nudge; stroke(c, q, {40, 0, 0}, {37, 15, 0}, 10, 1, 40); check(c.colorAt(at(c, {37, 15, 0}))[3] > 100, "nudge takes the paint with it", c.colorAt(at(c, {37, 15, 0}))[3]); c.undo(); }
+    // New clay
+    { Stroke q; q.ink = blue; stroke(c, q, {42, 0, 0}, {80, 0, 0}, 8, 1, 20); is(c, {70, 8, 0}, blue, "new clay with a color"); is(c, {39.2f, 0, 12}, c.colorAt({39.2f, 0, -12}), "the old paint stays"); c.undo(); q.ink = {}; stroke(c, q, {42, 0, 0}, {80, 0, 0}, 8, 1, 20); is(c, {70, 8, 0}, {}, "new clay without a color"); c.undo();
+      q.reverse = true; stroke(c, q, {44, 0, 0}, {30, 0, 0}, 8, 1, 20); is(c, {22, 0, 0}, {}, "a deep cut has no paint"); c.undo(); c.ink = blue; c.solid(box({30, -5, -5}, {60, 5, 5}), Join::Add); is(c, {60, 0, 0}, blue, "a solid with a color"); is(c, {0, 40, 0}, {}, "only the solid has the color"); c.undo(); c.ink = {}; c.solid(box({30, -5, -5}, {60, 5, 5}), Join::Cut); is(c, {30, 0, 0}, {}, "the wall of a cut"); c.undo(); }
+    // The full clay
+    c.resample(0.6f); is(c, {40, 0, 0}, red, "finer clay"); is(c, {0, 40, 0}, {}, "finer clay without paint"); c.undo(); c.resample(2); is(c, {40, 0, 0}, red, "less fine clay"); c.undo();
+    c.place({{0, 1, 0}, {-1, 0, 0}, {0, 0, 1}}, {5, 0, 0}, 1); is(c, {5, 40, 0}, red, "turn"); c.undo(); c.deform(Deform::Stretch, 0, 1.5f); is(c, at(c, {60, 0, 0}), red, "stretch"); c.undo(); c.smoothAll(6); is(c, at(c, {40, 0, 0}), red, "smooth all"); c.undo();
+    { Stroke m; m.tool = Tool::Mask; stroke(c, m, {-40, 0, 0}, {-40, 0, 0}, 40, 1, 2); c.pose({}, {30, 0, 0}); is(c, at(c, {70, 0, 0}), red, "pose"); c.undo(); c.paintAll(blue); is(c, {40, 0, 0}, blue, "paint all"); is(c, {0, 40, 0}, blue, "paint all, side"); is(c, {-40, 0, 0}, {}, "the mask protects its color"); c.undo(); c.clearMask(); }
+    { Clay o(2); c.divide({20, 0, 0}, {1, 0, 0}, o); is(o, {40, 0, 0}, red, "the other part keeps its paint"); is(o, {20, 0, 0}, {}, "the plane has no paint"); c.undo(); }
+    c.paintAll(blue); stroke(c, s, {40, 0, 0}, {40, 0, 0}, 14, 1, 3); { Stroke q; q.tool = Tool::Blend; const V3 edge = at(c, {37.5f, 11.2f, 0}); stroke(c, q, edge, edge, 10, 1, 200); const Rgba g = c.colorAt(edge); check(g[0] > 45 && g[2] > 70 && g[3] > 240, "soften colors", g[0], g[2]); }
+    { Clay m(2); m.step = 1; m.ball({}, 40); Stroke q; q.tool = Tool::Paint; q.ink = red; q.mirror = true; q.around = 3; stroke(m, q, {38, 8, 0}, {38, 8, 0}, 8, 1, 2); is(m, at(m, {-38, 8, 0}), red, "paint with a mirror"); is(m, at(m, {-19 - 6.928f, 32.909f - 4, 0}), red, "paint around an axis"); }
+    // The final combination
+    std::atomic<bool> stop{false}; std::atomic<float> progress{0}; Clay k(2); k.step = 0.5f; k.ball({0, 0, 20}, 12); k.paintAll(red); Mesh m = k.mesh(); m.tint = k.colors(m.pos); mixTint(m, blue);
+    for (Join how : {Join::Add, Join::Cut, Join::Common}) {
+        Combination r = combine({{1, true, Join::Add, false, boxMesh({-20, -20, 0}, {20, 20, 20})}, {2, true, Join::Add, false, boxMesh({50, 0, 0}, {60, 10, 10})}, {7, false, how, false, m}}, stop, progress); const Mesh& o = r.objects[0].mesh; check(closed(o), "combination with paint closed");
+        check(o.tint.empty() == (how == Join::Cut), "a cut has the color of the solid"); if (o.tint.empty()) continue;
+        bool good = true; for (size_t t = 0; t < o.bare.size(); ++t) { const V3 p = (o.pos[o.tri[3 * t]] + o.pos[o.tri[3 * t + 1]] + o.pos[o.tri[3 * t + 2]]) * (1.f / 3); const bool clay = std::fabs((p - V3{0, 0, 20}).length() - 12) < 0.3f && std::fabs(p.z - 20) > 0.01f; good &= clay == !o.bare[t] && (!clay || (o.tint[o.tri[3 * t]][0] > 210 && o.tint[o.tri[3 * t]][3] == 255)); } check(good, "only the clay has paint");
+        writePly(o, "/tmp/clay_paint.ply"); const Mesh q = readPly("/tmp/clay_paint.ply"); check(q.bare == o.bare && q.tint.size() == o.tint.size() && q.tint[q.tri[0]][0] == o.tint[q.tri[0]][0], "colors in the file"); std::remove("/tmp/clay_paint.ply");
+    }
+}
 static void combinations() {
     std::atomic<bool> stop{false}; std::atomic<float> progress{0};
     Clay c(4); c.step = 0.5f; c.ball({0, 0, 20}, 12); const double ball = 4. / 3 * kPi * 1728, half = ball / 2, cube = 40 * 40 * 20;
@@ -334,7 +368,8 @@ static void combinations() {
 }
 int main(int n, char** a) {
     if (n > 1 && !std::strcmp(a[1], "bench")) { bench(); return 0; }
-    shapes(); position(); strokes(); limits(); distances(); files(); hollows(); masks(); levels(); brushes(); large(); memory(); combinations();
+    if (n > 1 && !std::strcmp(a[1], "paint")) { paints(); std::printf("%d checks, %d faults\n", checks, failed); return failed != 0; }
+    shapes(); position(); strokes(); limits(); distances(); files(); hollows(); masks(); levels(); brushes(); large(); memory(); paints(); combinations();
     std::printf("%d checks, %d faults\n", checks, failed);
     return failed != 0;
 }

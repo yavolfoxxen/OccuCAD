@@ -5,6 +5,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 ## Not released
 
 - New tool "Screw connection" (#615): screws two or more solids together. One step makes the holes in all solids and finds the length of the screw. The end is a thread, a heat-set insert or a nut. The table can show the screws. Say "screw together". No person tested this in a headset.
+
+## 0.30.0 (2027-01-02)
+
 - "Model geometry" in a sketch also shows construction planes, axes and points. Select them, or snap to them. The guide line follows the object. No person tested this in a headset.
 - "Complete sketch" adds the constraints and sizes that are missing (#596). No person tested this in a headset.
 - "Dimension" accepts a circle with a line, a point or a second circle. Thumbstick left or right: nearest edge, centre or farthest edge (#598). No person tested this in a headset.
@@ -17,9 +20,14 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
   - "Pose" moves all clay without the mask. "Bend clay", "Twist all", "Taper clay" and "Stretch clay" change all of the clay (#653, #654).
   - "Divide clay" and "Shell from the mask" make a new sculpture (#655, #656).
   - More shapes for the tip, and a smaller or softer mask (#657, #658).
+- You can paint sculptures (#663). No person tested this in a headset:
+  - The tools are "Paint", "Select a color", "Pick a color", "Soften colors" and "Paint all". New clay gets the selected color.
+  - The colors stay on the surface when you change the clay, and Undo includes them.
+  - 3MF, PLY, OBJ and GLB files have the colors. Older versions cannot open a part with paint (file version 19).
 - "Fillet" with two radii: the radius changes smoothly from one end of the edge to the other end (#617). Push the purple key "Type", or say "fillet two by five". No person tested this in a headset.
 - "Line pattern" with a second direction for rows and columns (#614). Say "rows and columns", or use the table of the pattern. The table also has copies on two sides, and the full length as the size.
 - "Leave out copies" removes single copies of a line, round or path pattern, or brings them back. Point to a copy and pull the trigger. No person tested this in a headset.
+- "Did you mean...?" knows the tools of the mode "Apart" (#580). You can use more words of your own for the snap types, the section view and the surface check. No person tested this in a headset.
 
 ## 0.29.0 (2027-01-02)
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The field, the undo steps and the strokes.
 #include "box.h"
-#include "reader.h"
+#include "paint.h"
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -168,6 +168,7 @@ void Clay::put(Key k, BlockPtr b) {
     for (int z = lo[2] < 2 ? -1 : 0; z <= (hi[2] > 13); ++z) for (int y = lo[1] < 2 ? -1 : 0; y <= (hi[1] > 13); ++y) for (int x = lo[0] < 2 ? -1 : 0; x <= (hi[0] > 13); ++x) dirty_.insert(keyOf(c.x + x, c.y + y, c.z + z));
     if (stepping_) now_.old.emplace(k, old);     // Only the first value stays.
     if (drawing_) base_.emplace(k, old);
+    if (!tints.empty() || stroke_.ink[3] || ink[3]) moved_.emplace(k, old);
     if (!packs_.empty()) { const I3 c = cellOf(k); unsaved_.insert(keyOf(c.x >> 4, c.y >> 4, c.z >> 4)); }
     surface_ += b && b != full(); surface_ -= old && old != full();
     if (b) blocks[k] = std::move(b); else if (it != blocks.end()) blocks.erase(it);
@@ -178,7 +179,7 @@ void Clay::allChanged() {
     for (const auto& [k, b] : blocks) surface_ += b != full();
 }
 
-void Clay::clear() { blocks.clear(); mask.clear(); hollow = {}; undo_.clear(); redo_.clear(); drawing_ = stepping_ = false; allChanged(); }
+void Clay::clear() { blocks.clear(); mask.clear(); tints.clear(); moved_.clear(); cover_.clear(); hollow = {}; undo_.clear(); redo_.clear(); drawing_ = stepping_ = false; allChanged(); }
 
 void Clay::ball(V3 centre, float radius) {
     const V3 c = grid(centre); const float r = radius / step;
@@ -189,24 +190,28 @@ void Clay::ball(V3 centre, float radius) {
         pool.run(b.n.z, [&](int z) { size_t i = size_t(z) * size_t(b.n.x) * size_t(b.n.y); for (int y = 0; y < b.n.y; ++y) for (int x = 0; x < b.n.x; ++x, ++i) d[i] = std::min(d[i], (V3{float(b.lo.x + x), float(b.lo.y + y), float(b.lo.z + z)} - c).length() - r); });
         write(b, d);
     }
+    moved_.clear();
 }
 
 float Clay::at(V3 g) const { return Reader(blocks).line(g); }
 
 // --- Undo ---
 
-void Clay::startStep() { now_ = {{}, step, origin, hollow, {}}; stepping_ = true; }
+void Clay::startStep() { now_ = {{}, step, origin, hollow, {}, {}}; stepping_ = true; }
 void Clay::endStep() {
     // After a cut through all of the clay, blocks without clay can stay. Then the sculpture must be empty. The first block with clay stops the search.
     if (!blocks.empty() && !now_.old.empty() && std::none_of(blocks.begin(), blocks.end(), [](const auto& b) { return b.second == full() || std::any_of(std::begin(b.second->v), std::end(b.second->v), [](int16_t v) { return v < 0; }); })) for (auto& [k, b] : Blocks(blocks)) put(k, nullptr);
     if (!now_.old.empty()) for (auto& [k, s] : Shades(mask)) if (!blocks.count(k)) putShade(k, nullptr);   // A mask without clay. The file does not keep it.
+    if (!now_.old.empty()) for (auto& [k, s] : Tints(tints)) if (!blocks.count(k)) putTint(k, nullptr);
+    moved_.clear();
     stepping_ = false;
     for (auto it = now_.old.begin(); it != now_.old.end();) { const auto b = blocks.find(it->first); if ((b == blocks.end() ? nullptr : b->second) == it->second) it = now_.old.erase(it); else ++it; }
     for (auto it = now_.shades.begin(); it != now_.shades.end();) { const auto b = mask.find(it->first); if ((b == mask.end() ? nullptr : b->second) == it->second) it = now_.shades.erase(it); else ++it; }
-    if (now_.old.empty() && now_.shades.empty() && now_.step == step && now_.origin == origin && now_.hollow == hollow) return;
+    for (auto it = now_.tints.begin(); it != now_.tints.end();) { const auto b = tints.find(it->first); if ((b == tints.end() ? nullptr : b->second) == it->second) it = now_.tints.erase(it); else ++it; }
+    if (now_.old.empty() && now_.shades.empty() && now_.tints.empty() && now_.step == step && now_.origin == origin && now_.hollow == hollow) return;
     undo_.push_back(std::move(now_));
     redo_.clear();
-    const auto size = [](const Step& s) { return s.old.size() + s.shades.size() / 2; };
+    const auto size = [](const Step& s) { return s.old.size() + s.shades.size() / 2 + s.tints.size() / 4; };
     size_t n = 0, keep = 0;                      // Approximately 160 MB for the old blocks
     while (keep < undo_.size() && keep < 100 && (keep == 0 || n + size(undo_[undo_.size() - 1 - keep]) < 20000)) n += size(undo_[undo_.size() - 1 - keep++]);
     undo_.erase(undo_.begin(), undo_.end() - ptrdiff_t(keep));
@@ -219,6 +224,8 @@ bool Clay::swapStep(std::vector<Step>& from, std::vector<Step>& to) {
     const bool moved = s.step != step || s.origin.x != origin.x || s.origin.y != origin.y || s.origin.z != origin.z;
     for (auto& [k, b] : s.old) put(k, b);
     for (auto& [k, b] : s.shades) putShade(k, b);
+    for (auto& [k, b] : s.tints) putTint(k, b);
+    moved_.clear();
     step = s.step; origin = s.origin; hollow = s.hollow;
     if (moved) allChanged();
     stepping_ = false;
@@ -278,21 +285,21 @@ void Clay::each(const std::vector<Pose>& c, int margin, const std::function<void
 void Clay::begin(const Stroke& s) {
     if (drawing_) end();
     stroke_ = s; first_ = true; has_plane_ = false; saved_ = 0; drawing_ = true;
-    base_.clear(); tool_.clear(); tool_surface_ = 0; copies_.clear();
+    base_.clear(); tint_base_.clear(); tool_.clear(); tool_surface_ = 0; copies_.clear();
     const int n = std::clamp(s.around, 1, 32);
     for (int i = 0; i < n; ++i) { const double a = 2 * 3.14159265358979 * i / n; for (int f = 0; f < (s.mirror ? 2 : 1); ++f) copies_.push_back({f == 1, float(std::cos(a)), float(std::sin(a))}); }
     startStep();
 }
 void Clay::end() {
     if (!drawing_) return;
-    drawing_ = false;
-    if (stroke_.tool != Tool::Mask && ((stroke_.tool != Tool::Clay && stroke_.tool != Tool::Move) || !mask.empty())) {
+    drawing_ = false; cover_.clear();
+    if (stroke_.tool != Tool::Mask && stroke_.tool != Tool::Paint && stroke_.tool != Tool::Blend && ((stroke_.tool != Tool::Clay && stroke_.tool != Tool::Move) || !mask.empty())) {
         // Clay adds no error, because it uses the start of the stroke. Only the soft border of a mask has an error. The other tools change the distances a little each time.
         std::vector<Key> k;
         for (auto& b : now_.old) k.push_back(b.first);
-        repair(stroke_.tool == Tool::Clay || stroke_.tool == Tool::Move ? besideMask(k) : k);
+        repair(stroke_.tool == Tool::Clay || stroke_.tool == Tool::Move ? besideMask(k) : k); follow(true);
     }
-    base_.clear(); tool_.clear(); tool_surface_ = 0;
+    base_.clear(); tint_base_.clear(); tool_.clear(); tool_surface_ = 0;
     endStep();
 }
 
@@ -305,10 +312,11 @@ void Clay::move(const Pose& pose) {
         const Pose a = last_; const float way = (p.at - a.at).length(); const int n = way < 8000 ? std::max(1, int(std::ceil(way / std::max(48.f, p.radius)))) : 0;
         for (int i = 1; i < n; ++i) { Pose q = p; const float t = float(i) / float(n); q.at = a.at + (p.at - a.at) * t; q.radius = a.radius + (p.radius - a.radius) * t; stamp(last_, q); last_ = q; }
         stamp(n ? last_ : p, p); last_ = p; first_ = false;
-        if (tool_surface_ > kMostTool) { base_.clear(); tool_.clear(); tool_surface_ = 0; }   // The shape of a long stroke needs as much memory as the clay. The next part of it is a new shape in the same step.
+        if (tool_surface_ > kMostTool) { base_.clear(); tint_base_.clear(); tool_.clear(); tool_surface_ = 0; }   // The shape of a long stroke needs as much memory as the clay. The next part of it is a new shape in the same step.
         return;
     }
     if (stroke_.tool == Tool::Mask) { paint(last_, p); last_ = p; first_ = false; return; }
+    if (stroke_.tool == Tool::Paint) { color(last_, p); last_ = p; first_ = false; return; }
     if (stroke_.tool == Tool::Move) { if (!first_) drag(p); first_ = false; return; }
     const float way = (p.at - last_.at).length();
     if (stroke_.tool == Tool::Nudge) {          // Each change makes the surface a little smoother, so a very small movement waits for the next one.
@@ -320,7 +328,9 @@ void Clay::move(const Pose& pose) {
     for (int i = 1; i <= n; ++i) {
         Pose q = p; const float t = float(i) / float(n);
         q.at = last_.at + (p.at - last_.at) * t;
+        if (stroke_.tool == Tool::Blend) { blendColors(q, p.strength / float(n)); continue; }
         if (stroke_.tool >= Tool::Build || (stroke_.tool == Tool::Smooth && stroke_.reverse)) surface(q, p.strength / float(n)); else dab(q, p.strength / float(n));
+        follow(true);
     }
     last_ = p; first_ = false;
 }
@@ -359,14 +369,16 @@ void Clay::stamp(const Pose& a, const Pose& b) {
         keepShape(box, d);
         return box;
     };
+    follow(true);
     std::vector<Box> boxes; for (const Copy& c : copies_) boxes.push_back(shape(at(c, a), at(c, b)));
     for (const Box& box : boxes) {
         Dense f, s; read(base_, box, f); read(tool_, box, s); const Dense safe = guard(base_, box, &pool);
+        Dense start = tints.empty() && !stroke_.ink[3] ? Dense() : f;
         pool.run(box.n.z, [&](int z) {
             const size_t m = size_t(box.n.x) * size_t(box.n.y);
             for (size_t i = size_t(z) * m; i < size_t(z + 1) * m; ++i) { const float o = stroke_.reverse ? -blend(-f[i], s[i], k) : blend(f[i], s[i], k); f[i] = safe.empty() ? o : std::clamp(f[i], -kBand, kBand) + (std::clamp(o, -kBand, kBand) - f[i]) * (1 - safe[i]); }
         });
-        write(box, f);
+        write(box, f); tintShape(box, start, s, safe, !stroke_.reverse);
     }
 }
 
@@ -396,7 +408,7 @@ bool Clay::normalAt(V3 c, float r, V3& point, V3& normal) const {
 
 // back() gives the old position of each point.
 void Clay::warp(const Box& b, const Blocks& base, const std::function<V3(V3)>& back, int margin) {
-    const Box in = grown(b, 2);
+    follow(true); const Box in = grown(b, 2);
     Dense d, o(b.size()); read(base, in, d);
     const Sample s(d, in); const Dense safe = guard(base, b, &pool);
     pool.run(b.n.z, [&](int z) {
@@ -408,6 +420,16 @@ void Clay::warp(const Box& b, const Blocks& base, const std::function<V3(V3)>& b
     });
     correct(b, o, &pool);
     write(b, o, margin);
+    if (tints.empty()) { moved_.clear(); return; }
+    // The color moves in the same way as the surface.
+    const bool stroke = &base == &base_; const Box c = grown(b, -margin); const I3 e = c.hi(); std::vector<Key> keys;   // All blocks: on a plane, only the color moves.
+    for (int z = floorDiv(c.lo.z); z <= floorDiv(e.z - 1); ++z) for (int y = floorDiv(c.lo.y); y <= floorDiv(e.y - 1); ++y) for (int x = floorDiv(c.lo.x); x <= floorDiv(e.x - 1); ++x) if (const Key k = keyOf(x, y, z); blocks.count(k) || tints.count(k)) keys.push_back(k);
+    settle(keys, 3, [&] { return [&, old = stroke ? Ink(base_, tint_base_, &blocks, &tints) : Ink(moved_, tints, &blocks), now = Ink(moved_, tints, &blocks)](I3 p, float* q) mutable {
+        if (p.x < c.lo.x || p.y < c.lo.y || p.z < c.lo.z || p.x >= e.x || p.y >= e.y || p.z >= e.z) return now.get(p.x, p.y, p.z, q);
+        const V3 g{float(p.x), float(p.y), float(p.z)}; const float k = safe.empty() ? 1 : 1 - safe[(size_t(p.z - b.lo.z) * size_t(b.n.y) + size_t(p.y - b.lo.y)) * size_t(b.n.x) + size_t(p.x - b.lo.x)];
+        return k <= 0 ? old.get(p.x, p.y, p.z, q) : old.line(g + back(g) * k, q);
+    }; });
+    moved_.clear();
 }
 
 // The tools that work while the hand holds the trigger
@@ -513,7 +535,7 @@ void Clay::drag(const Pose& p) {
     const float turn = std::max((a - b).length(), (c - d).length());
     if (way < 0.02f && turn < 0.002f) return;
     const int n = std::clamp(int(std::ceil(std::max(way / (r * 0.3f), turn / 0.3f))), 1, 12);
-    if (n == 1) { applyDrag(last_, q); if (way > r * 0.15f || turn > 0.15f) { base_.clear(); last_ = q; } return; }
+    if (n == 1) { applyDrag(last_, q); if (way > r * 0.15f || turn > 0.15f) { base_.clear(); tint_base_.clear(); last_ = q; } return; }
     const Pose start = last_;
     for (int i = 1; i <= n; ++i) {
         Pose m = q; const float t = float(i) / float(n);
@@ -525,7 +547,7 @@ void Clay::drag(const Pose& p) {
             m.turn = {x, z.cross(x), z};
         }
         applyDrag(last_, m);
-        base_.clear(); last_ = m;
+        base_.clear(); tint_base_.clear(); last_ = m;
     }
 }
 

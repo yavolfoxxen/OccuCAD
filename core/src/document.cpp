@@ -112,6 +112,8 @@ static const std::set<std::string> kNew9 = {
 static int fileVersion(const Document& d) {
     if (!d.measures.empty() || !d.views.empty()) return 20;
     for (auto& f : d.features) if (f.type == "screws" || (f.part && fileVersion(f.part->doc()) > 19)) return 20;
+    for (auto& s : d.sculptures) if (s.format > 3) return 19;
+    for (auto& f : d.features) if (f.part && fileVersion(f.part->doc()) > 18) return 19;
     auto needs18 = [&](const Sketch& s) {
         return std::any_of(s.geos.begin(), s.geos.end(), [&](auto& g) { return g.extBody && isDatum(d, g.extBody); }) || std::any_of(s.cons.begin(), s.cons.end(), [](auto& k) { return k.type >= Con::Gap; });
     };
