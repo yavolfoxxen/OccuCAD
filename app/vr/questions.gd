@@ -53,7 +53,7 @@ func variable_rows() -> Array:
 	for v: Dictionary in ui.state.get("sizes", []):   # Results of the sketches. The sketch changes them.
 		var owner_: Array = ui.state.get("features", []).filter(func(f: Dictionary) -> bool: return int(f["id"]) == int(v["sketch"]))
 		rows.append([{"text": v["name"], "w": 0.4}, {"text": "(%s)" % U.length(float(v["value"])) if U.inches else "(%s)" % U.num(float(v["value"])), "w": 0.3}, {"text": owner_[0]["name"] if not owner_.is_empty() else "", "w": 0.3}])
-	foot = [{"id": "new", "text": "New variable", "w": 0.5, "bg": Color("20734a"), "align": 1}]
+	foot = [{"id": "new", "text": "New variable", "w": 0.5, "bg": Color("20734a"), "align": 1}, {"id": "measurements", "text": "Measurements", "w": 0.35, "align": 1}]
 	return [title, rows, foot]
 
 ## The buttons of these tables. k: the first part of the id, a: the rest
@@ -211,10 +211,10 @@ func _names() -> Array:
 		if int(f["id"]) == ui.active:
 			break
 		before[int(f["id"])] = true
-	return out + ui.state.get("sizes", []).filter(func(s: Dictionary) -> bool: return before.has(int(s["sketch"])))
+	return out + ui.state.get("sizes", []).filter(func(s: Dictionary) -> bool: return before.has(int(s["sketch"]))) + ui.state.get("measurements", [])
 
 func _free_variable(start: String) -> String:
-	var used: Array = (ui.state.get("variables", []) + ui.state.get("sizes", [])).map(func(v: Dictionary) -> String: return v["name"])
+	var used: Array = (ui.state.get("variables", []) + ui.state.get("sizes", []) + ui.state.get("measurements", [])).map(func(v: Dictionary) -> String: return v["name"])
 	var i := 1
 	while used.has("%s_%d" % [start, i]):
 		i += 1

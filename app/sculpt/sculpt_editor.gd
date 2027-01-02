@@ -293,6 +293,17 @@ func _data(i: int) -> Dictionary:
 func listed() -> Array:
 	return ui.state.get("sculptures", []).filter(func(s: Dictionary) -> bool: return not s["hidden"] and views.has(int(s["id"])))
 
+## The nearest point of the visible sculptures on a ray in the model, or null. The library answers in a later frame.
+func point_on(o: Vector3, d: Vector3) -> Variant:
+	var out: Variant = null
+	for s: Dictionary in listed():
+		var n: Node = views[int(s["id"])]["node"]
+		var st: Dictionary = n.call("get_state")
+		if st.get("hit", false) and (out == null or o.distance_to(st["point"]) < o.distance_to(out)) and d.angle_to(st["point"] - o) < 0.05:
+			out = st["point"]
+		n.call("exec", {"cmd": "point", "from": o, "direction": d})
+	return out
+
 ## The box around the visible sculptures. Its size is 0 if there are none.
 func box() -> AABB:
 	var all := AABB()

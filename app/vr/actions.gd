@@ -178,6 +178,9 @@ const LIST := {
 	"surface_type": {"label": "Type of colors", "icon": [["c", 2.4,2.6,1.6], ["c", 5.6,2.6,1.6], ["c", 4,5.4,1.6]]},
 	"surface_way": {"label": "Set direction", "icon": [["l", 1,6.6, 7,6.6], ["l", 4,6.6, 4,1], ["l", 2.8,2.4, 4,1, 5.2,2.4]]},
 	"surface_angle": {"label": "Smallest angle", "icon": [["l", 7,6.6, 1,6.6, 5.8,1.8], ["a", 1,6.6,3.4, -45,0]]},
+	"keep_measure": {"label": "Keep", "icon": [["l", 1,2.6, 7,2.6], ["l", 1,1.4, 1,3.8], ["l", 7,1.4, 7,3.8], ["l", 4,4, 4,7.2], ["l", 2.8,6, 4,7.2, 5.2,6]]},
+	"measurements": {"label": "Measurements", "icon": [["l", 1,1.6, 4.4,1.6], ["l", 1,0.8, 1,2.4], ["l", 4.4,0.8, 4.4,2.4], ["l", 5.6,1.6, 7.2,1.6], ["l", 1,4, 7.2,4], ["l", 1,6.4, 7.2,6.4]]},
+	"named_views": {"label": "Views", "icon": [["l", 0.8,4, 2.4,2.4, 4,1.9, 5.6,2.4, 7.2,4, 5.6,5.6, 4,6.1, 2.4,5.6, 0.8,4], ["c", 4,4,1.1]]},
 	"measure_part": {"label": "Measure", "icon": [["l", 1,5.6, 7,5.6], ["l", 1,4, 1,7.2], ["l", 7,4, 7,7.2], ["l", 2.2,4.4, 1,5.6, 2.2,6.8], ["l", 5.8,4.4, 7,5.6, 5.8,6.8], ["d", 1,2], ["d", 7,2]]},
 	"section": {"label": "Section view", "icon": [["l", 1,2.6, 4,1, 4,4.2, 1,5.8, 1,2.6], ["l", 5.4,0.6, 5.4,7.6], ["l", 4,4.2, 4,7], ["l", 6.4,2, 7.4,2], ["l", 6.4,4, 7.4,4], ["l", 6.4,6, 7.4,6]]},
 	"section_type": {"label": "Type of cut", "icon": [["l", 1,2.4, 4,1, 7,2.4, 7,5.6, 4,7, 1,5.6, 1,2.4], ["l", 4,4, 4,7], ["l", 4,4, 1,2.4], ["l", 4,4, 7,2.4]]},
@@ -250,7 +253,7 @@ const WHEEL_PART := [
 	["Edges", "fillet", ["fillet", "thread", "chamfer", ["Faces", "shell", ["shell", "lid", "move_faces", "printed_hinge", "remove_faces", "screw_post"]], "draft"]],
 	["Combine", "join", ["join", "split", "subtract", "hide_solid", ["Move", "move_solid", ["move_solid", "scale", "place", "joint"]], "solids", "common", ["Print", "print_side", ["print_side", "final_part", "weight", "print_plate", "supports", "pins", "fit_check", "thin_walls"]]]],
 	["Copy", "polar3d", ["mirror3d", "", "polar3d", "", "path3d", "points3d", "linear3d", "copy_solid"]],
-	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "measure_part", "magnifier", "fit_view", "in_front", "true_size", "real_room", ["Examine", "apart", ["apart", "surface_check", "strength", ""]]]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", ["Construction", "model_plane", ["datum_plane", "datum_axis", "datum_point", "model_plane", "datum_solid", "show_datums"]]]], "edit_sketch", "delete", "help"]],
+	["Data", "variables", ["variables", "history", "files", ["View", "fit_view", ["section", "measure_part", "magnifier", "fit_view", "in_front", "true_size", "real_room", ["Examine", "apart", ["apart", "surface_check", "strength", "named_views"]]]], ["Planes", "far_sketch", ["far_sketch", "change_plane", "angle_sketch", "copy_sketch", "points_sketch", ["Construction", "model_plane", ["datum_plane", "datum_axis", "datum_point", "model_plane", "datum_solid", "show_datums"]]]], "edit_sketch", "delete", "help"]],
 ]
 
 ## The tools of the added modes. Each mode has its own list, with "label", "icon" and "hint" for each tool.
@@ -314,6 +317,13 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"remove a point": "spline_points",
 	"search the history": "find_feature",
 	"search feature": "find_feature",
+	"keep measurement": "keep_measure",
+	"keep the measurement": "keep_measure",
+	"list of measurements": "measurements",
+	"kept measurements": "measurements",
+	"saved views": "named_views",
+	"my views": "named_views",
+	"keep this view": "named_views",
 	"zebra": "surface_check",
 	"zebra stripes": "surface_check",
 	"stripes": "surface_check",

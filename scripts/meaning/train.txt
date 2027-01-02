@@ -212,6 +212,9 @@ section_move: shift the slice; slide the cutting plane again; move the cross sec
 section_type: cut away a corner; slice with two planes; use a box for the cut; cut a quarter out of the view
 section_whole: leave this screw complete in the cross section; do not slice this body; keep the selected one uncut
 surface_angle: set the limit for steep faces; change the smallest slope; how steep may it be
+keep_measure: remember this distance; leave this dimension on the model; pin the measurement; store the distance in the part; let the measured line stay there; do not remove this measurement
+measurements: show me the distances that i stored; list everything i measured; open the table of distances; rename a stored distance; which distances did i pin
+named_views: remember how the model looks now; store this camera angle; go back to the view that i stored; give this angle a name; show my stored camera positions; bookmark this view
 surface_check: show reflections on the surface; is this surface smooth; check the shape for bumps; draw zebra lines on it; find dents in the surface
 surface_type: show the bends in color; change from stripes to another view; color by steepness; switch the color map
 surface_way: use this face as the direction of the mold; set where the mold opens; measure the slope from this face

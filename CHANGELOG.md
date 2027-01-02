@@ -4,6 +4,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Keep" in "Measure" keeps a measurement in the part. Its line and value change with the part. The table "Measurements" has the names, the types of value, "Hide" and "Delete". A size can use the name (#633). No person tested this in a headset.
+- "Measure" also shows the longest distance, measures to round faces, and sets points on sculptures (#633). No person tested this in a headset.
+- "Views" in "View", "Examine" keeps views with a name: the direction, the hidden solids, the cut and the solids of "Apart" (#635). No person tested this in a headset.
 - "Fillet" with two radii: the radius changes smoothly from one end of the edge to the other end (#617). Push the purple key "Type", or say "fillet two by five". No person tested this in a headset.
 - "Line pattern" with a second direction for rows and columns (#614). Say "rows and columns", or use the table of the pattern. The table also has copies on two sides, and the full length as the size.
 - "Leave out copies" removes single copies of a line, round or path pattern, or brings them back. Point to a copy and pull the trigger. No person tested this in a headset.

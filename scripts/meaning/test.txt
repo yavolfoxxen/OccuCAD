@@ -70,6 +70,9 @@ snap_types: select which snaps are on
 apart: spread all the parts so i can see how they fit
 find_feature: search my steps for a hole
 section_type: cut out a corner so i see inside
+keep_measure: let this distance stay on the part
+measurements: show all distances that i stored
+named_views: store the angle that i look from
 surface_check: check if the surface has bumps
 [clay]
 say_larger: make the brush bigger; the brush is too small
