@@ -35,7 +35,7 @@ static std::string text(double v) { char b[40]; std::snprintf(b, 40, "%.6g", v);
 struct Inner { int sketch = 0; json at; double radius = 0, far = 0; };   // A circle inside the outline of a sketch, and the distance to a place beside the outline. Not at the center: the later features select their face there
 struct Builder {
     Session& s; Sizes v; bool middle; int gear = 0; bool round = false, bracket = false;   // middle: the sizes grow to all sides. If not, they grow from a corner.
-    int body = 0, sketch = 0, extra = -1; bool beside = false; std::map<int, Inner> inners; std::vector<int> id, last;   // extra: the place in `last` of the feature whose sketch also gets a circle
+    int body = 0, sketch = 0, kept = 0, extra = -1; bool beside = false; std::map<int, Inner> inners; std::vector<int> id, last;   // extra: the place in `last` of the feature whose sketch also gets a circle
     std::function<json(double, double, double)> to;
     json run(const json& c) { if (getenv("TRACE")) std::printf("  %s\n", c.dump().substr(0, 300).c_str()); json q = s.exec(c); if (q["ok"] != true) throw Skip{q.value("error", "")}; return q; }
     double x(int i) { return (middle ? i - 0.5 : i) * v["len"]; }
@@ -74,7 +74,7 @@ struct Builder {
     void base() {
         last.push_back(0);
         if (bracket) { body = add({{"type", "box"}, {"x", "len"}, {"y", "wid"}, {"z", "th"}, {"at", {"len/2", 0, 0}}, {"op", "new"}}); add({{"type", "box"}, {"x", "th"}, {"y", "wid"}, {"z", "hgt"}, {"at", {"th/2", 0, 0}}, {"op", "add"}}); return; }   // The bottom corner does not move.
-        if (round) { body = add({{"type", "cylinder"}, {"radius", "rad"}, {"height", "hgt"}, {"op", "new"}}); return; } if (!gear) { plate(); return; }
+        if (round) { body = add({{"type", "cylinder"}, {"radius", "rad"}, {"height", "hgt"}, {"op", "new"}}); return; } if (!gear) { plate(); const double h = v["hgt"] / 2; kept = run({{"cmd", "measure.add"}, {"a", {{"body", body}, {"face", face({x(0), y(0) + 1, h}, {-1, 0, 0})}}}, {"b", {{"body", body}, {"face", face({x(1), y(0) + 1, h}, {1, 0, 0})}}}})["id"]; return; }
         json c = {{"type", "gear"}, {"module", "mod"}, {"teeth", "teeth"}, {"height", "hgt"}, {"angle", "ang"}, {"at", {"0", "0", "0"}}, {"op", "new"}}; if (gear == 2 || gear == 3) { c["helix"] = "slant"; c["herringbone"] = gear == 3; } if (gear == 4) c["bevel"] = "teeth2"; body = add(c);
     }
     void plate() { body = add({{"type", "box"}, {"x", "len"}, {"y", "wid"}, {"z", "hgt"}, {"at", {middle ? "0" : "len/2", middle ? "0" : "wid/2", 0}}, {"op", "new"}}); }
@@ -270,6 +270,7 @@ static void setSizes(Session& s, const Sizes& v) { s.exec({{"cmd", "group.begin"
 struct State { double volume = 0; std::string errors; double place = 0; };   // place: the sum of the centers of the solids and the joints, each with its volume. It is exact to approximately 0.01 mm
 static State state(Session& s) { State r; auto z = s.wait(); for (auto& [i, e] : z->errors) r.errors += std::to_string(i) + ": " + e + "; "; for (auto& [i, b] : z->bodies) { Vec3 c; const double v = exactVolume(b.shape, &c); r.volume += v; r.place += v * (c.x + 2 * c.y + 3 * c.z); }
     const json j = s.state(); if (j.contains("joints")) for (auto& k : j["joints"]) { const json& p = k.at("at"); r.place += r.volume * (p[0].get<double>() + 2 * p[1].get<double>() + 3 * p[2].get<double>()); }
+    if (j.contains("measurements")) for (auto& k : j["measurements"]) { if (k.contains("error")) r.errors += "measurement: " + k["error"].get<std::string>() + "; "; else r.place += r.volume * k["value"].get<double>(); }
     return r; }
 // Makes the part. It gives the number of the feature that is not possible, or -1. "without" is a feature to leave out.
 static int makePart(Builder& b, const std::vector<Op>& ops, int without = -1) {
@@ -323,7 +324,7 @@ int main(int n, char** a) {
             std::vector<Op> l = ops; l.erase(l.begin() + k); for (auto& o : l) if (o.on > k) --o.on; l.push_back(ops[(size_t)k]); if (l.back().on > k) --l.back().on;
             Session f; Builder g{f, A, middle, gear, round, bracket}; if (makePart(g, l) >= 0) { ++skipped; continue; }
             int from = b.body; for (int i = 0; i <= k; ++i) from = std::max(from, b.last[(size_t)i]); const int to = std::max(from, b.last[(size_t)k + 1]);
-            s.exec({{"cmd", "group.begin"}}); for (int i = to, before = 0; i > from; before = i--) if (const json q = s.exec({{"cmd", "feature.move"}, {"feature", i}, {"before", before}}); q["ok"] != true) std::printf("MOVE %s\n", q.dump().substr(0, 200).c_str()); s.exec({{"cmd", "group.end"}});
+            s.exec({{"cmd", "group.begin"}}); for (int i = to, before = 0; i > from; before = i--) if (i == b.kept) continue; else if (const json q = s.exec({{"cmd", "feature.move"}, {"feature", i}, {"before", before}}); q["ok"] != true) std::printf("MOVE %s\n", q.dump().substr(0, 200).c_str()); s.exec({{"cmd", "group.end"}});
             const std::string name = "features " + std::to_string(from + 1) + " to " + std::to_string(to) + " at the end"; good = compare(name, state(s), state(f)); s.exec({{"cmd", "undo"}}); good = good && compare(name + ", undo", state(s), start);
         }
         for (int t = 0; t < 3 && good; ++t) {   // Two changes together, also in an opened file
