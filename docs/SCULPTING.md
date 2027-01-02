@@ -8,10 +8,10 @@ No person has tested the module in a headset. The limits for the Quest 2 are est
 
 | Folder | Contents |
 |---|---|
-| `sculpt/src/` | The library in C++. It does not use Godot. `clay.cpp` has the brushes and undo, `full.cpp` the functions for the full clay, `hollow.cpp` the empty space, `mask.cpp` the mask, `mesh.cpp` the surface, `levels.cpp` the levels for the display, `file.cpp` the file data, and `combine.cpp` the final combination. |
+| `sculpt/src/` | The library in C++. It does not use Godot. `clay.cpp` has the first brushes and undo, `brush.cpp` the brushes that follow the surface, `pattern.cpp` the patterns of the texture, `deform.cpp` the functions that move large parts, `full.cpp` the functions for the full clay, `hollow.cpp` the empty space, `mask.cpp` the mask, `mesh.cpp` the surface, `levels.cpp` the levels for the display, `file.cpp` the file data, and `combine.cpp` the final combination. |
 | `sculpt/gdext/` | The node `VrClay`: commands and display |
 | `sculpt/tests/` | Tests of the library. `clay_tests bench` measures the speed. |
-| `app/sculpt/` | The sculpt mode for the headset (`sculpt_editor.gd`), the shader and the tests |
+| `app/sculpt/` | The sculpt mode for the headset (`sculpt_editor.gd`, and `more_tools.gd` for the line, the places around an axis, the patterns, the pose and similar tools), the shader and the tests |
 
 The CAD core keeps the data of each sculpture in the part, but it does not read the data. If the library is not in the app, `sculpt_editor.gd` gives a message, and all other functions operate.
 
@@ -33,16 +33,22 @@ Positions and lengths are in millimetres, in the space of the node.
 |---|---|---|
 | `clear` | `step` | New, empty clay |
 | `ball` | `center`, `radius` | Adds a ball. This is not an undo step. |
-| `stroke.begin` | `tool` ("clay", "smooth", "inflate", "move", "flatten", "crease", "pinch", "twist", "mask"), `tip` ("ball", "cube", "cylinder"), `reverse`, `mirror`, `mirror_x` | Starts a stroke. `mirror` also does each change on the other side of the plane X = `mirror_x`. |
+| `stroke.begin` | `tool` ("clay", "smooth", "inflate", "move", "flatten", "crease", "pinch", "twist", "mask", "build", "scrape", "nudge", "texture"), `tip` ("ball", "cube", "cylinder"), `reverse`, `mirror`, `mirror_x` | Starts a stroke. `mirror` also does each change on the other side of the plane X = `mirror_x`. `around` (1 to 32) does each change at this number of places around the line with the direction Z through `axis` (`Vector2`). "texture" uses `pattern` ("even", "bumps", "scales", "cracks", "stone") and `grain`, the size of its parts. Its height is 0.35 x `grain` for each stroke. With `reverse`, "smooth" sharpens, "scrape" fills, and "build" carves. |
 | `stroke.move` | `pose` (`Transform3D`), `radius`, `strength` (pressure from 0 to 1, multiplied by the time in seconds) | The next position of the brush. This command has no signal. |
 | `stroke.end` | | Ends the stroke. |
-| `solid` | `faces` (from `Mesh.get_faces()`), `how` ("add", "cut", "common"), `gap`, `protect`, `masked`, `mirror`, `mirror_x` | Adds a closed mesh, removes it, or keeps only the common volume. `gap` makes the mesh larger, up to 2.5 steps. With `protect`, the area of the mesh gets the mask. With `masked`, protected clay does not change: a stamp uses this. `mirror` also uses the mesh on the other side of the plane X = `mirror_x`. All of it is one undo step. |
+| `solid` | `faces` (from `Mesh.get_faces()`), `how` ("add", "cut", "common"), `gap`, `protect`, `masked`, `mirror`, `mirror_x`, `around`, `axis` | Adds a closed mesh, removes it, or keeps only the common volume. `gap` makes the mesh larger, up to 2.5 steps. With `protect`, the area of the mesh gets the mask. With `masked`, protected clay does not change: a stamp uses this. `mirror` also uses the mesh on the other side of the plane X = `mirror_x`. All of it is one undo step. |
 | `cut` | `point`, `normal` | Removes the clay on the side of the normal |
 | `smooth` | `times` | Makes all of the clay smooth |
 | `resolution` | `step` | Changes the size of the grid. Two times the step is much faster than other values. |
 | `place` | `transform` | Moves, turns and scales the clay. The scale is the same in all directions. |
 | `mask.invert`, `mask.clear` | | Changes the full mask |
-| `mask.grow` | `steps` (1 to 32) | Makes the protected area larger, in steps of the grid |
+| `mask.grow` | `steps` (-32 to 32) | Makes the protected area larger, in steps of the grid. Less than 0: smaller |
+| `mask.soft` | `steps` (1 to 32) | Makes the border of the mask wider |
+| `pose` | `transform` | Moves the clay without the mask. A soft border of the mask gives a soft joint. The clay can have a maximum of 3 million triangles. |
+| `free` | `most` | `mesh`: the surface without the mask, for the display before `pose`. `version`: see `get_state()` |
+| `deform` | `how` ("bend", "twist", "taper", "stretch"), `axis` (0 to 2), `amount` | Changes the shape of all the clay. `axis` is the long direction. `amount` is in degrees for "bend" and "twist", and a factor from 0.1 to 10 for the others. |
+| `divide` | `point`, `normal`, `path` | Removes the clay on the side of the normal. The file `path` gets the data of this clay, for a new sculpture. `format`: see `data` |
+| `shell` | `thickness`, `path` | The file `path` gets the data of a new sculpture: a layer on the area with the mask. The thickness must be two steps or more, and the clay can have a maximum of 3 million triangles. |
 | `hollow` | `wall` | The thickness of the wall. It must be two steps or more. 0 fills the clay and removes the openings. |
 | `hole` | `point`, `direction` (into the clay), `radius` | Adds an opening. The radius must be 1.5 steps or more. |
 | `hole.remove` | `number` | Removes an opening. The first one has the number 0. |

@@ -49,9 +49,9 @@ constexpr int64_t kLargest = 256 << 20;         // Bytes of one part of the data
 constexpr int64_t kParts = -1;                  // In place of the size: the data has many parts.
 constexpr size_t kFile = 4000000;               // Triangles in a file for other programs. The core has a limit of 5 000 000 for all objects.
 // A copy with fewer triangles, for a function that cannot use very large clay. Gives false if the clay is small enough.
-bool smaller(const Clay& k, size_t most, Clay& s) {
+bool smaller(const Clay& k, size_t most, Clay& s, bool mask = false) {
     size_t n = k.triangles(); if (n <= most) return false;
-    s.step = k.step; s.origin = k.origin; s.blocks = k.blocks; s.hollow = k.hollow;
+    s.step = k.step; s.origin = k.origin; s.blocks = k.blocks; s.hollow = k.hollow; if (mask) s.mask = k.mask;
     for (; n > most; n /= 4) s.halve();
     return true;
 }
@@ -69,6 +69,21 @@ occuclay::Mesh fewer(Clay& k, int64_t most, Dictionary& d) {
     }
     if (m.tri.empty()) throw occuclay::Error("There is no clay.");
     return m;
+}
+// The data for the part file
+std::vector<uint8_t> fileData(Clay& k, Dictionary& d) {
+    const auto pack = [](const std::vector<uint8_t>& v) {
+        PackedByteArray a; a.resize(int64_t(v.size())); std::memcpy(a.ptrw(), v.data(), v.size()); a = a.compress(FileAccess::COMPRESSION_ZSTD);
+        std::vector<uint8_t> o(a.ptr(), a.ptr() + a.size()); return o;
+    };
+    const auto number = [](std::vector<uint8_t>& o, int64_t n) { const size_t at = o.size(); o.resize(at + 8); std::memcpy(o.data() + at, &n, 8); };
+    std::vector<uint8_t> o;
+    if (k.large()) {
+        number(o, kParts);
+        k.saveParts([&](const std::vector<uint8_t>& v) { std::vector<uint8_t> q; number(q, int64_t(v.size())); const std::vector<uint8_t> z = pack(v); number(q, int64_t(z.size())); q.insert(q.end(), z.begin(), z.end()); return q; },
+            [&](const std::vector<uint8_t>& q) { o.insert(o.end(), q.begin(), q.end()); });
+    } else { const std::vector<uint8_t> v = k.save(), z = pack(v); number(o, int64_t(v.size())); o.insert(o.end(), z.begin(), z.end()); }
+    d["format"] = int64_t(k.format()); return o;
 }
 constexpr int kUpload = 30000;                  // Triangles that go to the graphics processor in one frame, or half of this number for new clay. If there is more, the next frame continues.
 }
@@ -225,13 +240,16 @@ Dictionary VrClay::run(const Dictionary& c) {
         return good();
     }
     if (cmd == "stroke.begin") {
-        static const char* names[] = {"clay", "smooth", "inflate", "move", "flatten", "crease", "pinch", "twist", "mask"};
-        static const char* tips[] = {"ball", "cube", "cylinder"};
+        static const char* names[] = {"clay", "smooth", "inflate", "move", "flatten", "crease", "pinch", "twist", "mask", "build", "scrape", "nudge", "texture"};
+        static const char* tips[] = {"ball", "cube", "cylinder"}; static const char* patterns[] = {"even", "bumps", "scales", "cracks", "stone"};
         Stroke s; const String t = c.get("tool", "clay"), p = c.get("tip", "ball"); bool known = false;
-        for (int i = 0; i < 9; ++i) if (t == names[i]) { s.tool = Tool(i); known = true; }
+        for (int i = 0; i < 13; ++i) if (t == names[i]) { s.tool = Tool(i); known = true; }
         if (!known) return fail("The tool is not known: " + t);
         for (int i = 0; i < 3; ++i) if (p == tips[i]) s.tip = Tip(i);
         s.reverse = c.get("reverse", false); s.mirror = c.get("mirror", false); s.mirror_x = num("mirror_x", 0);
+        const Vector2 axis = c.get("axis", Vector2()); s.around = std::max(1, std::min(32, int(num("around", 1)))); s.axis_x = float(axis.x); s.axis_y = float(axis.y);
+        const String look = c.get("pattern", "bumps"); for (int i = 0; i < 5; ++i) if (look == patterns[i]) s.pattern = occuclay::Pattern(i);
+        s.grain = num("grain", 1); if (!(s.grain > 0) || !std::isfinite(s.grain)) return fail("The size of the pattern is not correct.");
         return add(cmd, [s](Clay& k) { k.begin(s); return good(); });
     }
     if (cmd == "stroke.end") return add(cmd, [](Clay& k) {
@@ -248,11 +266,18 @@ Dictionary VrClay::run(const Dictionary& c) {
     if (cmd == "ball") { const V3 p = v3(c.get("center", Vector3())); const float r = num("radius", 10); return add(cmd, [p, r](Clay& k) { if (!(r > 0) || r / k.step > 400) throw occuclay::Error("The ball is too large for this resolution."); k.ball(p, r); return good(); }); }
     if (cmd == "solid") {                       // Godot has the corners of a triangle in the opposite sequence. Here, the sequence has no effect.
         const PackedVector3Array f = c.get("faces", PackedVector3Array()); const String how = c.get("how", "add"); const float gap = num("gap", 0), mx = num("mirror_x", 0); const bool mirror = c.get("mirror", false), protect = c.get("protect", false), masked = c.get("masked", false);
+        const Vector2 axis = c.get("axis", Vector2()); const int around = std::max(1, std::min(32, int(num("around", 1))));
         if (f.size() < 12) return fail("The solid has no surface.");
         return add(cmd, [=](Clay& k) {
             std::vector<V3> p(static_cast<size_t>(f.size())); const Vector3* q = f.ptr();
             for (size_t i = 0; i < p.size(); ++i) p[i] = {float(q[i].x), float(q[i].y), float(q[i].z)};
             std::vector<std::vector<V3>> all{p}; if (mirror) { for (V3& o : p) o.x = 2 * mx - o.x; all.push_back(std::move(p)); }
+            const size_t first = all.size();
+            for (int i = 1; i < around; ++i) for (size_t j = 0; j < first; ++j) {
+                const float a = 6.2831853f * float(i) / float(around), co = std::cos(a), si = std::sin(a), ax = float(axis.x), ay = float(axis.y); std::vector<V3> q = all[j];
+                for (V3& o : q) o = {ax + co * (o.x - ax) - si * (o.y - ay), ay + si * (o.x - ax) + co * (o.y - ay), o.z};
+                all.push_back(std::move(q));
+            }
             k.solid(all, how == "cut" ? Join::Cut : how == "common" ? Join::Common : Join::Add, gap, protect, masked);
             return good();
         });
@@ -273,7 +298,26 @@ Dictionary VrClay::run(const Dictionary& c) {
     }
     if (cmd == "mask.invert") return add(cmd, [](Clay& k) { k.invertMask(); return good(); });
     if (cmd == "mask.clear") return add(cmd, [](Clay& k) { k.clearMask(); return good(); });
-    if (cmd == "mask.grow") { const int n = std::max(1, std::min(32, int(num("steps", 3)))); return add(cmd, [n](Clay& k) { k.growMask(n); return good(); }); }
+    if (cmd == "mask.grow") { const int n = std::max(-32, std::min(32, int(num("steps", 3)))); return add(cmd, [n](Clay& k) { k.growMask(n); return good(); }); }
+    if (cmd == "mask.soft") { const int n = std::max(1, std::min(32, int(num("steps", 3)))); return add(cmd, [n](Clay& k) { k.softMask(n); return good(); }); }
+    if (cmd == "pose") { const Transform3D t = c.get("transform", Transform3D()); const occuclay::M3 b = turnOf(t.basis); const V3 o = v3(t.origin); return add(cmd, [b, o](Clay& k) { k.pose(b, o); return good(); }); }
+    if (cmd == "free") { const size_t most = size_t(std::max(0.f, num("most", 20000))); return add(cmd, [this, most](Clay& k) {
+        Clay s(k.pool.threads()); const bool less = smaller(k, kFile / 2, s, true); occuclay::Mesh m = (less ? s : k).freePart(); occuclay::thin(m, most); Dictionary d = good(); d["version"] = int64_t(version_);
+        if (!m.tri.empty()) d["mesh"] = arrays(m);
+        return d;
+    }); }
+    if (cmd == "deform") {
+        static const char* names[] = {"bend", "twist", "taper", "stretch"}; const String t = c.get("how", ""); int how = -1; for (int i = 0; i < 4; ++i) if (t == names[i]) how = i;
+        if (how < 0) return fail("The function is not known: " + t);
+        const int axis = int(num("axis", 2)); const float v = num("amount", 0); return add(cmd, [=](Clay& k) { k.deform(occuclay::Deform(how), axis, v); return good(); });
+    }
+    if (cmd == "divide" || cmd == "shell") {    // "path" gets the data of a new sculpture.
+        const std::string path = String(c.get("path", "")).utf8().get_data(); const V3 p = v3(c.get("point", Vector3())), n = v3(c.get("normal", Vector3(0, 0, 1))); const float wall = num("thickness", 0); const bool two = cmd == "divide";
+        return add(cmd, [=](Clay& k) {
+            Clay o(k.pool.threads()); if (two) k.divide(p, n, o); else k.shell(wall, o);
+            Dictionary d = good(); occuclay::writeBase64(fileData(o, d), path); return d;
+        });
+    }
     if (cmd == "hollow") { const float w = num("wall", 0); return add(cmd, [w](Clay& k) { occuclay::Hollow h = k.hollow; h.wall = w; k.setHollow(h); return good(); }); }
     if (cmd == "hole") {
         const occuclay::Hole q{v3(c.get("point", Vector3())), v3(Vector3(c.get("direction", Vector3(0, 0, -1))).normalized()), num("radius", 1)};
@@ -314,18 +358,7 @@ Dictionary VrClay::run(const Dictionary& c) {
     if (cmd == "data") {                        // The result has the text for the part file, or "path" gets it.
         const std::string path = String(c.get("path", "")).utf8().get_data();
         return add(cmd, [this, path](Clay& k) {
-            const auto pack = [](const std::vector<uint8_t>& v) {
-                PackedByteArray a; a.resize(int64_t(v.size())); std::memcpy(a.ptrw(), v.data(), v.size()); a = a.compress(FileAccess::COMPRESSION_ZSTD);
-                std::vector<uint8_t> o(a.ptr(), a.ptr() + a.size()); return o;
-            };
-            const auto number = [](std::vector<uint8_t>& o, int64_t n) { const size_t at = o.size(); o.resize(at + 8); std::memcpy(o.data() + at, &n, 8); };
-            std::vector<uint8_t> o;
-            if (k.large()) {
-                number(o, kParts);
-                k.saveParts([&](const std::vector<uint8_t>& v) { std::vector<uint8_t> q; number(q, int64_t(v.size())); const std::vector<uint8_t> z = pack(v); number(q, int64_t(z.size())); q.insert(q.end(), z.begin(), z.end()); return q; },
-                    [&](const std::vector<uint8_t>& q) { o.insert(o.end(), q.begin(), q.end()); });
-            } else { const std::vector<uint8_t> v = k.save(), z = pack(v); number(o, int64_t(v.size())); o.insert(o.end(), z.begin(), z.end()); }
-            Dictionary d = good(); d["format"] = int64_t(k.format()); d["version"] = int64_t(version_);
+            Dictionary d = good(); d["version"] = int64_t(version_); const std::vector<uint8_t> o = fileData(k, d);
             if (!path.empty()) { occuclay::writeBase64(o, path); return d; }
             PackedByteArray b; b.resize(int64_t(o.size())); std::memcpy(b.ptrw(), o.data(), o.size()); d["data"] = Marshalls::get_singleton()->raw_to_base64(b);
             return d;
