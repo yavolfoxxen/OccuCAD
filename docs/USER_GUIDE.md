@@ -242,7 +242,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
     - The table has the width, length, thickness and hook of the clips. "Openings" puts them through the wall, so that a tool can push the hooks back, or hides them in the wall.
     - "Stretch of the arm" shows how much the plastic must stretch when the lid closes. A small value is better, because an arm can break. Use a longer or thinner arm, or a smaller hook.
     - Print one small box first as a test. If you print the lid flat, the layers go across the arms, and the arms break more easily.
-    - The clips are in the middle of two opposite walls. A box with three or five walls gets one clip at each wall. To change them, push "Set or remove clips" in the table, and point near a straight wall.
+    - The clips are in the middle of two opposite walls. A box with three or five walls gets one clip at each wall. If a hole is there, the clips move along the wall or become shorter. To change them, push "Set or remove clips" in the table, and point near a straight wall.
   - **Places of the screws:** the app puts them in the corners, and they follow the size of the box. To change them, push "Set or remove screws" in the table. Point into the opening and pull the trigger to set a screw, or to remove the screw at this place. Push A to complete. Set "Places" to "Automatic" to put them in the corners again.
   - **Closed solid:** select its top face. Then pull the arrow to the height of the cut. The app makes the two parts hollow with the thickness of the table. If the solid is hollow already, its walls stay.
   - For a print, move the lid away from the box first, or use "Print plate".

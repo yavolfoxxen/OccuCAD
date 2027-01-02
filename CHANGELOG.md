@@ -5,6 +5,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 ## Not released
 
 - A size change of a part with many curved faces is quicker. For a gear with slanted teeth and a hole, it needs about a third of the time.
+- Lid with clips: if a hole or a rib is at the usual place of a clip, the clips move along the wall or become shorter. Before, this gave an error. Nobody printed it.
 
 ## 0.22.0 (2027-01-02)
 

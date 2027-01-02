@@ -3154,10 +3154,19 @@ static void lidClipsTest() {   // A lid with clips (#429)
         Session s; const int k = profile(s, "XY", {{"kind", "polygon"}, {"points", {{0, 0}, {25, 0}}}, {"sides", 5}}); const int a = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"length", "25"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", a}, {"faces", {up(s, a, {0, 0, 1})}}, {"thickness", "2"}});
         const int f = lid(s, a, {0, 0, 1}); good(s, a); good(s, f); CHECK(feature(s, f)["clips"] == 5); holds(s, a, f, {0, 0, 1});
     }
+    {   // A hole in the wall: the two clips at this place move. The hole is 12 mm wide, so a clip of 8 mm with 1 mm beside it goes 11.2 to 12.2 mm from the middle.
+        Session s; const int a = boxOf(s, "60", "40", "30", "2"); ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "cut"}, {"body", a}, {"x", "12"}, {"y", "6"}, {"z", "5"}, {"at", {0, -19, 18}}}); good(s, a); const int f = lid(s, a, {0, 0, 1}); good(s, f); good(s, a); holds(s, a, f, {0, 0, 1}); CHECK(feature(s, f)["clips"] == 2 && feature(s, f)["usual"]["clip_length"] == 12.0);
+        for (auto& p : ok(s, {{"cmd", "pins.info"}, {"feature", f}})["places"]) { const double x = std::fabs(p[0].get<double>()); CHECK(x > 11.1 && x < 12.3); }
+        edit(s, f, {{"places", {{0.0, -18.0}}}}); error(s, f, "not flat"); edit(s, f, {{"places", "auto"}}); good(s, f);   // A place from the user does not move.
+    }
+    {   // A slot along the full wall: the clips become shorter.
+        Session s; const int a = boxOf(s, "60", "40", "30", "2"); ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "cut"}, {"body", a}, {"x", "50"}, {"y", "6"}, {"z", "5"}, {"at", {0, -19, 17}}}); good(s, a); const int f = lid(s, a, {0, 0, 1}); good(s, f); good(s, a); holds(s, a, f, {0, 0, 1});
+        const double l = feature(s, f)["usual"]["clip_length"].get<double>(); CHECK(l > 5 && l < 8); edit(s, f, {{"clip_length", "12"}}); error(s, f, "not flat");
+    }
     {   // No straight wall, a low box, and a post that is in the way of an arm
         Session s; const int a = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "20"}, {"height", "30"}, {"op", "new"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "shell"}, {"body", a}, {"faces", {up(s, a, {0, 0, 1})}}, {"thickness", "2"}}); error(s, lid(s, a, {0, 0, 1}), "straight wall");
         Session t; const int b = boxOf(t, "60", "40", "10", "2"), g = lid(t, b, {0, 0, 1}); good(t, g); NEAR(feature(t, g)["usual"]["clip_length"].get<double>(), 7.7, 0.01); CHECK(feature(t, g)["bend"].get<double>() > 4); edit(t, b, {{"z", "6"}}); error(t, g, "too low");
-        Session u; const int c = boxOf(u, "60", "40", "30", "2"); ok(u, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "add"}, {"body", c}, {"x", "4"}, {"y", "4"}, {"z", "26"}, {"at", {0, 16.5, 0}}}); good(u, c); const int h = lid(u, c, {0, 0, 1}, {{"clip_length", "10"}}); error(u, h, "hits the box");
+        Session u; const int c = boxOf(u, "60", "40", "30", "2"); ok(u, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "add"}, {"body", c}, {"x", "4"}, {"y", "4"}, {"z", "26"}, {"at", {0, 16.5, 0}}}); good(u, c); const int h = lid(u, c, {0, 0, 1}, {{"clip_length", "10"}}); good(u, h); good(u, c); holds(u, c, h, {0, 0, 1}); edit(u, h, {{"places", {{0.0, 18.0}}}}); error(u, h, "hits the box");
     }
 }
 static void lidTest() {   // A lid for a box (#303)
