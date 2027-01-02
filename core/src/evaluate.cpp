@@ -612,7 +612,8 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         }
     }
     else if (f.type == "wrap") {
-        std::vector<EdgeSig> e = refSigs(p, "face_sigs", body, s.moves); if (!findItems(s.bodies.at(body), e, true)) bad("The round face was not found. Select the face again");
+        std::vector<EdgeSig> e = refSigs(p, "face_sigs", body, s.moves); if (e.empty()) bad("The round face was not found. Select the face again");
+        if (!findItems(s.bodies.at(body), e, true)) { e[0] = sameTube(s.bodies.at(body), e[0], true); if (!e[0].index) bad("The round face was not found. Select the face again"); }   // A thread or a groove can divide the face
         s.now["face_sigs"] = json::array({sig(e[0])}); const gp_Ax3 a = plane("sketch");
         t = wrap(profileOf(p, sk("sketch"), a, vars, &s.now), a, s.bodies.at(body), e[0].index, value(p, "height", vars), op == '-');
     }

@@ -3138,6 +3138,16 @@ static void dividedFaceTest() {   // A round face that other features divide int
         CHECK(threaded()); hide(s, g, true); CHECK(volumeOf(s) > v + 100); hide(s, g, false); NEAR(volumeOf(s), v, 1e-4); CHECK(threaded());
     }
 }
+static void dividedTubeTest() {   // A thread divides the round face with a wrapped shape. Then all sizes change together
+    auto sizes = [](Session& s, const char* r, const char* h) { ok(s, {{"cmd", "group.begin"}}); ok(s, {{"cmd", "var.set"}, {"name", "r"}, {"expr", r}}); ok(s, {{"cmd", "var.set"}, {"name", "h"}, {"expr", h}}); ok(s, {{"cmd", "group.end"}}); };
+    auto part = [&](Session& s, const char* rt, const char* ht) {
+        sizes(s, rt, ht); const double r = std::atof(rt), h = std::atof(ht); ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "r"}, {"height", "h"}, {"op", "new"}}); auto tube = [&](double z) { const auto q = s.wait(); const TopoDS_Shape b = q->bodies.at(1).shape; TopTools_IndexedMapOfShape f; TopExp::MapShapes(b, TopAbs_FACE, f); int best = 0; double low = 1e9; for (int i = 1; i <= f.Extent(); ++i) if (const FaceInfo k = faceInfo(b, i); k.kind == "cylinder" && std::fabs(BRepAdaptor_Surface(TopoDS::Face(f(i))).Cylinder().Radius() - r) < 1e-6 && std::fabs(k.origin.z - z) < low) { low = std::fabs(k.origin.z - z); best = i; } return best; };
+        ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", 1}, {"faces", {tube(h / 2)}}, {"pitch", "1.5"}, {"length", "h/2"}}); noErrors(s);
+        const int k = ok(s, {{"cmd", "sketch.begin"}, {"body", 1}, {"face", tube(h)}, {"at", {0, -r, 10}}})["sketch"]; ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}}}, {"radius", 1.5}}); ok(s, {{"cmd", "sketch.close"}});
+        ok(s, {{"cmd", "feature.add"}, {"type", "wrap"}, {"body", 1}, {"sketch", k}, {"height", "0.6"}, {"op", "add"}}); noErrors(s);
+    };
+    for (auto [r, h] : {std::pair{"12", "20"}, {"11", "31"}, {"8", "26"}}) { Session s, d; part(s, "10", "17"); part(d, r, h); sizes(s, r, h); noErrors(s); NEAR(exactVolume(s.wait()->bodies.at(1).shape), exactVolume(d.wait()->bodies.at(1).shape), 0.05); }
+}
 static void touchingHoleTest() {   // A hole only touches the bottom of a groove or a pocket. The line there is inside the face of the hole
     for (int kind : {0, 1}) {
         Session s; ok(s, kind ? json{{"cmd", "feature.add"}, {"type", "box"}, {"x", "26"}, {"y", "26"}, {"z", "16"}, {"op", "new"}} : json{{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "13"}, {"height", "16"}, {"op", "new"}});
@@ -5169,7 +5179,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"joints", jointsTest},
         {"lid", lidTest},
         {"lid with screws", lidScrewsTest},
-        {"lid with clips", lidClipsTest}, {"divided round faces", dividedFaceTest}, {"chamfers at cones", coneChamferTest}, {"top edge after a new height", movedTopTest}, {"hole that touches a groove", touchingHoleTest},
+        {"lid with clips", lidClipsTest}, {"divided round faces", dividedFaceTest}, {"chamfers at cones", coneChamferTest}, {"top edge after a new height", movedTopTest}, {"hole that touches a groove", touchingHoleTest}, {"round face with a thread", dividedTubeTest},
         {"screw posts", screwPostTest},
         {"pictures", pictures}, {"picture_height", pictureHeight},
         {"scan and cancel", scanAndCancel},
