@@ -56,7 +56,7 @@ func prompt() -> String:
 		h += "  Thumbstick: %s." % _option()
 	if not part._ops().is_empty() and (part.tool == "copy_sketch" or not part.bodies.is_empty()):
 		h += "  Thumbstick up or down: %s." % _op_names()[part.op]
-	return "%s: %s" % [Actions.label("lid" if part.want() == "pin" and part.pins.is_lid(int(part.data["feature"])) else part.tool), h]
+	return "%s: %s" % [part.TITLES[part.tool] if part.TITLES.has(part.tool) else Actions.label("lid" if part.want() == "pin" and part.pins.is_lid(int(part.data["feature"])) else part.tool), h]
 
 func _option() -> String:
 	if part.data.has("thin"):

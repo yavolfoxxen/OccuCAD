@@ -168,7 +168,7 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Join | Makes one solid from two. | Select the two solids. | Combine > Join | "join", "union", "add" |
+| Join | Makes one solid from two or more. | Select the two solids. As an alternative, select a face of each solid first. | Combine > Join | "join", "union", "add" |
 | Subtract | Removes the second solid from the first. It can leave a gap between the two, for parts that go into each other. | Select the solid to keep. Then select the solid to remove. Type the gap, or 0. The purple key keeps the second solid. In the table, "The space is" opens the space to one side. | Combine > Subtract | "subtract", "remove" |
 | Move solid | Moves and turns a full solid. This is a step in the history. | Select a point of the solid, for example a corner. Then select its new position. To type the distances, push A. The table then changes the distances and the angles. | Combine > Move > Move solid | "move solid", "move", "rotate", "turn solid", "rotate solid" |
 | Split solid | Divides a solid into two solids, or keeps only one side. This is a step in the history. | If there is more than one solid, select it. Move the thumbstick up or down to keep the two sides or only one. Select a base plane, a flat face, or a line of a sketch. Then pull the arrow to move the plane. | Combine > Split solid | "split solid", "split", "divide", "cut in two", "slice" |

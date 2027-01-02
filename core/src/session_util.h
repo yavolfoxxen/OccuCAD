@@ -235,6 +235,7 @@ inline const std::set<std::string> kAreas = {"pad", "pocket", "revolve", "groove
 const Geometry* onlyPoint(const Sketch& s);
 std::vector<int> sectionsOf(const json& p);
 std::vector<int> usesOf(const json& p);
+std::set<int> withUsers(const Document& d, int id, bool now);
 inline const std::set<std::string> kSolid = {   // One line for each item. This prevents git conflicts.
     "fill",
     "wrap",

@@ -727,14 +727,10 @@ json Session::featureCmd(const std::string& op, const json& c) {
     }
     if (op == "suppress") { f->suppressed = flag(c, "on"); return json::object(); }
     if (op == "delete") {
-        std::set<int> gone = {f->id}; std::string users;
-        for (auto& q : doc_.features) { bool u = false; for (int i : usesOf(q.p)) u |= gone.count(i) > 0; if (q.sketch) for (auto& g : q.sketch->geos) u |= g.extBody && gone.count(g.extBody); if (u && !gone.count(q.id)) { gone.insert(q.id); users += (users.empty() ? "" : ", ") + q.name; } }
+        const std::set<int> gone = withUsers(doc_, f->id, false); std::string users;
+        for (auto& q : doc_.features) if (gone.count(q.id) && q.id != f->id) users += (users.empty() ? "" : ", ") + q.name;
         if (gone.size() > 1 && !flag(c, "with_dependents")) bad("These features use it: " + users);
-        size_t shown = 0; for (size_t i = 0, n = doc_.visible(); i < n; ++i) shown += !gone.count(doc_.features[i].id);
-        doc_.features.erase(std::remove_if(doc_.features.begin(), doc_.features.end(), [&](auto& q) { return gone.count(q.id) > 0; }), doc_.features.end());
-        std::erase_if(doc_.pictures, [&](auto& q) { return gone.count(q.sketch) > 0; });
-        doc_.show(shown); if (gone.count(active_)) active_ = 0;
-        return json::object();
+        dropFeatures(gone); return json::object();
     }
     bad("Unknown command: feature." + op);
 }

@@ -6,7 +6,7 @@ const U := preload("util.gd")
 const PartEditor := preload("part_editor.gd")
 const Weight := preload("weight.gd")
 
-const BUTTONS := ["bname", "bcolor", "color", "bmaterial", "material", "density", "weight", "bhide", "bonly", "bshow",
+const BUTTONS := ["bname", "bcolor", "color", "bmaterial", "material", "density", "weight", "bhide", "bonly", "bshow", "bdelete",
 	"bprint", "bside", "solids", "supports"]
 
 var ui: Node3D
@@ -23,13 +23,13 @@ func solid_rows() -> Array:
 		var look: Dictionary = ui.part.look(id)
 		var hid: bool = ui.part.is_hidden(id)
 		var print_ := int(look.get("print_face", -1))
-		rows.append([{"id": "bname:" + i, "text": ui.part.solid_name(id), "w": 0.27, "bg": U.C_ON if id in chosen else U.C_KEY, "col": U.C_DIM if hid and not id in chosen else U.C_TEXT},
-			{"id": "bcolor:" + i, "text": "Color", "w": 0.11, "align": 1, "bg": ui.part.color_of(id), "col": ui._on_color(ui.part.color_of(id))},
-			{"id": "bmaterial:" + i, "text": "Material" if ui.weight.grams(id) <= 0.0 else "%s, %s" % [Weight.name_of(look), Weight.text(ui.weight.grams(id))], "w": 0.28, "align": 1},
+		rows.append([{"id": "bname:" + i, "text": ui.part.solid_name(id), "w": 0.27 if print_ < 0 else 0.2, "bg": U.C_ON if id in chosen else U.C_KEY, "col": U.C_DIM if hid and not id in chosen else U.C_TEXT},
+			{"id": "bcolor:" + i, "text": "Color", "w": 0.11 if print_ < 0 else 0.1, "align": 1, "bg": ui.part.color_of(id), "col": ui._on_color(ui.part.color_of(id))},
+			{"id": "bmaterial:" + i, "text": "Material" if ui.weight.grams(id) <= 0.0 else "%s, %s" % [Weight.name_of(look), Weight.text(ui.weight.grams(id))], "w": 0.28 if print_ < 0 else 0.25, "align": 1},
 			{"id": "bhide:" + i, "text": "Show" if hid else "Hide", "w": 0.1, "align": 1}, {"id": "bonly:" + i, "text": "Only", "w": 0.09, "align": 1},
-			{"text": ""} if print_ < 0 else {"id": "bprint:" + i, "text": "Side: off" if print_ > 0 else "Side lost", "w": 0.15, "align": 1, "col": U.C_TEXT if print_ > 0 else U.C_BAD}])
-		if print_ < 0:
-			rows[-1].pop_back()
+			{"id": "bdelete:" + i, "text": "Delete", "w": 0.15 if print_ < 0 else 0.11, "bg": Color("4a3340"), "align": 1}])
+		if print_ >= 0:
+			rows[-1].append({"id": "bprint:" + i, "text": "Side: off" if print_ > 0 else "Side lost", "w": 0.15, "align": 1, "col": U.C_TEXT if print_ > 0 else U.C_BAD})
 	for l: String in ui.hand_panel._wrap(ui.weight.total_text(), 730.0, 28):
 		rows.append([{"text": l, "w": 1.0, "col": U.C_ACCENT}])
 	foot = [{"id": "weight", "text": "Centre of gravity", "w": 0.3, "align": 1, "on": ui.weight.on, "bg": U.C_KEY, "off": ui.part.bodies.is_empty()}, {"id": "bshow", "text": "Show all", "w": 0.17, "align": 1, "off": ui.part.hidden_solids() == 0}]
@@ -109,6 +109,8 @@ func press(k: String, a: String) -> void:
 			ui.exec({"cmd": "solid.show", "body": int(a)})
 		"bshow":
 			ui.exec({"cmd": "solid.show"})
+		"bdelete":
+			_delete(int(a))
 		"bprint":
 			ui.exec({"cmd": "solid.set", "body": int(a), "print_face": 0})
 		"bside":
@@ -119,3 +121,26 @@ func press(k: String, a: String) -> void:
 		"supports":
 			ui.part.action("supports")
 			ui._show_table(ui._table_kind, false)
+
+## The app asks first if other features or other solids also go away.
+func _delete(id: int) -> void:
+	var r: Dictionary = ui.cad.exec({"cmd": "solid.delete", "body": id, "look": true})
+	if not r.get("ok", false):
+		ui.toast(str(r.get("error", "")), true)
+		return
+	var go := func() -> void:
+		if ui.exec({"cmd": "solid.delete", "body": id}).get("ok", false):
+			ui.toast("Delete: complete. Push X to undo.")
+		ui._show_table("solids", false)
+	var l: Array = r["features"]
+	if l.size() < 2 and not r["side"]:
+		go.call()
+		return
+	var text := ""
+	if not l.is_empty():
+		text = "The app also deletes these features: %s%s." % [", ".join(l.slice(0, 8).map(func(f: float) -> String: return str(ui._feature(int(f)).get("name", "")))), " and %d more" % (l.size() - 8) if l.size() > 8 else ""]
+	if r["side"]:
+		text += " The split then keeps only the other side."
+	if not r["solids"].is_empty():
+		text += " These solids also go away: %s." % ", ".join(r["solids"].map(func(b: float) -> String: return ui.part.solid_name(int(b))))
+	ui.message("Delete %s" % ui.part.solid_name(id), text.strip_edges(), [["Delete", go, Color("7a2f3a")], ["Cancel", func() -> void: ui._show_table("solids", false)]])

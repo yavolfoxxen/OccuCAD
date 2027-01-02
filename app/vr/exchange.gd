@@ -21,13 +21,15 @@ const IMPORTS := ["step", "stp", "iges", "igs", "brep", "brp", "3mf", "stl", "ob
 const DRAWINGS := ["dxf", "svg"]   # These files go into a sketch.
 const MESHES := ["stl", "obj", "ply"]   # These files have no unit.
 
-const BUTTONS := ["to_zero", "fsend", "pick", "imports", "exports", "import", "export", "which"]
+const BUTTONS := ["to_zero", "fsend", "pick", "imports", "exports", "import", "export", "again", "which"]
 
 var ui: Node3D
 var _clay_file := ""        # The triangles of the clay that become a solid.
 var _import_type := ""
 var _fit_next := false      # Show the full part after the next calculation.
 var _exported := {}         # Files that this session made. The app can replace them without a question.
+var _again := {}            # The last export that the user copied to Download: {part, type, which}
+var _copy := false          # The next export also goes to Download.
 var _which := 0           # The solids of an export: see WHICH.
 
 ## The files for an import, or the saved parts: [title, rows, the buttons at the bottom]
@@ -78,6 +80,8 @@ func export_rows() -> Array:
 			l.reverse()
 			for t: String in l:
 				rows.push_front([{"text": t, "w": 1.0, "col": U.C_BAD}])
+	if ui.active == 0 and not _again.is_empty() and _again["part"] == ui.part_files._file and _again["which"] == _which_now():
+		rows.push_front([{"text": "Same export as before, with the copy to Download", "w": 0.7}, {"id": "again", "text": "%s again" % str(_again["type"]).to_upper(), "w": 0.3, "align": 1, "bg": Color("20734a"), "off": ui.transfer.busy}])
 	foot = [{"id": "files", "text": "Files", "w": 0.15, "align": 1}]
 	if ui.active == 0 and ui.part.bodies.size() + ui.clay.listed().size() > 1:
 		foot.append({"id": "which", "text": WHICH[_which_now()], "w": 0.28, "align": 1, "bg": Color("20734a")})
@@ -99,7 +103,11 @@ func press(k: String, a: String) -> void:
 		"import":
 			_import(a)
 		"export":
+			_copy = false
 			_export(a)
+		"again":
+			_copy = true
+			_export(_again["type"])
 		"which":
 			_which = posmod(_which_now() + 1, 3)
 			if _which == 1 and ui._selected_body() == 0:
@@ -465,8 +473,15 @@ func _export(type: String, all_ := false, wrong := false, hidden := 0) -> void:
 		ui._show_table("files", false)
 		if ui.transfer.available():
 			var names := files.map(func(f: Array) -> String: return f[0])
+			if _copy:
+				_send_files(names)
+				return
+			var send := func() -> void:
+				if type != "dxf":   # The user can do this again with one push.
+					_again = {"part": ui.part_files._file, "type": type, "which": _which_now()}
+				_send_files(names)
 			ui.message("The file is ready" if files.size() == 1 else "%d files are ready" % files.size(), "%s. To send it with the browser of the headset, or to open it in a different app, copy it to the folder Download." % ", ".join(names.slice(0, 3)) if files.size() == 1 else "%s. To send them with the browser of the headset, copy them to the folder Download." % (", ".join(names.slice(0, 3)) + (", ..." if files.size() > 3 else "")),
-				[["Copy to Download", _send_files.bind(names), Color("20734a")], ["Files", func() -> void: ui._show_table("files", false)]])
+				[["Copy to Download", send, Color("20734a")], ["Files", func() -> void: ui._show_table("files", false)]])
 	if not type in EXACT and type != "dxf" and not ui.clay.listed().is_empty():
 		var only := write
 		write = func(_r: Dictionary) -> void:

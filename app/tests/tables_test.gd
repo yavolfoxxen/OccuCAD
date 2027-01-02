@@ -75,7 +75,11 @@ func run() -> void:
 	_operators(v)
 	_repeat(v)
 	_older(v)
+	await _selected_solids(v)
+	await _new_plane(v)
+	await _delete_solid(v)
 	await _hidden_export(v)
+	await _export_again(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -600,3 +604,137 @@ func _older(v: Node) -> void:
 	v.older._clean()
 	check(v.older.all("keep_part").size() == 3, "three versions: %d" % v.older.all("keep_part").size())
 	clean.call()
+
+
+func _ready_solids(v: Node) -> void:
+	while v.cad.calculating() > 0.0:
+		await process_frame
+	await process_frame
+
+
+## "Join" and "Subtract" use the selected solids.
+func _selected_solids(v: Node) -> void:
+	var boxes := func() -> Array[int]:
+		v.exec({"cmd": "new"})
+		var l: Array[int] = []
+		for i in 3:
+			l.append(int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "10", "y": "10", "z": "10", "at": [i * 8, 0, 0]})["feature"]))
+		return l
+	var pick := func(l: Array) -> void:
+		v.part.sel.assign(l.map(func(b: int) -> Dictionary: return {"kind": "face", "body": b, "n": 6, "p": Vector3.ZERO}))
+	var b: Array[int] = boxes.call()
+	await _ready_solids(v)
+	pick.call([b[1], b[0]])
+	check("join" in v.part.suggestions() and "subtract" in v.part.suggestions() and v.part.suggestions().size() <= 7, "two solids: %s" % [v.part.suggestions()])
+	v.part.action("subtract")
+	check(v.part.data.get("body") == b[1] and v.part.data.get("body2") == b[0] and v.part.want() == "clearance", "the first selected solid stays: %s" % [v.part.data])
+	v.part.cancel()
+	v.keypad.visible = false
+	pick.call(b)
+	check("join" in v.part.suggestions() and not "subtract" in v.part.suggestions(), "three solids: %s" % [v.part.suggestions()])
+	v.part.action("join")
+	await _ready_solids(v)
+	check(v.part.bodies.keys() == [b[0]] and v.part.tool == "select", "one solid: %s" % [v.part.bodies.keys()])
+	v.exec({"cmd": "undo"})
+	await _ready_solids(v)
+	check(v.part.bodies.size() == 3, "one Undo step for all: %s" % [v.part.bodies.keys()])
+	pick.call([b[0], b[1]])
+	v.part.action("join")
+	await _ready_solids(v)
+	check(v.part.bodies.size() == 2, "two solids are one solid: %s" % [v.part.bodies.keys()])
+	pick.call([b[0]])
+	v.part.action("join")
+	check(v.part.want() == "body2" and v.part.data["body"] == b[0], "one selected solid is the first one")
+	v.part.cancel()
+
+
+## The table of a split, a mirror and a pattern can select a new plane or axis in the model.
+func _new_plane(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var add := func(c: Dictionary) -> int: return int(v.exec({"cmd": "feature.add"}.merged(c))["feature"])
+	var box: int = add.call({"type": "box", "op": "new", "x": "40", "y": "20", "z": "10"})
+	var cut: int = add.call({"type": "split", "body": box, "plane": "YZ", "distance": "5"})
+	await _ready_solids(v)
+	v._shown = cut
+	v._show_table("feature", false)
+	v._on_table("pattern_pick:")
+	check(v.part.tool == "edit_plane" and v.part.prompt().begins_with("Select plane: "), "the tool starts: %s, %s" % [v.part.tool, v.part.prompt()])
+	await _ready_solids(v)
+	check(v.part.bodies.size() == 1, "the model shows the solid before the split")
+	var top := 0
+	for n in range(1, 7):
+		if absf(float(v.exec({"cmd": "face_info", "body": box, "face": n})["normal"][2]) - 1.0) < 0.01:
+			top = n
+	v.part._take({"kind": "face", "body": box, "n": top, "p": Vector3.ZERO})
+	await _ready_solids(v)
+	var f: Dictionary = v._feature(cut)
+	check(f.get("plane_face", false) and v.part.tool == "select" and str(f.get("error", "")) == "" and v.part.bodies.size() == 2, "the top face divides the solid: %s, %s" % [f, v.part.bodies.keys()])
+	check(absf(v.part.bodies[box]["mesh"].get_aabb().size.z - 5.0) < 0.01, "the cut is in the middle: %s" % [v.part.bodies[box]["mesh"].get_aabb()])
+	v._on_table("pattern_way:")
+	check(v._feature(cut).get("plane") == "XY" and PartCopy.rows(v._feature(cut))[0][1]["text"] == "XY", "a base plane after a face: %s" % [v._feature(cut)])
+	v.exec({"cmd": "feature.delete", "feature": cut})
+	var row: int = add.call({"type": "linear", "source": 0, "axis": "X", "count": "2", "step": "50", "op": "new"})
+	await _ready_solids(v)
+	v._shown = row
+	v._on_table("pattern_pick:")
+	await _ready_solids(v)
+	check(v.part.tool == "edit_axis" and v.part.want() == "axis", "the axis of a pattern: %s" % v.part.tool)
+	v.part._take({"kind": "edge", "body": box, "n": 1, "p": Vector3.ZERO})
+	await _ready_solids(v)
+	check(v._feature(row).has("axis_body") and v.part.tool == "select" and str(v._feature(row).get("error", "")) == "", "an edge gives the direction: %s" % [v._feature(row)])
+
+
+## "Delete" in the table of the solids. The app asks if other features also go away.
+func _delete_solid(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var add := func(c: Dictionary) -> int: return int(v.exec({"cmd": "feature.add"}.merged(c))["feature"])
+	var a: int = add.call({"type": "box", "op": "new", "x": "10", "y": "10", "z": "10"})
+	var b: int = add.call({"type": "box", "op": "new", "x": "10", "y": "10", "z": "10", "at": [30, 0, 0]})
+	await _ready_solids(v)
+	add.call({"type": "fillet", "body": a, "edges": [1], "radius": "1"})
+	await _ready_solids(v)
+	v.exec({"cmd": "solid.set", "body": b, "print_face": 1})
+	v._show_table("solids", false)
+	for r: Array in v.solid_table.solid_rows()[1].slice(0, 2):
+		var w := 0.0
+		for c: Dictionary in r:
+			w += c["w"]
+		check(absf(w - 1.0) < 0.001, "the width of a row: %s" % w)
+	v._on_table("bdelete:%d" % a)
+	check(v.part.bodies.size() == 2, "the app asks first")
+	v._on_table("answer:0")
+	await _ready_solids(v)
+	check(v.part.bodies.keys() == [b] and v.state["features"].size() == 1, "one solid stays: %s" % [v.part.bodies.keys()])
+	v._on_table("bdelete:%d" % b)
+	await _ready_solids(v)
+	check(v.part.bodies.is_empty(), "no question without other features")
+
+
+## After a copy to Download, one push makes the same export and copies it.
+func _export_again(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "10", "y": "10", "z": "10"})
+	await _ready_solids(v)
+	var was: String = v.transfer.folder
+	v.transfer.folder = v.part_files._path("test_download")
+	v.part_files._file = "again_part"
+	var here: String = v.part_files._path("again_part.stl")
+	var there: String = v.transfer.folder.path_join("again_part.stl")
+	DirAccess.remove_absolute(here)
+	var has := func() -> bool: return v.exchange.export_rows()[1].any(func(r: Array) -> bool: return r.any(func(c: Dictionary) -> bool: return c.get("id", "") == "again"))
+	check(not has.call(), "no button before the first export")
+	v._on_table("export:stl")
+	check(not FileAccess.file_exists(there), "the app asks before the first copy")
+	v._on_table("answer:0")
+	while v.transfer.busy:
+		await process_frame
+	check(FileAccess.file_exists(there) and has.call(), "the file is in Download")
+	DirAccess.remove_absolute(there)
+	v._on_table("again:")
+	while v.transfer.busy:
+		await process_frame
+	check(FileAccess.file_exists(there), "one push makes and copies the file")
+	for p: String in [here, there, v.transfer.folder]:
+		DirAccess.remove_absolute(p)
+	v.transfer.folder = was
+	v.part_files._file = ""
