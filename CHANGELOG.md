@@ -4,7 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
-- "Did you mean...?" understands many more words of your own, for example "something to cover the box" for "Lid". A small word model (3 MB) compares the meaning in the headset, without internet. It does not know the tools for meshes, scans, joints and the print plate yet. No person tested this in a headset (#580).
+- "Did you mean...?" understands many more words of your own, for example "something to cover the box" for "Lid". A small word model (3 MB) compares the meaning in the headset, without internet. This also operates for the clay, meshes, scans, joints and the print plate. No person tested this in a headset (#580).
 - Correction: "Shell" operates on a ball with flat sides, also if the sides are not horizontal (#575).
 - Correction: a feature, also one that does not work, cannot damage the solids of the earlier steps. Before, a later change could then give an incorrect solid, and Undo did not correct it (#582).
 - Correction: if all sizes changed together, a fillet or a sketch could move to a different flat face with the old height.

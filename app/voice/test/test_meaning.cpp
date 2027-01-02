@@ -28,12 +28,13 @@ int main(int argc, char** argv) {
     std::printf("load %.0f ms\n", ms(t0, now()));
     std::istringstream in(file(argv[2]));
     int first = 0, three = 0, all = 0;
-    bool clay = false, none = false;
+    bool none = false;
+    std::string mode;
     double time = 0;
     float high = 0;
     while (std::getline(in, line)) {
         if (line.empty() || line[0] == '#') continue;
-        if (line[0] == '[') { clay = line == "[clay]"; none = line == "[none]"; continue; }
+        if (line[0] == '[') { mode = line.substr(1, line.size() - 2); none = mode == "none"; continue; }
         const std::string tool = line.substr(0, line.find(':'));
         std::istringstream l(line.substr(tool.size() + 1));
         for (std::string s; std::getline(l, s, ';');) {
@@ -42,9 +43,10 @@ int main(int argc, char** argv) {
             time += ms(t, now());
             std::vector<std::pair<float, std::string>> best;
             for (const auto& x : r) {  // Only the tools of this mode
-                const bool c = x.first.rfind("clay_", 0) == 0 || x.first.rfind("say_", 0) == 0;
+                const std::string start = x.first.substr(0, x.first.find('_') + 1);
+                const std::string of = start == "clay_" || start == "say_" ? "clay" : start == "mesh_" || start == "scan_" || start == "joint_" || start == "plate_" ? start.substr(0, start.size() - 1) : "part";
                 const bool flat = x.first.size() > 2 && x.first.compare(x.first.size() - 2, 2, "2d") == 0;
-                if (c == clay && !flat) best.push_back({x.second, x.first});
+                if (of == (none ? "part" : mode) && !flat) best.push_back({x.second, x.first});
             }
             std::sort(best.rbegin(), best.rend());
             if (none) { high = std::max(high, best[0].first); continue; }

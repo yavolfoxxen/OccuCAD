@@ -16,7 +16,7 @@ const UNKNOWN := 1.5       # The weight of a word that no tool has. A rare word 
 const ALIKE := 0.6         # Smallest similarity of the meaning (scripts/meaning/README.md)
 const LETTERS := 0.8        # Words with this part of equal letters are as good as the same meaning, for example "chamfor" for "chamfer".
 const ALIKE_NEAR := 0.7    # A guess must have this part of the similarity of the first guess.
-const KNOWN := 0.5         # The model must know this part of the tools. If not, as for the mesh tools, the words decide.
+const KNOWN := 0.5         # The model must know this part of the tools. If not, the words decide.
 const TIME := 10.0         # The panel closes after this time, in seconds.
 const HINT := 0.6          # The value of a word that is only in the description
 const TITLE := "Did you mean...?"
@@ -146,7 +146,7 @@ func offer(heard: String, list: Dictionary, near: Dictionary = {}) -> bool:
 	return true
 
 static func _name(id: String) -> String:
-	for l: Dictionary in [Training.SculptEditor.LIST, Training.MeshEditor.LIST, Training.ScanEditor.LIST, Actions.LIST]:
+	for l: Dictionary in [Training.SculptEditor.LIST, Training.MeshEditor.LIST, Training.ScanEditor.LIST, Training.JointEditor.LIST, Training.PlateEditor.LIST, Actions.LIST]:
 		if l.has(id):
 			return l[id]["label"]
 	var p: Variant = Training.SculptEditor.SPOKEN_ONLY.find_key(id)

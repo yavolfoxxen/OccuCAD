@@ -277,6 +277,376 @@
    ]
   }
  },
+ "joint": {
+  "joint_cylinder": {
+   "about": "A solid turns about an axis and also moves along it.",
+   "phrases": [
+    "hinge and slide",
+    "cylinder joint"
+   ]
+  },
+  "joint_done": {
+   "about": "Goes back to the part. All solids are at their normal positions.",
+   "phrases": [
+    "finish joints",
+    "finish",
+    "done"
+   ]
+  },
+  "joint_gear": {
+   "about": "Two solids with joints move together. Gears get their correct ratio.",
+   "phrases": [
+    "turn together",
+    "connect gears",
+    "gear ratio"
+   ]
+  },
+  "joint_hinge": {
+   "about": "A solid turns about the axis of a hole, a pin or an edge.",
+   "phrases": [
+    "hinge",
+    "make hinge",
+    "new hinge"
+   ]
+  },
+  "joint_home": {
+   "about": "Puts all solids back to their normal positions.",
+   "phrases": [
+    "put back",
+    "reset",
+    "go back"
+   ]
+  },
+  "joint_list": {
+   "about": "Shows all joints, with their limits.",
+   "phrases": [
+    "list of joints",
+    "joints",
+    "limits"
+   ]
+  },
+  "joint_slide": {
+   "about": "A solid moves along an axis, an edge or at a right angle to a face.",
+   "phrases": [
+    "slide",
+    "slider"
+   ]
+  },
+  "joint_value": {
+   "about": "Types the angle or the distance of the selected joint.",
+   "phrases": [
+    "exact position",
+    "exact angle",
+    "exact distance"
+   ]
+  }
+ },
+ "mesh": {
+  "mesh_add_point": {
+   "about": "Adds a point on an edge or a face.",
+   "phrases": [
+    "add points",
+    "add point",
+    "new point"
+   ]
+  },
+  "mesh_all": {
+   "about": "Selects all elements of the mesh.",
+   "phrases": [
+    "select all"
+   ]
+  },
+  "mesh_bevel": {
+   "about": "Makes flat faces at the selected edges.",
+   "phrases": [
+    "bevel",
+    "chamfer",
+    "round edge"
+   ]
+  },
+  "mesh_bridge": {
+   "about": "Connects two faces or two holes with new faces.",
+   "phrases": [
+    "bridge"
+   ]
+  },
+  "mesh_close": {
+   "about": "Fills the holes of the mesh with faces.",
+   "phrases": [
+    "close holes",
+    "close mesh",
+    "fill holes"
+   ]
+  },
+  "mesh_connect": {
+   "about": "Makes edges between the selected points.",
+   "phrases": [
+    "connect points",
+    "connect"
+   ]
+  },
+  "mesh_copy": {
+   "about": "Makes a copy of the selected elements.",
+   "phrases": [
+    "copy elements",
+    "duplicate",
+    "copy"
+   ]
+  },
+  "mesh_delete": {
+   "about": "Removes the selected elements and leaves a hole.",
+   "phrases": [
+    "delete elements",
+    "delete",
+    "remove"
+   ]
+  },
+  "mesh_dissolve": {
+   "about": "Removes the selected elements, but keeps the surface.",
+   "phrases": [
+    "dissolve"
+   ]
+  },
+  "mesh_divide": {
+   "about": "Divides each selected edge and face into smaller ones.",
+   "phrases": [
+    "divide",
+    "subdivide"
+   ]
+  },
+  "mesh_done": {
+   "about": "Ends the mesh mode. The part keeps the mesh.",
+   "phrases": [
+    "finish mesh",
+    "finish",
+    "done"
+   ]
+  },
+  "mesh_edge": {
+   "about": "Selects edges.",
+   "phrases": [
+    "edges",
+    "edge"
+   ]
+  },
+  "mesh_extrude": {
+   "about": "Pulls the selected faces or edges out of the mesh.",
+   "phrases": [
+    "extrude",
+    "pull",
+    "push pull"
+   ]
+  },
+  "mesh_face": {
+   "about": "Selects faces.",
+   "phrases": [
+    "faces",
+    "face",
+    "polygons"
+   ]
+  },
+  "mesh_fill": {
+   "about": "Makes a face between the selected points or edges.",
+   "phrases": [
+    "fill",
+    "make face",
+    "new face"
+   ]
+  },
+  "mesh_flatten": {
+   "about": "Moves the selected points to one flat plane.",
+   "phrases": [
+    "make flat",
+    "flat"
+   ]
+  },
+  "mesh_flip": {
+   "about": "Turns the selected faces over.",
+   "phrases": [
+    "turn faces over"
+   ]
+  },
+  "mesh_grow": {
+   "about": "Adds the adjacent elements to the selection.",
+   "phrases": [
+    "select more"
+   ]
+  },
+  "mesh_inset": {
+   "about": "Makes a smaller face in each selected face.",
+   "phrases": [
+    "inset"
+   ]
+  },
+  "mesh_invert": {
+   "about": "Selects the other elements in place of the selected ones.",
+   "phrases": [
+    "invert selection"
+   ]
+  },
+  "mesh_linked": {
+   "about": "Selects all elements that connect to the selection.",
+   "phrases": [
+    "select connected"
+   ]
+  },
+  "mesh_loop": {
+   "about": "Selects the line of edges or the band of faces around the mesh.",
+   "phrases": [
+    "select loop",
+    "loop"
+   ]
+  },
+  "mesh_loop_cut": {
+   "about": "Cuts a band of faces around the mesh.",
+   "phrases": [
+    "loop cut",
+    "edge loop"
+   ]
+  },
+  "mesh_merge": {
+   "about": "Joins the selected elements into one point.",
+   "phrases": [
+    "merge",
+    "collapse"
+   ]
+  },
+  "mesh_mirror": {
+   "about": "Makes each change on the two sides at the same time.",
+   "phrases": [
+    "mirror edits",
+    "mirror",
+    "symmetry"
+   ]
+  },
+  "mesh_move": {
+   "about": "Moves the selected elements by a distance that you type.",
+   "phrases": [
+    "move by distance",
+    "move"
+   ]
+  },
+  "mesh_open": {
+   "about": "Selects the edges that prevent a solid.",
+   "phrases": [
+    "show open edges",
+    "find holes"
+   ]
+  },
+  "mesh_outside": {
+   "about": "Turns all faces to the correct side.",
+   "phrases": [
+    "outside"
+   ]
+  },
+  "mesh_part": {
+   "about": "Hides or shows the solids of the part while you edit.",
+   "phrases": [
+    "show other solids"
+   ]
+  },
+  "mesh_plane": {
+   "about": "Cuts the mesh along a plane.",
+   "phrases": [
+    "cut with plane",
+    "knife",
+    "cut"
+   ]
+  },
+  "mesh_point": {
+   "about": "Selects points.",
+   "phrases": [
+    "points",
+    "vertices",
+    "point"
+   ]
+  },
+  "mesh_quads": {
+   "about": "Joins triangles in pairs, so that the mesh has fewer edges.",
+   "phrases": [
+    "join triangles"
+   ]
+  },
+  "mesh_reduce": {
+   "about": "Makes the same shape with fewer faces.",
+   "phrases": [
+    "fewer faces",
+    "simplify"
+   ]
+  },
+  "mesh_relax": {
+   "about": "Makes the distances between the selected points more equal.",
+   "phrases": [
+    "relax"
+   ]
+  },
+  "mesh_ring": {
+   "about": "Selects the edges that are opposite each other around the mesh.",
+   "phrases": [
+    "select ring",
+    "ring"
+   ]
+  },
+  "mesh_scale": {
+   "about": "Makes the selected elements larger or smaller.",
+   "phrases": [
+    "scale elements",
+    "scale",
+    "resize"
+   ]
+  },
+  "mesh_sharp": {
+   "about": "Keeps the selected edges sharp in the smooth surface.",
+   "phrases": [
+    "sharp edge",
+    "sharp",
+    "crease"
+   ]
+  },
+  "mesh_shrink": {
+   "about": "Removes the elements at the limit of the selection.",
+   "phrases": [
+    "select less"
+   ]
+  },
+  "mesh_smooth": {
+   "about": "Calculates a round surface from the points of the mesh.",
+   "phrases": [
+    "smooth surface",
+    "smooth",
+    "round surface"
+   ]
+  },
+  "mesh_soft": {
+   "about": "Also moves the points near the selection, but less.",
+   "phrases": [
+    "soft movement",
+    "proportional editing",
+    "soft"
+   ]
+  },
+  "mesh_symmetry": {
+   "about": "Copies one side of the mesh to the other side.",
+   "phrases": [
+    "copy to other side"
+   ]
+  },
+  "mesh_turn": {
+   "about": "Turns the selected elements.",
+   "phrases": [
+    "turn elements",
+    "turn",
+    "rotate"
+   ]
+  },
+  "mesh_weld": {
+   "about": "Joins the points that are very near each other.",
+   "phrases": [
+    "join near points",
+    "weld"
+   ]
+  }
+ },
  "part": {
   "again": {
    "about": "Starts the last tool again.",
@@ -1663,6 +2033,361 @@
     "wrap sketch",
     "text on a cylinder",
     "emboss"
+   ]
+  }
+ },
+ "plate": {
+  "plate_arrange": {
+   "about": "Puts all solids on the plate, without overlaps.",
+   "phrases": [
+    "arrange",
+    "place automatically",
+    "auto arrange"
+   ]
+  },
+  "plate_copies": {
+   "about": "Sets how many times the selected solid is printed.",
+   "phrases": [
+    "copies",
+    "number of copies",
+    "more copies"
+   ]
+  },
+  "plate_done": {
+   "about": "Goes back to the part. The part keeps the places.",
+   "phrases": [
+    "finish plate",
+    "finish",
+    "done"
+   ]
+  },
+  "plate_export": {
+   "about": "Makes an STL, 3MF or OBJ file with these places.",
+   "phrases": [
+    "export plate",
+    "export"
+   ]
+  },
+  "plate_gap": {
+   "about": "Sets the smallest distance between two solids.",
+   "phrases": [
+    "distance",
+    "gap"
+   ]
+  },
+  "plate_remove": {
+   "about": "Takes the selected copy off the plate. The part keeps the solid.",
+   "phrases": [
+    "take off",
+    "remove",
+    "delete"
+   ]
+  },
+  "plate_side": {
+   "about": "Puts the next flat side of the selected solid on the plate.",
+   "phrases": [
+    "next side down",
+    "turn over",
+    "other side"
+   ]
+  },
+  "plate_size": {
+   "about": "Sets the width, the depth and the height of your printer.",
+   "phrases": [
+    "printer size",
+    "bed size",
+    "plate size",
+    "size of the printer"
+   ]
+  },
+  "plate_turn": {
+   "about": "Turns the selected solid on the plate.",
+   "phrases": [
+    "turn 90°",
+    "turn ninety degrees",
+    "turn",
+    "rotate"
+   ]
+  }
+ },
+ "scan": {
+  "scan_area": {
+   "about": "",
+   "phrases": [
+    "open area",
+    "area",
+    "load area",
+    "show all points",
+    "full file"
+   ]
+  },
+  "scan_ball": {
+   "about": "",
+   "phrases": [
+    "fit sphere",
+    "fit a sphere",
+    "find sphere"
+   ]
+  },
+  "scan_box": {
+   "about": "Selects the points in a box.",
+   "phrases": [
+    "box select",
+    "box"
+   ]
+  },
+  "scan_clay": {
+   "about": "",
+   "phrases": [
+    "sculpt surface",
+    "sculpt",
+    "make clay",
+    "sculpt scan"
+   ]
+  },
+  "scan_clean": {
+   "about": "Finds the bad points of the scan.",
+   "phrases": [
+    "clean",
+    "clean scan"
+   ]
+  },
+  "scan_clear": {
+   "about": "",
+   "phrases": [
+    "clear selection",
+    "select nothing"
+   ]
+  },
+  "scan_close": {
+   "about": "Closes the scan tools.",
+   "phrases": [
+    "close scan",
+    "close",
+    "finish",
+    "done"
+   ]
+  },
+  "scan_compare": {
+   "about": "Shows the difference between the scan and the part with colors.",
+   "phrases": [
+    "compare with part",
+    "compare",
+    "compare with solid",
+    "show differences"
+   ]
+  },
+  "scan_cut": {
+   "about": "Hides a part of the scan, so that you see its inside.",
+   "phrases": [
+    "cut plane",
+    "cut",
+    "section"
+   ]
+  },
+  "scan_cylinder": {
+   "about": "",
+   "phrases": [
+    "fit cylinder"
+   ]
+  },
+  "scan_delete": {
+   "about": "Deletes the selected points.",
+   "phrases": [
+    "delete points",
+    "delete"
+   ]
+  },
+  "scan_detail": {
+   "about": "",
+   "phrases": [
+    "surface detail",
+    "detail",
+    "more detail"
+   ]
+  },
+  "scan_flat": {
+   "about": "",
+   "phrases": [
+    "flat bottom",
+    "flat base"
+   ]
+  },
+  "scan_front": {
+   "about": "",
+   "phrases": [
+    "set as front",
+    "front",
+    "turn to front",
+    "front side",
+    "make this the front"
+   ]
+  },
+  "scan_ground": {
+   "about": "",
+   "phrases": [
+    "ground points"
+   ]
+  },
+  "scan_groups": {
+   "about": "",
+   "phrases": [
+    "small groups"
+   ]
+  },
+  "scan_grow": {
+   "about": "",
+   "phrases": [
+    "touching points"
+   ]
+  },
+  "scan_invert": {
+   "about": "",
+   "phrases": [
+    "invert selection",
+    "invert"
+   ]
+  },
+  "scan_keep": {
+   "about": "Deletes the visible points that are not selected.",
+   "phrases": [
+    "keep only these",
+    "keep",
+    "keep selection",
+    "keep these",
+    "keep these points"
+   ]
+  },
+  "scan_level": {
+   "about": "Makes the selected face the bottom of the scan.",
+   "phrases": [
+    "set as bottom",
+    "bottom"
+   ]
+  },
+  "scan_mark": {
+   "about": "",
+   "phrases": [
+    "largest difference",
+    "show largest difference",
+    "next difference"
+   ]
+  },
+  "scan_mesh": {
+   "about": "",
+   "phrases": [
+    "edit as mesh",
+    "make mesh",
+    "edit mesh"
+   ]
+  },
+  "scan_outliers": {
+   "about": "",
+   "phrases": [
+    "single points"
+   ]
+  },
+  "scan_plane": {
+   "about": "",
+   "phrases": [
+    "fit plane"
+   ]
+  },
+  "scan_range": {
+   "about": "",
+   "phrases": [
+    "color range",
+    "colour range"
+   ]
+  },
+  "scan_save": {
+   "about": "",
+   "phrases": [
+    "save scan",
+    "save"
+   ]
+  },
+  "scan_scale": {
+   "about": "",
+   "phrases": [
+    "set true size",
+    "true size"
+   ]
+  },
+  "scan_sketch": {
+   "about": "",
+   "phrases": [
+    "sketch on plane",
+    "sketch",
+    "new sketch"
+   ]
+  },
+  "scan_smooth": {
+   "about": "",
+   "phrases": [
+    "smooth",
+    "smooth points",
+    "smooth the scan"
+   ]
+  },
+  "scan_solid": {
+   "about": "",
+   "phrases": [
+    "make solid",
+    "solid",
+    "make a solid"
+   ]
+  },
+  "scan_sphere": {
+   "about": "Selects points with a sphere.",
+   "phrases": [
+    "sphere tool",
+    "sphere",
+    "select with sphere"
+   ]
+  },
+  "scan_surface": {
+   "about": "",
+   "phrases": [
+    "make surface",
+    "surface",
+    "make a surface",
+    "surface from scan"
+   ]
+  },
+  "scan_table": {
+   "about": "",
+   "phrases": [
+    "find table",
+    "remove table",
+    "find the table"
+   ]
+  },
+  "scan_thin": {
+   "about": "",
+   "phrases": [
+    "fewer points"
+   ]
+  },
+  "scan_unit": {
+   "about": "",
+   "phrases": [
+    "change unit",
+    "unit"
+   ]
+  },
+  "scan_variable": {
+   "about": "",
+   "phrases": [
+    "make variable"
+   ]
+  },
+  "scan_zero": {
+   "about": "",
+   "phrases": [
+    "set as zero",
+    "zero",
+    "set zero point"
    ]
   }
  }
