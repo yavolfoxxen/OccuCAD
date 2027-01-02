@@ -34,6 +34,7 @@
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopoDS_Compound.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
 #include <TopExp.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -4243,6 +4244,16 @@ static void ringTest() {
         ok(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", b}, {"fixed", "center"}, {"x", "1.1"}, {"y", "1"}, {"z", "0.9"}}); noErrors(s); auto r = s.wait(); CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); NEAR(volume(r->bodies.at(b).shape), 0.99 * v, 1e-3 * v);
     }
 }
+// "Shell" on a ball with one or two flat sides, in each direction
+static void ballShellTest() {
+    const double R = 11.3, t = 1.89; auto cap = [](double r, double h) { h += r; return h <= 0 ? 0 : h >= 2 * r ? 4 * PI * r * r * r / 3 : PI * h * h * (3 * r - h) / 3; };   // The volume below a plane at the height h
+    for (const gp_Dir& up : {gp_Dir(0, 0, 1), gp_Dir(0.31, 0.57, 0.76)}) for (const gp_Dir& n : {gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), gp_Dir(0, 1, 0), gp_Dir(1, 0, 1)}) for (double h : {-5.0, 0.0, 5.0, 8.4, 10.0}) for (double low : {20.0, 7.0}) {
+        auto side = [&](const gp_Dir& d, double at) { gp_Ax2 a(gp_Pnt(d.XYZ() * at), d); a.Translate((gp_Vec(a.XDirection()) + gp_Vec(a.YDirection())) * -30); return BRepPrimAPI_MakeBox(a, 60, 60, 60).Shape(); };
+        TopoDS_Shape q = boolean(BRepPrimAPI_MakeSphere(gp_Ax2(gp_Pnt(0, 0, 0), up), R).Shape(), side(n, h), '-'); if (low < R) q = boolean(q, side(n.Reversed(), low), '-');
+        TopTools_IndexedMapOfShape f; TopExp::MapShapes(q, TopAbs_FACE, f); int open = 0; for (int i = 1; i <= f.Extent(); ++i) { const FaceInfo k = faceInfo(q, i); if (k.planar && k.normal.x * n.X() + k.normal.y * n.Y() + k.normal.z * n.Z() > 0.9) open = i; } CHECK(open);
+        const TopoDS_Shape r = shell(q, std::vector<int>{open}, t); CHECK(BRepCheck_Analyzer(r).IsValid()); NEAR(exactVolume(r), cap(R, h) - cap(R, -low) - cap(R - t, h) + cap(R - t, -low + t), 0.05);
+    }
+}
 // A feature that does not work must not change the solids of the steps before it. Here a chamfer fails, and the app then calculates the joined gear again.
 static void keepDataTest() {
     Session s; std::istringstream all(R"(
@@ -5151,7 +5162,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},

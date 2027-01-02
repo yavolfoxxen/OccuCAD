@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OccuCAD</title>
+<style>
+:root { color-scheme: light dark; --line: #8886; --go: #20734a; }
+body { font: 18px/1.5 system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+h1 { font-size: 1.5rem; }
+input[type=text] { font: inherit; font-size: 2rem; letter-spacing: .3em; width: 8em; padding: .3rem .6rem; box-sizing: border-box; }
+#drop { display: block; border: 2px dashed var(--line); border-radius: 12px; padding: 2.5rem 1rem; text-align: center; cursor: pointer; }
+#drop.over, #drop:focus-within { border-color: var(--go); }
+#drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+b { color: #fff; background: var(--go); padding: .5rem 1rem; border-radius: 8px; font-weight: 600; }
+ul { list-style: none; padding: 0; }
+li { border-bottom: 1px solid var(--line); padding: .6rem 0; overflow-wrap: anywhere; }
+progress { width: 100%; }
+.bad { color: #c0392b; }
+small { opacity: .75; }
+[hidden] { display: none !important; }
+</style>
+<h1>Send files to OccuCAD</h1>
+<div id="ask">
+  <p><label for="code">Type the code that you see in the headset.</label></p>
+  <input id="code" type="text" inputmode="numeric" autocomplete="off" maxlength="6" autofocus>
+  <p id="wrong" class="bad" role="alert"></p>
+</div>
+<div id="send" hidden>
+  <label id="drop"><input id="files" type="file" multiple><b>Select files</b><br><br>or put them here</label>
+  <p><small>Do not take the headset off during the copy. The app reads: <span id="types"></span>.</small></p>
+  <ul id="list" aria-live="polite"></ul>
+</div>
+<script>
+const types = "TYPES_OF_THE_APP".split(","), $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let code = "", last = Promise.resolve();
+$("types").textContent = types.join(", ");
+$("code").oninput = async () => {
+  const c = $("code").value.trim();
+  $("wrong").textContent = "";
+  if (!/^\d{6}$/.test(c)) return;
+  try {
+    const r = await fetch("/" + c + "/", {cache: "no-store"});
+    if (!r.ok) { $("wrong").textContent = await r.text(); $("code").select(); return; }
+    code = c; $("ask").hidden = true; $("send").hidden = false;
+  } catch { $("wrong").textContent = "The headset does not answer. Put it on, and look at the address again."; }
+};
+function put(file, bar) {
+  return new Promise((ok, bad) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", "/" + code + "/" + encodeURIComponent(file.name));
+    x.upload.onprogress = e => { bar.value = e.loaded / e.total; };
+    x.onload = () => ok([x.status, x.responseText.trim()]);
+    x.onerror = bad;
+    x.send(file);
+  });
+}
+async function send(file, row) {
+  const text = document.createElement("div"), bar = document.createElement("progress");
+  const end = (t, bad) => { bar.remove(); text.textContent = t; text.className = bad ? "bad" : ""; };
+  row.append(text, bar);
+  for (let i = 0; i < 20; i++) {
+    text.textContent = i ? "The headset does not answer. Put it on. The page tries again." : "The copy operates.";
+    bar.value = 0;
+    try {
+      const [status, answer] = await put(file, bar);
+      if (status == 403) { code = ""; $("send").hidden = true; $("ask").hidden = false; }
+      return status == 201 ? end("Complete: " + answer) : end(answer, true);
+    } catch { await wait(3000); }
+  }
+  end("The copy did not work. The headset does not answer.", true);
+}
+function add(files) {
+  for (const f of files) {
+    const row = document.createElement("li"), name = document.createElement("div");
+    name.textContent = f.name; row.append(name); $("list").prepend(row);
+    const t = f.name.includes(".") ? f.name.split(".").pop().toLowerCase() : "";
+    if (!types.includes(t)) { const p = document.createElement("div"); p.className = "bad"; p.textContent = "The app cannot read this type of file."; row.append(p); continue; }
+    last = last.then(() => send(f, row));
+  }
+}
+$("files").onchange = e => { add([...e.target.files]); e.target.value = ""; };
+addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+addEventListener("dragleave", () => $("drop").classList.remove("over"));
+addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); if (code) add(e.dataTransfer.files); });
+</script>
+</html>

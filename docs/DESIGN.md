@@ -405,6 +405,8 @@ OpenCASCADE can make an incorrect shell without an error if the wall is too thic
 
 The general function for a shell compares all pairs of walls in 3D. A gear with 12 teeth needed 7 s and gave an error, because the inner walls of a tooth meet. Thus `hollow.cpp` has a second method for a solid with the same outline at each height: the hollow space is a pad of the smaller outline. The core uses it first if a wall is a spline, and after an error of the general function for all other walls. 140 older parts with a shell have the same volumes as before.
 
+**Balls with flat sides.** The seam of the inner ball could go through the opening. The general function then gave an error or an incorrect solid. Such a solid is convex, so `ball_shell.cpp` cuts the smaller ball with the same planes after they move in.
+
 **Solids with a thread.** The general function gave an error for each of them, after 1 to 30 s. Thus `thread_shell.cpp` cuts the threads off to the bottom of their grooves. The hollow space of this smooth solid is then cut from the original solid. It does not follow the thread. Sometimes OpenCASCADE cannot make the step at the end of a thread. Then the full cylinder gets the radius of the groove, and the wall is thicker beside the thread. `threadsCross()` refuses a boolean of two threads on one axis with different pitches or directions, because each side crosses all turns of the other thread. With equal pitches, the boolean runs, and the app examines the result: surfaces at the same place can give a solid that is not valid.
 
 **Solids with a pattern.** OpenCASCADE cannot move the many small curved faces of "Fill with pattern" or "Wrap" on a round face. Thus `Evaluator::beforePattern()` finds the solid before the last features of this type, and `patternShell()` uses its hollow space. If the pattern is a cut, the wall is thicker by the depth. Then the thinnest place has the correct thickness. In a random test, 133 of 206 solids operate, and the others give their error early. If all faces are simple and there are 60 or less, the general function is first, so the results of older parts do not change (#408). The general function gave an error for 36 of 36 random solids with more than 40 free curved faces, or more than 150 faces. Some needed 40 s. Thus `shell()` does not start it there (#419).
@@ -470,6 +472,13 @@ A text is a line with outlines (`Geometry::outline`). The outlines move, turn an
 - The app writes to `Download/OccuCAD` with a normal path. Android 11 and later permit this for the files that the app makes, without a permission.
 - To read a file of a different app, the app uses the file selector of Android. The permission "All files access" also permits this, but it opens all files of the headset to the app. Thus the app does not use it.
 - Developers of other apps report that a Quest gives the answer of the selector late or not at all. The folder of the parts and the USB cable stay as the safe method.
+
+## Files from the network
+
+- The upload page is our own code in GDScript (`app/net/upload_server.gd`). A library is not necessary for it, and the thread of the server does not stop the picture.
+- HTTPS is not possible without a warning in the browser, because no authority gives a certificate for a local address. Thus the page uses HTTP. The code prevents use by other persons, but it does not hide the data.
+- The server accepts only local addresses, and 10 incorrect codes from one address. It is active only after the user starts it.
+- The app has the permission `INTERNET`, because Android needs it for each network connection. The app opens no connection without a command of the user.
 
 ## Known limits
 
