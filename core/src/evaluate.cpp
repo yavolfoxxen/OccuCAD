@@ -10,11 +10,6 @@ GridShape gridOf(const json& p, const std::map<std::string, double>& v) {
     g.grid = value(p, "grid", v, "42"); g.unit = value(p, "unit", v, "7"); g.wall = value(p, "wall", v, "1.2"); g.magnet = value(p, "magnet_diameter", v, "6.5"); g.magnetDepth = value(p, "magnet_depth", v, "2.4");
     g.floor = p.contains("floor") ? value(p, "floor", v) : !g.plate ? 2.25 : g.magnets ? g.magnetDepth + 0.8 : 0; return g;
 }
-GearShape gearOf(const json& p, const std::map<std::string, double>& v) {
-    const double n = value(p, "teeth", v); if (std::fabs(n - std::round(n)) > 1e-6) bad("The number of teeth must be a whole number");
-    auto size = [&](const char* k, const char* def) { const double x = value(p, k, v, def); if (x < 0) bad("The sizes of a gear must not be negative"); return x; };
-    return {value(p, "module", v), (int)std::lround(std::clamp(n, -1e6, 1e6)), value(p, "pressure", v, "20"), value(p, "height", v), size("backlash", "0"), size("bore", "0"), size("rim", "0"), value(p, "angle", v, "0"), flag(p, "internal")};
-}
 FillShape fillOf(const json& p, const std::map<std::string, double>& vars) {
     static const std::map<std::string, int> kinds = {{"honeycomb", FillShape::Honeycomb}, {"round", FillShape::Round}, {"slot", FillShape::Slot}, {"diamond", FillShape::Diamond}, {"grip", FillShape::Grip}};
     FillShape f; auto it = kinds.find(text(p, "shape", "honeycomb")); if (it == kinds.end()) bad("The shape must be honeycomb, round, slot, diamond or grip");
@@ -50,6 +45,7 @@ static const char* const kUses[] = {
     "path",
     "path_body",
     "sketch2",
+    "mate",
     "source",
     "body",
     "body2",
@@ -636,7 +632,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         if (f.type == "box") t = makeBox(a, value(p, "x", vars), value(p, "y", vars), value(p, "z", vars));
         else if (f.type == "cylinder") t = makeCylinder(a, value(p, "radius", vars), value(p, "height", vars));
         else if (f.type == "grid_box") t = makeGrid(a, gridOf(p, vars));
-        else if (f.type == "gear") t = makeGear(a, gearOf(p, vars));
+        else if (f.type == "gear") { const GearPlace g = gearPlace(d, f, vars, s.moves); t = makeGear(g.ax, g.shape); }
         else if (f.type == "bolt") t = makeBolt(a, boltOf(f, vars));
         else if (f.type == "nut") t = makeNut(a, boltOf(f, vars));
         else if (f.type == "sphere") t = makeSphere(a, value(p, "radius", vars));
@@ -712,6 +708,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
             track.emplace(movedPast(q->second, moved));
         } else track.emplace(std::vector<Track::Past>{});   // An inserted part must not use the solids of the open part.
         try { key = resolved(f).dump(); } catch (const std::exception&) { key = "?" + std::to_string(f.id); stepErr = "The feature data is not correct"; }
+        if (f.type == "gear" && num(f.p, "mate")) try { const GearPlace g = gearPlace(d, f, vars, cur.moves); key += jv(g.ax.Location().XYZ()).dump() + jv(g.ax.Direction().XYZ()).dump() + jv(g.ax.XDirection().XYZ()).dump() + json{g.shape.module, g.shape.pressure, g.shape.height, g.shape.backlash, g.shape.angle}.dump(); } catch (const KernelError&) { key += "?"; }   // The first gear is not in the key.
         if (f.type == "sketch" && !f.suppressed) {
             solved[f.id] = f.sketch;
             if (const Feature* q = f.p.contains("follows") ? d.find(num(f.p, "follows")) : nullptr) if (auto k = solved.find(q->id); k != solved.end() && k->second != q->sketch) solved[f.id] = std::make_shared<Sketch>(freeCopy(*k->second));   // The first sketch changed in this run.
@@ -848,16 +845,17 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     if (view > 0) for (size_t i = 0; i < r.steps.size(); ++i) if (r.steps[i].first == view) r.shown = i;
     static const std::map<int, TopoDS_Shape> none;
     if (view >= 0 && !newer()) {   // The joints and the print sides use the same comparison as the features.
-        const auto& solids = r.shown ? r.steps[r.shown - 1].second : none; const Moves moved = r.shown ? r.moves[r.shown - 1] : Moves{}; const Track track(movedPast(ends_, moved));
-        auto find = [&](std::map<int, Result::Follow>& to, int id, int on, const json& from, bool face) {
-            const auto b = solids.find(on); if (b == solids.end()) return; const gp_Trsf now = moveOf(moved, on), old = from.contains("t") ? trsf(from["t"]) : gp_Trsf(); Result::Follow k{from, 0, {}};
+        const auto& solids = r.shown ? r.steps[r.shown - 1].second : none; const Moves moved = r.shown ? r.moves[r.shown - 1] : Moves{}; std::set<int> there; r.early = visible < d.features.size() || r.shown < r.steps.size();
+        auto find = [&](std::map<int, Result::Follow>& to, int id, int key, int on, const json& from, bool face) {
+            there.insert(key); const auto b = solids.find(on); if (b == solids.end()) return; const gp_Trsf now = moveOf(moved, on), old = from.contains("t") ? trsf(from["t"]) : gp_Trsf(); Result::Follow k{from, 0, {}};
             std::vector<EdgeSig> e{sig(from.at("sig"))}; if (!sameMove(now, old)) e[0] = movedSig(e[0], now * old.Inverted());
+            auto& past = ends_[key]; const Track track(movedPast(past, moved));
             try { if (findItems(b->second, e, face)) { k.item = e[0].index; k.now = e[0]; } } catch (...) {} to[id] = k;
+            if (k.item && (past.empty() || !r.early) && (past.empty() || !past[0].bodies.count(on) || !past[0].bodies.at(on).IsEqual(b->second))) { past.insert(past.begin(), {{{on, b->second}}, moved}); if (past.size() > kPast) past.pop_back(); }
         };
-        for (auto& x : d.joints) find(r.joints, x["id"], x["on"], x, x["face"]);
-        for (auto& [k, x] : d.solids.items()) if (x.contains("print")) find(r.prints, std::stoi(k), std::stoi(k), x["print"], true);
-        if (r.joints.empty() && r.prints.empty()) ends_.clear();
-        else if (ends_.empty() || !std::equal(ends_[0].bodies.begin(), ends_[0].bodies.end(), solids.begin(), solids.end(), [](auto& a, auto& b) { return a.first == b.first && a.second.IsEqual(b.second); })) { ends_.insert(ends_.begin(), {solids, moved}); if (ends_.size() > kPast) ends_.pop_back(); }
+        for (auto& x : d.joints) find(r.joints, x["id"], x["id"], x["on"], x, x["face"]);
+        for (auto& [k, x] : d.solids.items()) if (x.contains("print")) find(r.prints, std::stoi(k), -std::stoi(k), std::stoi(k), x["print"], true);
+        std::erase_if(ends_, [&](auto& k) { return !there.count(k.first); });
     }
     for (auto& [id, s] : r.shown ? r.steps[r.shown - 1].second : none) {
         if (view < 0) { r.bodies[id] = {s, nullptr}; continue; }   // An inserted part needs no triangles.

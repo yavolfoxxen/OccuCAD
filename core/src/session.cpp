@@ -79,7 +79,7 @@ void Session::absorb() {
         const gp_Trsf now = r->shown ? moveOf(r->moves[r->shown - 1], id) : gp_Trsf();
         auto q = r->prints.find(id); if (q == r->prints.end() || q->second.from != x["print"]) continue; const EdgeSig& e = q->second.now;
         if (!q->second.item || !faceInfo(b->second.shape, e.index).planar) { printFace_[id] = 0; continue; }
-        printFace_[id] = e.index; x["print"] = {{"sig", sig(e)}, {"t", trsfJson(now)}};
+        printFace_[id] = e.index; if (!r->early) x["print"] = {{"sig", sig(e)}, {"t", trsfJson(now)}};
     }
     jointAxis_.clear();
     for (auto& x : doc_.joints) {   // The axis follows the solid in the same way.
@@ -87,7 +87,7 @@ void Session::absorb() {
         const gp_Trsf now = r->shown ? moveOf(r->moves[r->shown - 1], on) : gp_Trsf(); const bool face = x["face"];
         auto q = r->joints.find(x["id"]); if (q == r->joints.end() || q->second.from != x || !q->second.item) continue; const EdgeSig& e = q->second.now;
         try { Item i; (face ? i.face : i.edge) = e.index; const PlaceItem p = placeItem(b->second.shape, i); jointAxis_[x["id"]] = gp_Ax1(p.at, gp_Dir(p.dir)); } catch (...) { continue; }
-        x["sig"] = sig(e); x["t"] = trsfJson(now);
+        if (!r->early) { x["sig"] = sig(e); x["t"] = trsfJson(now); }
     }
 }
 void Session::submit() { { std::lock_guard<std::mutex> l(m_); job_ = {doc_, view_}; ++newest_; changed_ = std::chrono::steady_clock::now(); } cv_.notify_one(); }
@@ -288,6 +288,10 @@ json Session::dispatch(const json& c) {
             const EdgeSig e = sig(refs(f->p, "plane_sig")); auto s = std::prev(step)->second.find(num(f->p, "body")); if (s == std::prev(step)->second.end()) bad("This feature has no handle now");
             const bool cut = f->p.contains("distance"); field = cut ? "distance" : "thickness"; x = value(f->p, field.c_str(), v, "2"); const double k = cut ? -1 : 1; Vec3 lo, hi; exactBounds(s->second, lo, hi);
             const gp_Vec n(e.dir.x, e.dir.y, e.dir.z); gp_Pnt at((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2); at.Translate(n * (k * x - gp_Vec(gp_Pnt(e.mid.x, e.mid.y, e.mid.z), at).Dot(n))); o = {at.X(), at.Y(), at.Z()}; d = {n.X() * k, n.Y() * k, n.Z() * k};
+        } else if (f->type == "gear" && num(f->p, "mate")) {   // The arrow goes around the first gear.
+            const GearPlace g = gearPlace(doc_, *f, v, step == r->steps.begin() ? Moves{} : r->moves[(size_t)(step - r->steps.begin()) - 1]); const gp_Vec out(g.center.Location(), g.ax.Location()), n(g.center.Direction()); const gp_Vec t = n.Crossed(out).Normalized(); gp_Pnt at = g.ax.Location(); at.Translate(n * g.shape.height);
+            const gp_Trsf m = movedAfter(*r, f->id, f->id); gp_Pnt c = g.center.Location(); c.Translate(n * g.shape.height); auto j = [](const gp_XYZ& q) { return json{q.X(), q.Y(), q.Z()}; };
+            return {{"origin", j(at.Transformed(m).XYZ())}, {"direction", j(t.Transformed(m).Normalized().XYZ())}, {"value", g.around}, {"field", "around"}, {"scale", 180 / (std::numbers::pi * g.distance)}, {"center", j(c.Transformed(m).XYZ())}, {"axis", j(n.Transformed(m).Normalized().XYZ())}};
         } else bad("This feature has no handle");
         int b = num(f->p, "body"); if (!b && f->p.contains("now")) b = num(f->p["now"], "body"); if (!b) b = f->id;
         noStretch(*r, doc_, f->id, b); const gp_Trsf t = movedAfter(*r, f->id, b); o = movedPoint(o, t); d = movedDir(d, t);

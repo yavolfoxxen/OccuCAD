@@ -27,8 +27,11 @@ var _at := Vector3.ZERO     # Start of the line of the arrow.
 var _zero := Vector3.ZERO   # Position of the tip if the size is 0.
 var _dir := Vector3.BACK
 var _k := 1.0               # Movement of the tip for each mm of the size. A pad with two sides moves by half of its length.
+var _axis := Vector3.ZERO   # Not zero: the arrow goes around this axis, and the value is an angle in degrees.
+var _center := Vector3.ZERO
 var _cut := false
 var _stale := false
+var _start := 0.0          # The value for the position _at
 var _from := 0.0
 var _sent := 0.0
 var _good := 0.0
@@ -87,8 +90,13 @@ func show_feature(id: int, face_: Array = []) -> void:
 	_field = r["field"]
 	_at = U.v3(r["origin"])
 	_dir = U.v3(r["direction"]).normalized()
+	_axis = U.v3(r["axis"]) if r.has("axis") else Vector3.ZERO
+	_center = U.v3(r["center"]) if r.has("axis") else Vector3.ZERO
 	_k = (0.5 if own and f.get("symmetric", false) else 1.0) / float(r.get("scale", 1.0))   # A later "Scale" changes the distance in the model.
 	_zero = _at if own else _at - _dir * value * _k
+	_start = value
+	if _axis != Vector3.ZERO:
+		_k = 1.0
 	_cut = f.get("type", "") == "pocket"
 	_expr = str(f.get(_field, "0" if side == 2 else U.num(value))) if own else str(r["expr"])
 	_name = ui.feature_table._size_name(ui._feature(int(_edit["feature"])), _field) if _edit["cmd"] == "feature.edit" else "Dimension"
@@ -99,10 +107,24 @@ func show_feature(id: int, face_: Array = []) -> void:
 				_expr = str(v["expr"])
 
 func _tip() -> Vector3:
+	if _axis != Vector3.ZERO:
+		return _center + (_at - _center).rotated(_axis, deg_to_rad(value - _start))
 	return _zero + _dir * value * _k
 
+## The direction of the arrow at its position now.
+func _way() -> Vector3:
+	return _axis.cross(_tip() - _center).normalized() if _axis != Vector3.ZERO else _dir
+
+## The value at the pointer: a distance along the arrow, or the angle around the axis. The angle continues after a full turn.
+func _read(o: Vector3, d: Vector3) -> float:
+	if _axis == Vector3.ZERO:
+		return U.ray_axis(o, d, _zero, _dir)
+	var p := o + d * ((_center - o).dot(_axis) / d.dot(_axis)) - _center
+	var a := _start + rad_to_deg((_at - _center).signed_angle_to(p, _axis))
+	return a + 360.0 * roundf((value - a) / 360.0)
+
 func _along(d: Vector3) -> bool:   # The movement is not visible in this direction.
-	return absf(d.dot(_dir)) > 0.97
+	return absf(d.dot(_axis)) < 0.1 if _axis != Vector3.ZERO else absf(d.dot(_dir)) > 0.97
 
 ## Gives true if the arrow uses the pointer.
 func update(o: Vector3, d: Vector3, eye: Vector3, main: Variant, can_point: bool) -> bool:
@@ -118,12 +140,12 @@ func update(o: Vector3, d: Vector3, eye: Vector3, main: Variant, can_point: bool
 		return false
 	# The arrow starts at a small distance from the face, so the user can also select the face.
 	var l := _eye.distance_to(_tip()) * REACH
-	var c := Geometry3D.get_closest_points_between_segments(o, o + d * 1.0e4, _tip() + _dir * l * 0.3, _tip() + _dir * l * 1.1)
+	var c := Geometry3D.get_closest_points_between_segments(o, o + d * 1.0e4, _tip() + _way() * l * 0.3, _tip() + _way() * l * 1.1)
 	hover = c[0].distance_to(c[1]) < c[1].distance_to(o) * 0.02
 	if hover and main.trigger_down:
 		held = true
 		bad = false
-		_from = U.ray_axis(o, d, _zero, _dir) - value * _k
+		_from = _read(o, d) - value * _k
 		_sent = value
 		_good = value
 		_busy = false
@@ -142,10 +164,10 @@ func _drag(o: Vector3, d: Vector3, main: Variant) -> void:
 		if not _along(d):
 			if _wait:
 				_wait = false
-				_from = U.ray_axis(o, d, _zero, _dir) - value * _k
+				_from = _read(o, d) - value * _k
 			_fine = _fine or (main.squeeze_held and not ui.off.squeeze_held)
-			var s := U.grid_step(ui.view.mm()) * (0.1 if _fine else 0.5)
-			var v := clampf(snappedf((U.ray_axis(o, d, _zero, _dir) - _from) / _k, s), -5000.0 if _field in ["offset", "distance", "length2"] else s, 5000.0)
+			var s := (0.1 if _fine else 1.0) if _axis != Vector3.ZERO else U.grid_step(ui.view.mm()) * (0.1 if _fine else 0.5)
+			var v := clampf(snappedf((_read(o, d) - _from) / _k, s), -5000.0 if _axis != Vector3.ZERO or _field in ["offset", "distance", "length2"] else s, 5000.0)
 			if v != value:
 				value = v
 				ui.tick(0.08)
@@ -186,7 +208,7 @@ func _send(v: float) -> void:
 	_time = Time.get_ticks_msec()
 	_sent = v
 	var c := _edit.duplicate()
-	c[_field] = "" if side == 2 and v == 0.0 else U.expr(v)   # Without a second length, the shape has one direction again.
+	c[_field] = "" if side == 2 and v == 0.0 else U.num(wrapf(v, -180.0, 180.0), 3) if _axis != Vector3.ZERO else U.expr(v)   # Without a second length, the shape has one direction again.
 	c["live"] = true
 	if not ui.exec(c, true).get("ok", false):   # The sketch cannot have this size. Thus there is no new solid.
 		_busy = false
@@ -207,7 +229,7 @@ func result(errors: Dictionary) -> void:
 func type_value() -> void:
 	var c := _edit
 	var k := _field
-	ui.ask_live(_name if c["cmd"] != "var.set" else "Value of %s" % _name, _expr, func(e: String) -> Dictionary: return c.merged({k: e}))
+	ui.ask_live(_name if c["cmd"] != "var.set" else "Value of %s" % _name, _expr, func(e: String) -> Dictionary: return c.merged({k: e}), "\u00b0" if _axis != Vector3.ZERO else "mm")
 
 ## Draws the arrow. Gives the text for the pointer, or "".
 func draw(r: U.Ribbons3, d: Vector3) -> String:
@@ -220,11 +242,18 @@ func draw(r: U.Ribbons3, d: Vector3) -> String:
 		c = Color.WHITE
 	var t := _tip()
 	var l := _eye.distance_to(t) * REACH
-	r.seg3(_at, t, 0.0015, Color(c, 0.6))
-	r.seg3(t, t + _dir * l * 0.7, 0.006, c)
+	var w := _way()
+	if _axis != Vector3.ZERO:   # The circle on which the solid moves
+		for i in 48:
+			r.seg3(_center + (_at - _center).rotated(_axis, TAU * i / 48.0), _center + (_at - _center).rotated(_axis, TAU * (i + 1) / 48.0), 0.0015, Color(c, 0.6))
+	else:
+		r.seg3(_at, t, 0.0015, Color(c, 0.6))
+	r.seg3(t, t + w * l * 0.7, 0.006, c)
 	for i in 5:   # The point of the arrow.
-		r.seg3(t + _dir * l * (0.7 + i * 0.08), t + _dir * l * (0.78 + i * 0.08), 0.024 - i * 0.0045, c)
+		r.seg3(t + w * l * (0.7 + i * 0.08), t + w * l * (0.78 + i * 0.08), 0.024 - i * 0.0045, c)
+	if _axis != Vector3.ZERO:
+		return "%s %s\u00b0" % [_name, U.num(wrapf(value, -180.0, 180.0), 1)]
 	return "%s %s" % [_name, U.length(value, 2)] if value != 0.0 or side == 1 or held else "Pull for a second direction" if hover else ""
 
 func label_at() -> Vector3:
-	return _tip() + _dir * _eye.distance_to(_tip()) * REACH
+	return _tip() + _way() * _eye.distance_to(_tip()) * REACH

@@ -4,6 +4,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Clone" in the table of a gear makes a second gear that turns with it. The gear is on a circle around the first gear. Pull its arrow or type the angle: the teeth fit at each angle. "Add a gear that fits" operates in the same way, for a different number of teeth. No person tested this in a headset.
+- After a change of an early size, a joint could turn around an incorrect edge, and the print side could be an incorrect face. The app showed no error.
+- If an earlier cut removes an edge that a fillet uses, the fillet shows an error. Before, it could use a different edge.
 - A sketch that copies all edges of a face follows the face. If an earlier corner gets a fillet or loses it, the sketch gets the new lines. Before, the sketch had an error. Such a part needs this version or a newer one.
 - "Fill with pattern" through a thread can give a solid without a volume. The app now shows an error.
 

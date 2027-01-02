@@ -138,7 +138,11 @@ struct Track::Map { Net a, b; std::vector<int> to, from; Map(const TopoDS_Shape&
         if (!q[1]) return nearest(i, [&](auto& k) { return k[0] == f && !k[1]; });
         if (f && g) if (const int j = nearest(i, [&](auto& k) { return (k[0] == f && k[1] == g) || (k[0] == g && k[1] == f); })) return j;
         // The other face is a part of an old face, or it is a part of a larger face now.
-        for (auto [sure, old, other] : {std::array{f, q[0], q[1]}, std::array{g, q[1], q[0]}}) if (sure) if (const int j = nearest(i, [&](auto& k) { return (k[0] == sure && k[1] && possible((size_t)other, k[1], old)) || (k[1] == sure && possible((size_t)other, k[0], old)); })) return j;
+        // If the two faces are still there, the other part must be on the same surface. If not, a cut removed the edge.
+        for (auto [sure, old, other] : {std::array{f, q[0], q[1]}, std::array{g, q[1], q[0]}}) if (sure) {
+            const int now = to[(size_t)other]; auto fits = [&](int k) { return k && possible((size_t)other, k, old) && (!now || sameSurface(b.face[(size_t)k], b.face[(size_t)now])); };
+            if (const int j = nearest(i, [&](auto& k) { return (k[0] == sure && fits(k[1])) || (k[1] == sure && fits(k[0])); })) return j;
+        }
         return 0;
     }
     template <class Fits> int nearest(int i, Fits fits) const {
