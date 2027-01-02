@@ -16,6 +16,8 @@ func prompt() -> String:
 				return "Split solid: pull the arrow to move the plane, or push the thumbstick in to type the distance. Push B to stop."
 			if ui._feature(part._pulled).get("type") == "lid":
 				return "Lid: pull the arrow to the height of the cut, or push the thumbstick in to type it. Push B to stop. The history has the other sizes."
+			if ui._feature(part._pulled).get("type") == "datum":
+				return "Construction plane: pull the arrow to move the plane, or push the thumbstick in to type the distance. Push B to stop."
 			return "Move faces: pull the arrow, or push the thumbstick in to type the %s. Push B to stop." % ("radius" if ui._feature(part._pulled).has("radius") else "distance")
 		if part.sel.is_empty() and part.handle.valid:
 			return "Pull the arrow to change the size, or push the thumbstick in to type it."

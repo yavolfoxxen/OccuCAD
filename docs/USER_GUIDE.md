@@ -141,9 +141,23 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces, Screw post |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
 | Copy | Mirror, Round pattern, Path pattern, Point pattern, Line pattern, Copy solid |
-| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Sketch on shape. In "View": Section view, Magnifier, Fit view, True size, Real room, In front of me. |
+| Data | Variables, History, Files, Edit sketch, Delete, Help. In "Planes": Sketch at distance, Change plane, Sketch at angle, Copy sketch, Sketch through points, Construction. In "Construction": Construction plane, Construction axis, Construction point, Sketch on shape, Construction solid, Show construction. In "View": Section view, Magnifier, Fit view, True size, Real room, In front of me. |
 
 - **Pad, Pocket and Hole:** while you pull, move the thumbstick left or right to change between one side, two sides, two lengths and through all. A hole has only a depth and through all. Through all is not available for a pad.
+- **Construction objects:** planes, axes, points and solids to build on. They are not part of the product, and no file for a printer has them. They follow the part when a size changes.
+  - Start "Construction plane", "Construction axis" or "Construction point". Move the thumbstick up or down to change between the three.
+  - Select the elements that give the object: points, lines, faces or planes. The app finds the type from your selection and shows the result. Push A to accept.
+  - Move the thumbstick left or right if there is more than one result, for example two tangent planes.
+  - Push the thumbstick in to type a value. The purple key selects distance, angle or position.
+  - Plane at a distance: select one face, and type the distance or pull the arrow.
+  - Plane at an angle: select a face and an edge, and type the angle.
+  - Plane between two faces or two axes: select the two.
+  - Tangent plane: select a round face, and a face, an edge, a point or a second round face.
+  - Axis of a hole: select the round face. Axis where two faces meet: select the two faces.
+  - Point: select a corner, the middle of an edge, a round edge for its centre, or a line and a face.
+  - Then draw a sketch on a construction plane, or use it for "Mirror", "Split solid" or the end of a pad. Use a construction axis for a pattern or "Revolve". A pipe can go through construction points.
+  - The table of the object changes its values. "Change elements" selects new elements.
+  - "Construction solid" makes the selected solid a frame: you can use its faces and edges, but it is not in the files.
 - **Two lengths:** a pad or a pocket can go in the two directions of the sketch with different sizes. Move the thumbstick left or right until you see "Two lengths". Pull the first length and pull the trigger. Then pull the second length in the other direction. Each length can also stop at a face. A finished pad or pocket has a second arrow. If the arrow is weak, there is no second direction. Pull it to make one, and pull it back to 0 to remove it. The table of the feature has the row "Second length". A revolve has the row "Second angle".
 - **Inclined sides:** while you pull a pad or a pocket, push "Inclined sides" on the hand panel and type an angle. With a positive angle, the shape becomes smaller away from the sketch, and its holes become larger. This is useful for a part that comes out of a mold, a funnel or a raised letter. The preview shows straight sides and the angle. The row "Angle of the sides" in the table of the feature changes it later. If the sides touch before the end, the error gives the largest possible length.
 - **Thin wall:** draw one line, or some connected lines, and type a thickness. It is not necessary to draw the two sides of the wall. While you pull, move the thumbstick left or right: the thickness goes to the two sides of the line, to one side or to the other side. Walls that touch or cross become one shape. A closed shape becomes a tube. For a groove, start "Pocket" and then push "Thin wall" on the hand panel. The table of the feature can change the thickness and the side.

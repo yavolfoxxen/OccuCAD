@@ -22,6 +22,8 @@ class View extends RefCounted:
 		return scale
 	func other_width(_a: float, _b: float) -> bool:
 		return false
+	func turn_about(_at: Vector3, _turn: Quaternion) -> void:
+		pass
 
 
 class Clay extends RefCounted:

@@ -35,12 +35,12 @@ Without these steps, the app compares only the words for a new tool.
 
 ## Results
 
-2027-01-02, with the 196 commands in `test.txt`:
+2027-01-02, with the 203 commands in `test.txt`:
 
 | Method | Correct tool first | Correct tool in the first three |
 |---|---|---|
-| Comparison of words | 48 | 65 |
-| This model | 136 | 179 |
+| Comparison of words (196 commands) | 48 | 65 |
+| This model | 145 | 185 |
 
 The same author wrote `train.txt` and `test.txt`. Thus the results with real users can be lower.
 

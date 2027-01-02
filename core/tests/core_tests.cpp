@@ -5133,6 +5133,7 @@ static void renameKeepsNumbers() {
     noErrors(ref); NEAR(vol(q), vol(ref), 1e-8);
 }
 
+#include "datum_tests.inc"
 int main(int n, char** args) {   // With a name, only that test runs.
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // Show all lines if a test stops the program.
     // Each run has its own folder for the files. If two runs use the same file, one of them reads a damaged STEP file, and OpenCASCADE can then stop the program.
@@ -5280,6 +5281,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"faces after two changes", facesAfterTwoChanges},
         {"faces of an inserted part", facesOfInsertedPart},
         {"patterned shell", patternedShell}, {"tube openings", tubeOpenings}, {"remove a shape", removeShape},
+        {"construction rules", datumRules}, {"construction uses", datumUses}, {"construction solids", frameTest},
         {"speed", speed},
     };
     if (n > 1 && std::string(args[1]) == "--list") { std::set<std::string> all; for (auto& [name, f] : t) if (all.insert(name).second) std::printf("%s\n", name); return 0; }

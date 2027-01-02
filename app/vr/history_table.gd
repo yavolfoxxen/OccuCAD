@@ -42,7 +42,7 @@ func history_rows() -> Array:
 		var text := "" if f.get("type") == "import" else ", ".join(sizes.map(func(s: String) -> String: return FeatureTable._size_text(f, s, ui)))
 		var sk: bool = f.get("type") == "sketch"
 		var err := str(f.get("error", "")) != ""
-		var hide: bool = f.get("suppressed", false)
+		var hide: bool = f.get("suppressed", false) or f.get("hidden", false)
 		var dim := U.C_TEXT if not (hide or later) else U.C_DIM
 		# A sketch at a distance has two buttons: open the sketch, and change the distance.
 		var main_cells: Array = [{"id": ("edit:" if sk else "sizes:") + i, "text": "Edit" if sk or text == "" else text, "w": 0.2}]
@@ -88,7 +88,11 @@ func press(k: String, a: String) -> void:
 			ui.table.visible = false
 			ui.part.open_sketch(int(a))
 		"hide":
-			ui.exec({"cmd": "feature.suppress", "feature": int(a), "on": not ui._feature(int(a)).get("suppressed", false)})
+			var of: Dictionary = ui._feature(int(a))
+			if of.get("type") == "datum" and not of.get("suppressed", false):   # It stays in the calculation, because other features can use it.
+				ui.exec({"cmd": "feature.edit", "feature": int(a), "hidden": not of.get("hidden", false)})
+				return
+			ui.exec({"cmd": "feature.suppress", "feature": int(a), "on": not of.get("suppressed", false)})
 		"kill":
 			# If other features use this feature, the user must push the button two times.
 			var again: bool = _kill == int(a) and ui._toast_t > 0.0

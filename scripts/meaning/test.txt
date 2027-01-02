@@ -1,5 +1,11 @@
 # Test sentences. Do not use them for the training. Format: tool: sentence; sentence
 [part]
+datum_plane: i want a plane to work on above the top; plane at an angle from this edge
+datum_axis: give me the middle line of this hole
+datum_point: put a point at this corner to measure from
+datum_solid: this solid is only a helper, not for the printer
+show_datums: get rid of the helper planes for now
+edit_refs: connect the plane to another face
 fillet: make the corners round; round off the edge; make this edge softer; the edge is too sharp; get the sharp edges off
 chamfer: cut the corner at an angle; slope this edge at forty five
 shell: i want to make it hollow; make the walls thin; empty the inside of the part

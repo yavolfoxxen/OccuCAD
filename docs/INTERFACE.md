@@ -105,6 +105,7 @@ The core keeps the last 200 undo steps. `new` and `load` are also undo steps. `s
 | `sketch.begin` | `plane` ("XY", "XZ", "YZ") and `offset` (expr, optional), or `body` and `face`. For an inclined plane, see "Sketch planes" below. | `sketch` |
 | `sketch.open` | `sketch` | A copy that follows a different sketch gives an error. |
 | `sketch.preview_plane` | the fields of `sketch.begin`, and optionally `sketch` | `origin`, `normal`, `xdir`, and `angle` or `end`. It changes nothing. |
+| `datum.preview` | the fields of a `datum`, and optionally `feature` for a change of this object | `origin`, `normal`, `xdir`, `size`, `solutions`. It changes nothing. |
 | `sketch.set_plane` | `sketch`, and the plane as in `sketch.begin`. Also, or only: `turn` (0, 90, 180 or 270) and `over` (bool) | Puts a finished sketch on a different plane. See "Sketch planes" below. |
 | `sketch.release` | `sketch` | Makes a copy independent. |
 | `sketch.import` | `path` of a DXF or an SVG file, and for SVG optional: `shape` | `ids`, and possibly `skipped`. See "Files of other programs". |
@@ -204,7 +205,7 @@ Snap kinds (add the numbers to make `mask`): 1 point, 2 middle, 4 center, 8 quad
 | `pipe.line` | `feature` (a pipe) or `points`, `bend`, `smooth` | `points`: for each point `p` (the position) and `on` (`""`, `corner` or `center`). `line`: the positions of the line for the display. `error`: why a pipe is not possible through these points, or `""`. This command does not change the part. If all points are positions, it does not wait for the calculation. |
 | `feature.handle` | `feature`, `side` (optional) | `origin`, `direction` (a unit vector), `value` in mm, and `field` (`length`, `radius` or `distance`). It gives the arrow that changes a pad, a pocket, a fillet, a chamfer or a `move_faces`. If a chamfer has two sizes or an angle, the arrow is on the face that has this size. `side` = 2 then gives the arrow for `radius2`. A symmetric pad extends half of `value` in each direction. `scale` is 1, or smaller or larger if a later `scale` changed the solid: a movement of `d` mm in the model changes the value by `scale * d`. With `side` = 2, it gives the arrow for the second direction, and `field` is `length2`. The `value` is 0 if the feature has no second length. For a gear with `mate`, `field` is `around` and `value` is an angle: `center` and `axis` give the circle, and `direction` is the tangent. Other features give an error, also a feature with `through` or `to_face`. |
 | `history.marker` | `feature` (the last visible feature), or 0 for the end | See "The marker in the history". |
-| `solid.set` | `body`, and the fields to change: `name`, `color` (`"#rrggbb"`), `hidden` (bool), `material` (a name), `density` (in g/cm³, 0 to 100), `print_face` (a flat face) | See "The look and the print side of a solid". "" or 0 removes a value. |
+| `solid.set` | `body`, and the fields to change: `name`, `color` (`"#rrggbb"`), `hidden` (bool), `material` (a name), `density` (in g/cm³, 0 to 100), `print_face` (a flat face), `frame` (bool: a construction solid) | See "The look and the print side of a solid". "" or 0 removes a value. |
 | `print_sides` | `body` | `faces`: the flat faces on which the solid can stand, the largest one first. For each direction, there is one face. `down`: the face of them that points down in the model, or 0. |
 | `solid.delete` | `body` | Deletes a solid. The other solids do not change. If the features of the solid change no other solid, they go away, and the result has `features` (their ids). If not, the core adds a `remove` at the end of the history, and the result has `feature`. |
 | `solid.show` | `body` (optional) | Shows all solids. With `body`, it shows only this solid and hides the others. |
@@ -256,6 +257,7 @@ If the position is known, `picture.copy`, and `feature.edit` with `offset`, chan
 | `boolean` | `op` (`add`, `cut` or `intersect`), `body`, `body2`, `keep` (true: do not remove `body2`). Only for `cut`: `clearance` (the gap around `body2`, on all sides, 0 or more) and `exit` (`x`, `y`, `z`, `-x`, `-y` or `-z`: the space continues in this direction out of `body`; "" removes it) |
 | `fillet` | `body`, `edges` (Array of edge numbers), `radius`. If it is too large, the error of a `fillet`, or of a `chamfer` with one size, tells the largest size that works. |
 | `chamfer` | `body`, `edges`, `radius`. For two sizes, also `radius2`. For a size and an angle, also `angle` in degrees, from the first face. `flip` (bool) gives the first size to the other face. "" removes `radius2` or `angle`, and a new one replaces the other. The core selects the first face: the face that most of the edges share, then a flat face, then the face that points up. `feature.handle` gives the direction into the first face, and with `side` = 2 the direction into the second face. |
+| `datum` | `kind` (`plane`, `axis` or `point`), `from`. See "Construction objects". |
 | `shell` | `body`, `faces`, `thickness` |
 | `thread` | `body`, `faces` (cylinders or round holes), `pitch`, `length` (optional), `left`, `reversed`, `clearance` (optional: the gap). See "Threads". |
 | `bolt`, `nut` | `plane`, `at`, `down`, `diameter`, for a bolt also `length` (without the head), and optionally `pitch`, `width`, `height`, `clearance`, `head` (`hexagon` or `round`), `chamfer` (default true), `left`. See "Bolts and nuts". |
@@ -397,6 +399,65 @@ An empty text gives the start value. The state has the real values in `usual` an
 #### The axis of a pattern
 
 `axis_edge` is a straight edge or a round edge. `axis_face` is a cylinder, a cone or a different round face. The core finds the edge or the face again when the part changes, so the copies follow it. In `get_state()`, `axis_edge`, `axis_face` and `plane_face` are only `true`, because the number can change. For `feature.edit`, the numbers are those of the solid before the feature. `axis` or `plane` replaces the edge or the face.
+
+#### Construction objects
+
+A `datum` is a plane, an axis or a point to build on. It stays in the history and follows the part. It is never in a solid or an export.
+
+`from` is an Array of 1 to 20 items. The core finds the rule from the types of the items. An item is one of these:
+
+- `{"body", "face"}`, `{"body", "edge"}` or `{"body", "corner": [x, y, z]}`: an element of a solid. The numbers are for the solid that the app shows, or for the solid before the feature in `feature.edit`.
+- `{"sketch", "geo", "pos"}`: a curve of a sketch, or its point `pos`. Without `geo`, it is the plane of the sketch.
+- `{"datum": id}`: an earlier construction object. `{"plane": "XY"}` and `{"axis": "X"}`: a base plane and a base axis.
+- `[x, y, z]`: a position. Each value is a number or an `expr` text.
+- `{"keep": n}`: only for `feature.edit`. The item n, from 0, does not change.
+
+"Line" below also means a base axis, a construction axis, and the axis of a round edge or a round face. "Plane" also means a flat face.
+
+| Selection | `plane` | `axis` | `point` |
+|---|---|---|---|
+| Plane | the same plane | its normal | its middle |
+| Plane and point | parallel, through the point | its normal at the point | the nearest position on the plane |
+| Two planes | in the middle, or at half of the angle (2 results) | where they meet | |
+| Three planes | | | where they meet |
+| Line | across the line | the line | a position on the line, or the center of a circle |
+| Line and plane | at `angle` through the line, tangent to its round face, or perpendicular to the plane | the line on the plane | where they meet |
+| Line and point | through the two, across the line, or tangent to its round face | parallel, or perpendicular | the nearest position |
+| Two lines | through them, between them, across their plane at half of the angle, or tangent to their round faces | between them, or at half of the angle | where they meet |
+| Two points | in the middle, across their line | through them | between them |
+| Two points and a plane | through the points, perpendicular to the plane | | |
+| Point and two planes | perpendicular to the two planes | | |
+| Three points | through them | | the center of their circle |
+| Four points or more | with the smallest distances | | |
+| Curve | across the curve | its tangent | a position on the curve |
+| Curve and point | across the curve, nearest to the point | its tangent | the nearest position |
+| Ball or free face, and point | tangent, nearest to the point | its normal | the nearest position |
+| Ball and plane | tangent and parallel (2 results), or through the center | | |
+| Line or curve, and a face that is not flat | | | where they meet |
+
+Optional fields:
+
+- `offset` (expr, mm): moves a plane along its normal. `feature.handle` gives the arrow for it.
+- `angle` (expr, degrees): the angle of a plane about a line that is parallel to the selected plane.
+- `along` (expr, 0 to 1, default 0.5): the position on a curve, or between the two items.
+- `solution` (int): selects one of the results. `solutions` in the state gives how many there are.
+- `reversed` (bool): turns the normal or the direction around.
+- `move` (`[x, y, z]`, each an `expr`): a movement after all other fields.
+- `hidden` (bool): only for the display.
+
+In the state, the feature has `origin`, `normal` (the normal or the direction), `xdir`, `size` (of the selected element, or 0) and `solutions`. `from` has only the types of the items.
+
+Other features use these objects:
+
+| Field | Used by |
+|---|---|
+| `datum` | `sketch.begin`, `sketch.set_plane` and `sketch.preview_plane`. `offset`, `turn` and `over` operate. |
+| `plane_sketch` | `mirror` and `split`: a construction plane, also with `distance` |
+| `axis_datum` | `polar`, `linear`, `revolve`, `groove` and `helix`. For the last three, the axis must be in the plane of the sketch. |
+| `to_datum`, `to_datum2` | `pad` and `pocket`, as `to_face` |
+| `{"datum": id}` | a point of a `pipe` |
+
+**Construction solid.** `solid.set` with `frame: true` makes a solid only a help to build on. It is not in the exports, on the print plate, or in the tests for fit and thin walls. The core does not select it automatically for a feature. Its faces and edges stay available. `frame: false` makes it a usual solid again.
 
 #### A solid on a solid
 
@@ -670,7 +731,7 @@ A pad or a pocket can have a second end on the other side of the sketch. Give on
   "undo_name": string, "redo_name": string,  # What the next step changed, for example "Fillet 2" or "width = 40". Empty: there is no step.
   "active_sketch": int,                      # 0 if no sketch is open
   "marker": int,                             # the last visible feature, or 0 if all features are visible
-  "solids": {"1": {"name", "color", "hidden", "print_face"}},   # only the solids and the fields that have a value. The key is the body.
+  "solids": {"1": {"name", "color", "hidden", "print_face", "frame"}},   # only the solids and the fields that have a value. The key is the body.
   "plate": {"1": [[x, y, angle], ...]},   # the places on the print plate. Empty if the user did not use it.
   "joints": [{"id", "body", "to", "kind", "angle", "distance", "flip", "gear", "ratio", "at", "dir", "gone"}],   # Only the fields that have a value. gone: the axis does not exist now.
   "scan": {"file", "unit", "origin"},        # the link to a scan, or an empty Dictionary

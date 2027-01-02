@@ -70,7 +70,7 @@ func measured() -> Array:
 
 ## The core measures only one time for each pair.
 func _between() -> Dictionary:
-	if part.tool != "select" or part.sel.size() != 2 or part.sel[0]["kind"] == "sketch":
+	if part.tool != "select" or part.sel.size() != 2 or part.sel.any(func(s: Dictionary) -> bool: return s["kind"] in ["sketch", "datum"]):
 		return {}
 	var key := str([part.sel[0]["kind"], part.sel[0]["body"], part.sel[0]["n"]])
 	var s: Dictionary = part.sel[1]

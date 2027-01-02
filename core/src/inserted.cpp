@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // A saved part in the open part. It keeps its own features and variables.
 #include "session_util.h"
+#include "datum.h"
 namespace vrcad {
 std::map<std::string, double> setOf(const json& p, const std::map<std::string, double>& vars) {
     std::map<std::string, double> o; if (p.contains("set")) for (auto& [k, x] : p["set"].items()) o[k] = value(p["set"], k.c_str(), vars); return o;
@@ -17,7 +18,7 @@ void setValues(Feature& f, const json& set) {   // An empty text gives the value
 // ---------------------------------------------------------------- Inserted parts
 static std::atomic<int> partCount{0};
 Inserted::Inserted(Document d) : id(++partCount), doc_(std::move(d)) {
-    doc_.sculptures.clear(); doc_.pictures.clear(); doc_.scan = json::object(); doc_.solids = json::object(); doc_.plate = json::object(); doc_.joints = json::array();
+    doc_.sculptures.clear(); doc_.pictures.clear(); doc_.scan = json::object(); { json k = json::object(); for (auto& q : frames(doc_)) k[q.get<std::string>()] = {{"frame", true}}; doc_.solids = k; } doc_.plate = json::object(); doc_.joints = json::array();
     for (auto& f : doc_.features) if (f.part) levels_ = std::max(levels_, f.part->levels() + 1);
 }
 std::shared_ptr<Inserted> Inserted::make(Document d) {
@@ -44,7 +45,7 @@ TopoDS_Shape Inserted::shape(const std::map<std::string, double>& set) {
     if (!set.empty() && !r.errors.empty() && !stopped()) { again_.run(doc_, nullptr, 0, -1); if (!stopped()) if (Result q = again_.run(d, nullptr, 0, -1); q.errors.empty()) r = q; }
     if (stopped()) bad("The calculation stopped");
     for (auto& f : d.features) if (auto e = r.errors.find(f.id); e != r.errors.end()) bad("Error in the inserted part, in " + f.name + ": " + e->second);
-    std::vector<TopoDS_Shape> v; for (auto& [id, b] : r.bodies) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) v.push_back(e.Current());
+    std::vector<TopoDS_Shape> v; for (auto& [id, b] : r.bodies) if (!isFrame(d, id)) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) v.push_back(e.Current());
     if (v.empty()) bad("The saved part has no solid");
     TopoDS_Shape o = v[0]; if (v.size() > 1) { TopoDS_Compound c; BRep_Builder b; b.MakeCompound(c); for (auto& s : v) b.Add(c, s); o = c; }
     done_.push_back({set, o}); if (done_.size() > 8) done_.pop_front(); return ownEdges(o);

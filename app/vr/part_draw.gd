@@ -69,7 +69,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 			r.seg3(-part.AXES[a] * al, part.AXES[a] * al, w * (4.0 if h else 2.2), U.C_ACCENT if h else c)
 		else:
 			r.seg3(Vector3.ZERO, part.AXES[a] * al * 0.35, w, Color(c, 0.75))
-	if part.hover != null and (w_ == "face2" or (w_ in ["plane", "guide"] and part.tool in part.SKETCH_PLANES and part.hover["kind"] != "plane" and not (part.hover["kind"] == "face" and part.pick._is_flat(part.hover["body"], part.hover["n"])))):
+	if part.hover != null and (w_ == "face2" or (w_ in ["plane", "guide"] and part.tool in part.SKETCH_PLANES and not part.hover["kind"] in ["plane", "datum"] and not (part.hover["kind"] == "face" and part.pick._is_flat(part.hover["body"], part.hover["n"])))):
 		var p: Dictionary = part.pick._plane_ahead(part.hover)
 		if p.get("ok", false):
 			var t := SketchView.frame(p)
@@ -98,9 +98,9 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		for g: int in [-1, -2]:
 			var x: Vector3 = v.transform.basis.x if g == -1 else v.transform.basis.y
 			r.seg3(v.transform.origin - x * ext, v.transform.origin + x * ext, w, part.AXIS_COL["X" if g == -1 else "Y"])
-			if part.hover != null and part.hover["geo"] == g:
+			if part.hover != null and part.hover.get("geo", 0) == g:
 				r.seg3(v.transform.origin - x * ext, v.transform.origin + x * ext, w * 2.5, U.C_ACCENT)
-		if part.hover != null and int(part.hover["geo"]) > 0:
+		if part.hover != null and int(part.hover.get("geo", 0)) > 0:
 			r.path3(_lift(v, v.lines[part.hover["geo"]], 0.0), w * 3.0, Color.WHITE)
 	elif w_ == "pull":
 		var v: SketchView = part.sketches[act]
@@ -138,7 +138,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 		var p1: Vector3 = v.transform * Vector3(m.x, m.y, part.length * n)
 		r.seg3(p0, p1, w * 1.2, Color.WHITE)
 		r.dot3(p1, w * 4.0, Color.WHITE)
-		info = ("Up to this face" if part.hover != null else "Point to a flat face") if part._to_face else part.texts._option() if part.side == part.THROUGH or part.data.get("through2", false) else "%s   %s" % [U.length(absf(part.length)), part.texts._option()]
+		info = (("Up to this plane" if part.hover["kind"] == "datum" else "Up to this face") if part.hover != null else "Point to a flat face") if part._to_face else part.texts._option() if part.side == part.THROUGH or part.data.get("through2", false) else "%s   %s" % [U.length(absf(part.length)), part.texts._option()]
 		if part.data.has("taper"):
 			info += "\nSides: %s\u00b0" % part.data["taper"]
 		at = p1
@@ -196,6 +196,7 @@ func _draw(o: Vector3, d: Vector3, eye: Vector3) -> void:
 			var by: Vector3 = part.hover["p"] - part.data["from"]
 			r.seg3(part.data["from"], at, w * 1.2, U.C_ACCENT)
 			info = (info + "\n" if info != "" else "") + "%s, %s, %s" % [U.length(by.x), U.length(by.y), U.length(by.z)]
+	part.datums.draw(r, w, Array(part.sel).filter(func(s: Dictionary) -> bool: return s["kind"] == "datum").map(func(s: Dictionary) -> int: return s["id"]) + [part.marked], int(part.hover["id"]) if part.hover != null and part.hover["kind"] == "datum" else 0)
 	_ghost.visible = w_ == "to" and part.hover != null and part.bodies.has(int(part.data["body"]))
 	if _ghost.visible:
 		var of := [int(part.data["body"]), part.bodies[int(part.data["body"])]["mesh"]]

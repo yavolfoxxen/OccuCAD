@@ -869,6 +869,53 @@
     "make a cylinder"
    ]
   },
+  "datum_axis": {
+   "about": "Makes an axis from edges, round faces, planes or points.",
+   "phrases": [
+    "construction axis",
+    "make an axis",
+    "datum axis",
+    "work axis",
+    "reference axis",
+    "centre axis",
+    "construction line",
+    "center axis"
+   ]
+  },
+  "datum_plane": {
+   "about": "Makes a plane to build on: at a distance, an angle or tangent.",
+   "phrases": [
+    "construction plane",
+    "make a plane",
+    "datum plane",
+    "work plane",
+    "reference plane",
+    "offset plane",
+    "parallel plane",
+    "angle plane",
+    "bisector plane",
+    "three point plane"
+   ]
+  },
+  "datum_point": {
+   "about": "Makes a point on a corner, a line, a centre or an intersection.",
+   "phrases": [
+    "construction point",
+    "make a point",
+    "datum point",
+    "work point",
+    "reference point"
+   ]
+  },
+  "datum_solid": {
+   "about": "Makes a solid only a help to build on. Files do not have it.",
+   "phrases": [
+    "construction solid",
+    "construction body",
+    "reference solid",
+    "make it construction"
+   ]
+  },
   "delete": {
    "about": "Removes the selected elements.",
    "phrases": [
@@ -960,6 +1007,13 @@
     "change points",
     "points of the pipe",
     "move the points"
+   ]
+  },
+  "edit_refs": {
+   "about": "Selects new elements for a construction object.",
+   "phrases": [
+    "change elements",
+    "change references"
    ]
   },
   "edit_sections": {
@@ -1737,6 +1791,14 @@
    "phrases": [
     "shell",
     "hollow"
+   ]
+  },
+  "show_datums": {
+   "about": "Shows or hides all construction planes, axes and points.",
+   "phrases": [
+    "show construction",
+    "hide construction",
+    "construction objects"
    ]
   },
   "show_solids": {
