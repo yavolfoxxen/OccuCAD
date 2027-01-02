@@ -146,6 +146,7 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
         {"perpendicular", "Perpendicular"}, {"tangent", "Tangent"}, {"equal", "Equal"}, {"symmetric", "Symmetric"}, {"lock", "Lock position"}};
     auto of = [](const std::map<std::string, std::string>& m, const std::string& k, const char* other) { auto it = m.find(k); return it == m.end() ? std::string(other) : it->second; };
     if (cmd == "var.set") return str("name") + " = " + str("expr");
+    if (cmd == "solid.delete") return "Delete a solid";
     if (cmd == "solid.set") return c.contains("print_face") ? num(c, "print_face") ? "Print side" : "Remove the print side" : c.contains("name") ? "Name of a solid" : c.contains("color") ? "Color of a solid" : c.contains("material") || c.contains("density") ? "Material of a solid" : flag(c, "hidden") ? "Hide a solid" : "Show a solid";
     if (cmd == "joint.teeth") return "Gears turn together";
     if (cmd == "joint.set") return c.contains("body") ? "Joint" : c.contains("gear") ? "Gears turn together" : c.contains("angle") || c.contains("distance") ? "Limits of a joint" : "Change a joint";
@@ -212,7 +213,7 @@ json Session::exec(const json& c) {
         }
         if (cmd == "group.end") { const bool moved = dragging_; group_ = dragging_ = false; groupRedo_.clear(); liveKey_.clear(); if (moved) submit(); return {{"ok", true}}; }   // The solids waited for the end of the movement.
         static const std::set<std::string> readOnly = {"eval", "mesh.get", "mesh.read", "plate.objects", "joint.axis", "joint.move", "touch.state", "touch.stop", "sculpture.get", "picture.get", "sketch.areas", "sketch.wall", "sketch.middle", "sketch.preview_plane", "screw_sizes", "edge_group", "sketch.snap", "sketch.guide", "sketch.extension", "save", "export", "export_stl", "export_step", "export_3mf", "face_info", "face_corners", "face_features", "edge_info", "part_info", "pins.info", "fit.start", "fit.stop", "fit.state", "thin.start", "thin.stop", "thin.state", "measure", "measure_between", "pipe.line", "fill.preview", "feature.handle", "face.handle"};
-        if (readOnly.count(cmd)) { json r = dispatch(c); r["ok"] = true; return r; }
+        if (readOnly.count(cmd) || (cmd == "solid.delete" && flag(c, "look"))) { json r = dispatch(c); r["ok"] = true; return r; }
         if (cmd == "sketch.open" || cmd == "sketch.close") {   // They change nothing in the part. Thus they are not undo steps, and Redo continues to operate.
             json r = dispatch(c); const bool moved = dragging_; dragging_ = false; liveKey_.clear(); if (moved) submit();
             r["ok"] = true; return r;
@@ -325,6 +326,7 @@ json Session::dispatch(const json& c) {
         }
         o = solidLook(o); if (o.empty()) doc_.solids.erase(std::to_string(id)); else doc_.solids[std::to_string(id)] = o; return json::object();
     }
+    if (cmd == "solid.delete") return deleteSolid(c);
     if (cmd == "solid.show") {   // Shows all solids, or only one
         auto r = result(); const int only = num(c, "body"); if (only && !r->bodies.count(only)) bad("The body does not exist");
         for (auto& [id, b] : r->bodies) { json o = doc_.solids.value(std::to_string(id), json::object()); o.erase("hidden"); if (only && id != only) o["hidden"] = true; if (o.empty()) doc_.solids.erase(std::to_string(id)); else doc_.solids[std::to_string(id)] = o; }

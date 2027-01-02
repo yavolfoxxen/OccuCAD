@@ -77,6 +77,7 @@ func run() -> void:
 	_older(v)
 	await _selected_solids(v)
 	await _new_plane(v)
+	await _delete_solid(v)
 	await _hidden_export(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
@@ -680,3 +681,29 @@ func _new_plane(v: Node) -> void:
 	v.part._take({"kind": "edge", "body": box, "n": 1, "p": Vector3.ZERO})
 	await _ready_solids(v)
 	check(v._feature(row).has("axis_body") and v.part.tool == "select" and str(v._feature(row).get("error", "")) == "", "an edge gives the direction: %s" % [v._feature(row)])
+
+
+## "Delete" in the table of the solids. The app asks if other features also go away.
+func _delete_solid(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var add := func(c: Dictionary) -> int: return int(v.exec({"cmd": "feature.add"}.merged(c))["feature"])
+	var a: int = add.call({"type": "box", "op": "new", "x": "10", "y": "10", "z": "10"})
+	var b: int = add.call({"type": "box", "op": "new", "x": "10", "y": "10", "z": "10", "at": [30, 0, 0]})
+	await _ready_solids(v)
+	add.call({"type": "fillet", "body": a, "edges": [1], "radius": "1"})
+	await _ready_solids(v)
+	v.exec({"cmd": "solid.set", "body": b, "print_face": 1})
+	v._show_table("solids", false)
+	for r: Array in v.solid_table.solid_rows()[1].slice(0, 2):
+		var w := 0.0
+		for c: Dictionary in r:
+			w += c["w"]
+		check(absf(w - 1.0) < 0.001, "the width of a row: %s" % w)
+	v._on_table("bdelete:%d" % a)
+	check(v.part.bodies.size() == 2, "the app asks first")
+	v._on_table("answer:0")
+	await _ready_solids(v)
+	check(v.part.bodies.keys() == [b] and v.state["features"].size() == 1, "one solid stays: %s" % [v.part.bodies.keys()])
+	v._on_table("bdelete:%d" % b)
+	await _ready_solids(v)
+	check(v.part.bodies.is_empty(), "no question without other features")
