@@ -249,7 +249,7 @@ Known limit: at a sharp edge of a cone, OpenCASCADE makes a chamfer with two siz
 
 ## Pattern along a path
 
-**Rows and copies that are left out.** `line_pattern.cpp` calculates the positions of a line pattern. The copies of the two directions are one list, and the evaluator joins them in one step. This is faster than a pattern of a pattern. `skip` has the numbers of steps from the source, not the position in the list. Thus a copy stays out when `count` or `both` changes.
+**Rows and copies that are left out.** `line_pattern.cpp` calculates the positions of a line pattern. The copies of the two directions are one list, and the evaluator joins them in one step. 400 holes need approximately 1 s, a little less than a pattern of a pattern. `skip` has the numbers of steps from the source, not the position in the list. Thus a copy stays out when `count` or `both` changes.
 
 A path is flat, because it is one sketch. Thus the direction of the path and the normal of the sketch give a full position for each copy, and the copies do not twist. Each copy keeps its position relative to the path, so the source does not have to be on the path. At a corner, the copy uses the direction after the corner.
 
