@@ -8,7 +8,7 @@ const Weight := preload("weight.gd")
 const RED := Color(1.0, 0.12, 0.12, 0.8)
 const ORANGE := Color(1.0, 0.65, 0.1, 0.75)
 
-const BUTTONS := ["fit_pair", "fit_gap", "fit_stop", "fit_again", "fit_end"]
+const BUTTONS := ["fit_pair", "fit_space", "fit_gap", "fit_stop", "fit_again", "fit_end"]
 
 var ui: Node3D
 var on := false
@@ -153,15 +153,32 @@ func fit_rows() -> Array:
 		var p: Dictionary = pairs()[i]
 		rows.append([{"id": "fit_pair:%d" % i, "text": "%s and %s" % [ui.part.solid_name(int(p["a"])), ui.part.solid_name(int(p["b"]))], "w": 0.6, "bg": U.C_ON if chosen == i else U.C_KEY},
 			{"text": result(p), "w": 0.4, "col": U.C_BAD if p["kind"] == "overlap" else U.C_TEXT}])
+		if chosen == i and p["kind"] in ["overlap", "gap"]:
+			rows.append([{"text": "Make space, gap %s, in" % U.size_text(space_gap()), "w": 0.4}] + ["a", "b"].map(func(k: String) -> Dictionary: return {"id": "fit_space:" + k, "text": ui.part.solid_name(int(p[k])), "w": 0.3, "align": 1, "off": running()}))
 	foot = [{"id": "fit_gap", "text": "Smallest gap: %s" % ("not used" if _gap() <= 0.0 else U.length(_gap())), "w": 0.45, "align": 1},
 		{"id": "fit_stop", "text": "Stop", "w": 0.2, "align": 1} if running() else {"id": "fit_again", "text": "Again", "w": 0.2, "align": 1}, {"id": "fit_end", "text": "Complete", "w": 0.24, "align": 1, "bg": Color("20734a")}]
 	return [title, rows, foot]
+
+## The gap for a new space: the smallest permitted gap, or the gap of the last "Subtract"
+func space_gap() -> String:
+	return gap if _gap() > 0.0 else ui.last_gap if float(ui.last_gap) > 0.0 else "0.2"
+
+## Removes the other solid and the gap from one solid of the selected pair. k: "a" or "b". The other solid stays.
+func make_space(k: String) -> void:
+	if running() or chosen < 0 or chosen >= pairs().size():
+		return
+	var p: Dictionary = pairs()[chosen]
+	var body := int(p[k])
+	if ui.exec({"cmd": "feature.add", "type": "boolean", "op": "cut", "body": body, "body2": int(p["b" if k == "a" else "a"]), "keep": true, "clearance": space_gap()}).get("ok", false):
+		ui.toast("%s has space for the other solid. Push X to undo." % ui.part.solid_name(body))
 
 ## The buttons of this table. k: the first part of the id, a: the rest
 func press(k: String, a: String) -> void:
 	match k:
 		"fit_pair":
 			choose(int(a))
+		"fit_space":
+			make_space(a)
 		"fit_gap":
 			ui.ask("Smallest permitted gap. 0: not used", U.pad_value("0.2" if _gap() <= 0.0 else gap, "mm"), func(e: String) -> void:
 				var v: Dictionary = ui.cad.exec({"cmd": "eval", "expr": e})
