@@ -4,7 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
-- "OccuCAD diagnostics" 1.12.0: the list of problems is only for the newest version in the log. The movement of the pointer has one table row for each version.
+- "OccuCAD diagnostics" 1.13.0: the list of problems is only for the newest version in the log. The movement of the pointer has one table row for each version. For a refused spoken command, the report shows the difference to the nearest phrase.
 - If a new constraint does not agree with the sketch, the constraints that are the cause become red (#502). No person tested this in a headset.
 - "Delete" of a variable that is in use can put its value in all sizes that use it (#500). No person tested this in a headset.
 
