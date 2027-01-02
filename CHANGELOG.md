@@ -10,6 +10,8 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - A measurement between two holes, or between a hole and an edge or a face, gives the distance from the centre (#504). No person tested this in a headset.
 - If a new constraint does not agree with the sketch, the constraints that are the cause become red (#502). No person tested this in a headset.
 - "Delete" of a variable that is in use can put its value in all sizes that use it (#500). No person tested this in a headset.
+- A sketch that copies all edges of a face follows the face. If an earlier corner gets a fillet or loses it, the sketch gets the new lines. Before, the sketch had an error. Such a part needs this version or a newer one.
+- "Fill with pattern" through a thread can give a solid without a volume. The app now shows an error.
 
 ## 0.20.0 (2027-01-01)
 

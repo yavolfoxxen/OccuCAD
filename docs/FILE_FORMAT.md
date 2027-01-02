@@ -27,6 +27,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
+| `14` | A sketch with `faces`, also in an inserted part |
 | `13` | A `screw_post`, also in an inserted part |
 | `12` | A `lid` with `kind` = `clips`, also in an inserted part |
 | `11` | A `wrap`, a `hinge`, a `grid_box`, or a `fill` on a round face or with the shape `grip`, also in an inserted part |
@@ -113,6 +114,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | `geos` | Array of geometry |
 | `cons` | Array of constraints |
 | `next` | The id for the next geometry or constraint |
+| `faces` | Optional: the faces whose edges are all in the sketch. Each item has `b` (the body), `f` (the face in the format of `face_sigs`) and `ids` (the lines). |
 
 ### Geometry
 

@@ -311,6 +311,11 @@ void liftPicture(Picture& p, double up);
 // ---------------------------------------------------------------- cmd_sketch.cpp
 // A copy of a sketch for a different plane. Its model edges do not follow the solid, and it has no named sizes.
 Sketch freeCopy(const Sketch& s);
+void fixGeo(Sketch& s, const Geometry& g);
+std::vector<std::pair<int, Geometry>> faceLines(const TopoDS_Shape& s, int face, const gp_Ax3& plane);   // All edges of a face as different lines on the plane
+bool faceCopyOk(const Sketch& s, const FaceCopy& c);   // False if a line is gone or trimmed. Then the sketch does not follow the full face.
+// Adds and removes lines of copied faces. "since" gives the movement of a solid after the last calculation. Gives 2 if lines changed, 1 if only the data of a face changed, or 0.
+int followFaces(Sketch& s, const std::map<int, TopoDS_Shape>& bodies, const gp_Ax3& plane, const std::function<gp_Trsf(int)>& since);
 // ---------------------------------------------------------------- cmd_feature.cpp
 // The movement of a body after a feature, until the step that the app shows
 gp_Trsf movedAfter(const Result& r, int feature, int body);

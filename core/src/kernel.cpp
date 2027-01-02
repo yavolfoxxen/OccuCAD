@@ -1288,6 +1288,8 @@ TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op, bool
         // Threads of the same pitch can have the same surfaces, but not the same borders. Then OpenCASCADE gives an incorrect solid.
         if (threads && ((op != '-' && !hasSolid(r)) || !BRepCheck_Analyzer(r).IsValid())) fail("The threads of the two solids do not fit together");
         if (!hasSolid(r)) fail(op == '-' ? "The cut removes the full body" : "The bodies do not touch");
+        // Rarely, a cut through a thread gives faces without a volume. OpenCASCADE reports no error.
+        if (std::fabs(volume(r)) < 1e-9) fail("Boolean did not work");
         return withoutLoose(r);
     });
 }

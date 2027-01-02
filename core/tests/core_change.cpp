@@ -17,7 +17,8 @@
 #include <unistd.h>
 using namespace vrcad;
 using Sizes = std::map<std::string, double>;
-enum Kind { Boss, Pocket, Hole, SideHole, CornerEdges, TopEdges, Shell, BossTop, BossFoot, BossHole, PocketCorners, Row, Mirror, Block, BlockEdge, Draft, Kinds };
+enum Kind { Boss, Pocket, Hole, SideHole, CornerEdges, TopEdges, Shell, BossTop, BossFoot, BossHole, PocketCorners, Row, Mirror, Block, BlockEdge, Draft, Kinds,
+    OpenTop, Posts, Vents, VentRow, Skirt, Lid };   // The last line: only for a box with a lid
 struct Op { Kind kind; int cell, option, on; bool round; };   // on: the number of the feature that this one uses, or -1
 struct Skip { std::string why; };
 static std::string text(double v) { char b[40]; std::snprintf(b, 40, "%.6g", v); return b; }
@@ -75,11 +76,29 @@ struct Builder {
             case Block: open({c[0], y(side), H / 2}, {0, out, 0}); rect(to(c[0] - 3, y(side), 2), to(c[0] + 3, y(side), 6)); f = block(); break;
             case BlockEdge: f = bevel({edge({c[0], y(side) + out * h, 6})}, "fr/3"); break;
             case Draft: f = add({{"type", "draft"}, {"faces", {face({x(side), c[1], H / 2}, {out, 0, 0})}}, {"angle", "3"}, {"neutral_face", 0}}); break;
+            case OpenTop: f = add({{"type", "shell"}, {"faces", {face({c[0], c[1], H}, up)}}, {"thickness", "wall"}}); break;
+            case Posts: open({c[0], c[1], v["wall"]}, up); for (double k : {-7.0, 7.0}) run({{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {to(c[0] + k, c[1], v["wall"])}}}); run({{"cmd", "sketch.close"}});
+                f = add({{"type", "screw_post"}, {"sketch", sketch}, {"height", "hgt/2"}, {"screw", o.round ? "M3" : "M2.5"}, {"foot", side ? "1" : ""}, {"op", "add"}}); break;
+            case Vents: f = add({{"type", "fill"}, {"faces", {face({x(side), c[1], H / 2}, {out, 0, 0})}}, {"shape", o.round ? "round" : "honeycomb"}, {"size", "6"}, {"wall", "2"}, {"border", "4"}, {"depth", "wall"}}); break;
+            case VentRow: open({c[0], y(side), H / 2}, {0, out, 0}); circle(to(c[0] - 8, y(side), H / 3), "fr/2", v["fr"] / 2); f = cut("wall"); last.push_back(0); f = add({{"type", "linear"}, {"source", f}, {"axis", "X"}, {"count", "cnt"}, {"step", "4"}}); last.erase(last.end() - 2); break;
+            case Skirt: open({c[0], c[1], 0}, {0, 0, -1}); run({{"cmd", "sketch.construction"}, {"on", false}, {"ids", run({{"cmd", "sketch.project"}, {"body", body}, {"face", face({c[0], c[1], 0}, {0, 0, -1})}})["ids"]}}); run({{"cmd", "sketch.close"}}); f = block(); break;
+            case Lid: { const char* kinds[] = {"edge", "snap", "screws", "clips"}; f = add({{"type", "lid"}, {"plane_body", body}, {"plane_face", face({x(0), c[1], H}, up)}, {"kind", kinds[o.option % 4]}}); break; }
             case Kinds: break;
         }
         id[n] = f;
     }
 };
+// A box with a lid
+static std::vector<Op> boxOps(const std::function<int(int)>& R, size_t many) {
+    std::vector<Op> ops; auto put = [&](Kind k) { ops.push_back({k, 1 + 3 * R(2), R(15), -1, R(2) > 0}); }; auto has = [&](Kind k, int side) { return std::any_of(ops.begin(), ops.end(), [&](auto& o) { return o.kind == k && (side < 0 || (o.option & 1) == side); }); };
+    if (R(3)) put(CornerEdges); if (R(4) == 0) put(Skirt); put(OpenTop);
+    for (int t = 0; t < 40 && ops.size() + 1 < many; ++t) {
+        const Kind l[] = {Posts, Vents, VentRow, SideHole, Block, Skirt}; const Kind k = l[R(6)]; put(k); const Op o = ops.back(); ops.pop_back();
+        if (has(k, k == Posts || k == Skirt ? -1 : o.option & 1) || ((k == SideHole || k == Vents) && has(k == Vents ? SideHole : Vents, o.option & 1)) || (k == VentRow && has(Block, o.option & 1)) || (k == Block && has(VentRow, o.option & 1))) continue;
+        ops.push_back(o);
+    }
+    put(Lid); return ops;
+}
 // A list of features that fit together
 static std::vector<Op> randomOps(const std::function<int(int)>& R, size_t many) {
     std::vector<Op> ops; std::set<int> cells; std::set<std::pair<int, int>> used;
@@ -117,8 +136,9 @@ int main(int n, char** a) {
     const int first = n > 1 ? atoi(a[1]) : 1, count = n > 2 ? atoi(a[2]) : 10, many = n > 3 ? atoi(a[3]) : 14; int faults = 0, changes = 0, skipped = 0; const std::string file = "/tmp/change" + std::to_string(getpid()) + ".vrcad";
     for (int seed = first; seed < first + count; ++seed) {
         std::mt19937 r((unsigned)seed); auto R = [&](int m) { return (int)(r() % (unsigned)m); };
-        auto pick = [&] { Sizes v; v["len"] = 42 + R(20); v["wid"] = 32 + R(14); v["hgt"] = 9 + R(10); v["bd"] = 5 + R(8) * 0.5; v["bh"] = 2 + R(10) * 0.5; v["kd"] = 2 + R(9) * 0.5; v["fr"] = 1 + R(5) * 0.25; return v; };
-        const Sizes A = pick(); const bool middle = R(2); std::vector<Op> ops = randomOps(R, (size_t)many);
+        const bool box = R(3) == 0;
+        auto pick = [&] { Sizes v; v["len"] = 42 + R(20); v["wid"] = 32 + R(14); v["hgt"] = 9 + R(10); v["bd"] = 5 + R(8) * 0.5; v["bh"] = 2 + R(10) * 0.5; v["kd"] = 2 + R(9) * 0.5; v["fr"] = 1 + R(5) * 0.25; v["wall"] = 1.6 + R(5) * 0.3; v["cnt"] = 2 + R(3); if (box) v["hgt"] += 12; return v; };
+        const Sizes A = pick(); const bool middle = R(2); std::vector<Op> ops = box ? boxOps(R, (size_t)many) : randomOps(R, (size_t)many);
         for (;;) {   // Remove the features that are not possible with the first sizes, and the features that use them.
             Session s; Builder b{s, A, middle}; const int bad = makePart(b, ops); if (bad < 0) break; std::vector<Op> l; std::vector<int> now(ops.size(), -1);
             for (size_t i = 0; i < ops.size(); ++i) { Op o = ops[i]; if ((int)i == bad || (o.on >= 0 && now[(size_t)o.on] < 0)) continue; if (o.on >= 0) o.on = now[(size_t)o.on]; now[i] = (int)l.size(); l.push_back(o); } ops = l;
@@ -126,7 +146,7 @@ int main(int n, char** a) {
         if (ops.size() < 2) continue;
         Session s; Builder b{s, A, middle}; makePart(b, ops); const double start = state(s).volume;
         auto compare = [&](const std::string& what, const State& got, double want) { ++changes; if (got.errors.empty() && std::fabs(got.volume - want) < 1e-5 * want) return true; ++faults; std::printf("FAULT seed %d, %s: volume %.4f, not %.4f. %s\n", seed, what.c_str(), got.volume, want, got.errors.substr(0, 300).c_str()); std::fflush(stdout); return false; };
-        auto alone = [&](int k) { return std::none_of(ops.begin(), ops.end(), [&](auto& o) { return o.on == k; }); };
+        auto alone = [&](int k) { return ops[(size_t)k].kind != VentRow && std::none_of(ops.begin(), ops.end(), [&](auto& o) { return o.on == k; }); };
         bool good = true;   // After a fault, the part is different. Then the next comparisons show nothing new.
         for (int t = 0; t < 4 && good; ++t) {   // Other sizes, and the first sizes again
             const Sizes P = pick(); Sizes B = t == 3 ? P : A; std::string what = "sizes"; if (t < 3) for (int i = R(2); i >= 0; --i) { auto k = P.begin(); std::advance(k, R((int)P.size())); B[k->first] = k->second; what += " " + k->first + "=" + text(k->second); }
