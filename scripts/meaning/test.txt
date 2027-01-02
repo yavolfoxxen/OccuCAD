@@ -97,6 +97,16 @@ mesh_smooth: make it look rounder everywhere
 mesh_close: it is leaking so patch it
 mesh_flip: this face looks the wrong way
 mesh_reduce: too many triangles
+mesh_slide: shove this line along the face a little
+mesh_knife: let me cut by myself from edge to edge
+mesh_circle: i want this opening to be perfectly round
+mesh_poke: make a tip in the middle of this face
+mesh_triangles: break all the squares into three cornered pieces
+mesh_path: pick all that is between the first and the last
+mesh_flat_area: take the complete flat top
+mesh_border: pick the rim of what i selected
+mesh_corners: find every sharp edge on this body
+mesh_ball: let me brush over the things i want to pick
 mesh_done: back to the solid please
 [scan]
 scan_sphere: pick points with a ball

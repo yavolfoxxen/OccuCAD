@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.27.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.28.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -933,18 +933,21 @@ If the app stays dark after you select the file, push the Meta button. On some h
 
 ### Get files from a PC or a phone
 
-The PC or the phone must be in the same network as the headset.
+The headset can be a server for the other devices in your network. The switches are off each time the app starts.
 
-1. In the app, open the Files panel. Push "Import", then "From network", then "Start the page".
-2. Type the address from the table in the browser of the PC or the phone. Then type the code of 6 digits.
-3. Select the files on the page, or pull them to it. Do not take the headset off during the copy.
-4. Push "Import" or "Open" beside the new file in the table.
+1. In the app, open the Files panel. Push "Import", then "From network", then "This headset".
+2. Set "Page for a browser" or "SFTP server" to "On". The first time, the app asks for a new user name and a password of 8 characters or more. There is no usual password.
+3. For the page, type the address from the table in the browser of the PC or the phone. Type the user name and the password. Then select the files, or pull them to the page.
+4. For SFTP, type the address, the port, the user name and the password in a program such as FileZilla or WinSCP. At the first connection, compare the fingerprint with the table. With SFTP, you can also copy your parts from the headset to the PC.
+5. Push "Import" or "Open" beside the new file in the table. Do not take the headset off during a copy.
 
-From a command line, you can also use `curl -T part.step http://<address>/<code>/`.
+A new file does not replace a file of the app. It gets a number in its name. The other device cannot delete a file. A switch stays on until you set it to "Off" or close the app.
 
-A new file does not replace a file of the app. It gets a number in its name. The page stops 1 minute after you close the table. Each start of the page gives a new code.
+If you forget the password, push "Password" in the table and type a new one. The app cannot show the old one.
 
-**CAUTION: The connection has no encryption. A person in the same network can read the files during the copy. Do not use the page in a public network.**
+From a command line, you can also use `curl --digest -u <name> -T part.step http://<address>/`.
+
+**CAUTION: The page has no encryption. A person in the same network can read the files during the copy, but not the password. In a network that other persons use, use only SFTP.**
 
 No person has tested this function in a headset.
 
@@ -955,11 +958,11 @@ The app can read the folders of a PC, a NAS or a different server.
 1. In the app, open the Files panel. Push "Import", then "From network", then "Add a server".
 2. Type the address, for example `192.168.1.10`. You can also type a Windows address with a folder, for example `\\192.168.1.10\parts`.
 3. Push "Type" until it shows the correct type: "Samba, Windows", "SFTP", "SSH shell", "FTP with TLS" or "FTP". Use "SSH shell" only if the server has no SFTP.
-4. Type the user name and the password. Without a user name, the app is a guest. If you do not save the password, the app asks for it each time.
+4. Type the user name and the password. Without a user name, the app is a guest. To keep the password for the next time, set "Save the password" to "On". The app encrypts it. If not, the app asks one time after each start.
 5. Push "Connect". At the first connection to an SSH or FTPS server, the app shows its fingerprint. Push "Trust this server" if this is your server.
 6. Push a folder to open it. Push a file to copy it to the headset. Then push "Import" or "Open" beside it.
 
-The app remembers the server and its last folder. "Stop" stops the copies. The table shows only the files that the app can read.
+The app remembers the address, the type, the user name and the last folder of each server. "Stop" stops the copies. The table shows only the files that the app can read.
 
 **CAUTION: "FTP" has no encryption. A person in the same network can read your password.**
 
@@ -1117,14 +1120,29 @@ To start:
 To change the shape:
 
 1. Move the thumbstick left or right to select points, edges or faces.
-2. Point to an element and pull the trigger. It becomes orange. Pull the trigger on more elements to add them. To select a group, start in an empty area, hold the trigger and move the pointer through the elements. Push B to select nothing.
+2. Point to an element and pull the trigger. It becomes orange. Pull the trigger on more elements to add them. Pull it two times quickly to select the full loop of points, edges or faces. Do this again to remove the loop. To select a group, start in an empty area, hold the trigger and move the pointer through the elements. Push B to select nothing.
 3. Hold the trigger on an element and move your hand. The element follows. Hold the grip for slow, exact movements. Hold A for full steps.
 4. While you hold the trigger, move the thumbstick left or right to permit only X, only Y, only Z, or straight out. Push the thumbstick in to type the distance.
-5. For new geometry, select a tool on the wheel. "Extrude" pulls new sides out of a face. "Loop cut" adds an edge around the shape. Move your hand to change the result, and pull the trigger to accept it.
+5. For new geometry, select a tool on the wheel. "Extrude" pulls new sides out of a face. "Loop cut" adds an edge around the shape. Move your hand to change the result, and pull the trigger to accept it. "Knife" cuts a face from point to point. "Slide" moves edges or points along the surface.
 6. Push X for undo and Y for redo.
 7. Select "Finish mesh".
 
 For a round shape, start with a box and select "Smooth surface". The app then calculates a round surface from the points. A small number of points is sufficient. "Sharp edge" keeps an edge sharp. "Soft movement" also moves the points near the selection.
+
+If you know Blender:
+
+| Blender | This app |
+|---|---|
+| Alt and click | Pull the trigger two times quickly |
+| Ctrl and click | Select the two ends, then "Select path" |
+| C | "Select with ball" |
+| Ctrl R | "Loop cut" |
+| K | "Knife" |
+| G, two times | "Slide" |
+| Alt S | Move the selection, and push the thumbstick until "straight out" shows |
+| S, Z, 0 | "Scale elements" for only Z, with 0 % |
+| To Circle | "Make circle" |
+| Poke Faces | "Point in face" |
 
 A mesh must be closed, or it is not a solid. Open edges are red. "Show open edges" selects them. "Close holes" closes all holes, and "Fill" closes one hole.
 
