@@ -2,7 +2,7 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.24.0 (2027-01-02)
 
 - Correction: "Delete" for loose pins does not remove their holes from the other solids (#557).
 - Correction: a chamfer did not work at the edges of a round pad that becomes wider. The app showed "Chamfer did not work".
