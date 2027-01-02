@@ -2,9 +2,12 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- "OccuCAD diagnostics" 1.16.0: the report shows the time of slow clay commands (#510).
+
 ## 0.26.0 (2027-01-02)
 
-- "OccuCAD diagnostics" 1.16.0: the report shows the time of slow clay commands (#510), and how often the user wanted to undo or redo without a step (#571).
 This version also has the changes of 0.25.0, which was not given to a user.
 
 - "Save" of a part with a sculpture or a picture does not stop the picture of the headset (#571). No person tested this in a headset.
