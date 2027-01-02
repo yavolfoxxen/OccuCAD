@@ -130,7 +130,10 @@ if(VRCAD_TESTS)
   target_link_libraries(core_change vrcad_core)
   add_executable(core_bench EXCLUDE_FROM_ALL core/tests/core_bench.cpp)
   target_link_libraries(core_bench vrcad_core)
-  add_executable(core_tests core/tests/core_tests.cpp)
+  # One file for each subject. Thus a small change compiles only one of them. Do not use -O0 for these files: the linker then
+  # takes slow inline functions from them into the solver.
+  add_executable(core_tests core/tests/core_tests.cpp core/tests/sketch_tests.cpp core/tests/feature_tests.cpp core/tests/solid_tests.cpp
+    core/tests/datum_tests.cpp core/tests/machine_tests.cpp core/tests/file_tests.cpp core/tests/document_tests.cpp)
   target_link_libraries(core_tests vrcad_core)
   if(ANDROID)  # A static program can run in qemu-aarch64-static on a PC.
     add_library(log STATIC core/tests/android_log_stub.c)

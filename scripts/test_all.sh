@@ -28,11 +28,7 @@ run "parts_$S" "$B/core_parts" "$S" 4 30 &
 run "mix_$S" "$B/core_mix" "$S" 8 &
 run "change_$S" "$B/core_change" "$S" 20 &
 wait
-# The groups of the core tests run at the same time. Each one has its own folder, because they write files.
-"$B/core_tests" --list > "$O/groups.txt"
-group() { D=$(mktemp -d); cd "$D"; timeout 600 "$1" "$2" > log 2>&1 || { echo "FAILURE core_tests, group $2 (exit code $?)"; grep FAIL log | head -5; touch "$3/failed"; }; cd /; rm -rf "$D"; }; export -f group
-tr '\n' '\0' < "$O/groups.txt" | xargs -0 -P "$(nproc)" -I{} bash -c 'group "$@"' _ "$B/core_tests" {} "$O"
-echo "Core tests: $(wc -l < "$O/groups.txt") groups"
+scripts/test_core.sh "$O" || touch "$O/failed"
 # The tests that simulate the hands, the controllers or the voice do not run (decision of the project owner, 2027-01-01).
 # The app tests run at the same time. Each one has its own folder for user://, because they write the same automatic file.
 rm -rf "$O/user"

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// Construction planes, axes, points and solids. core_tests.cpp includes this file.
+// Construction planes, axes, points and solids.
+#include "core_tests.h"
 static bool isAt(const json& p, std::vector<double> o, std::vector<double> n, int line) {   // Parallel in the same direction, and the position agrees
     bool ok = p.value("ok", true) && p.contains("origin"); if (ok) for (int i : {0, 1, 2}) ok = ok && std::fabs(double(p["origin"][i]) - o[i]) < 1e-5 && (n.empty() || std::fabs(double(p["normal"][i]) - n[i]) < 1e-6);
     ++checks; if (!ok) { ++failed; std::printf("  FAIL line %d: %s, expected %s %s\n", line, p.dump().c_str(), json(o).dump().c_str(), json(n).dump().c_str()); } return ok;
@@ -120,3 +121,11 @@ static void datumSketch() {   // Construction objects as guide lines and guide p
     err(s, {{"cmd", "feature.delete"}, {"feature", top}}); err(s, {{"cmd", "feature.move"}, {"feature", p}, {"before", 0}});   // The sketch uses them
     ok(s, {{"cmd", "feature.suppress"}, {"feature", top}, {"on", true}}); s.wait(); CHECK(!datumOf(s, k).value("error", "").empty()); ok(s, {{"cmd", "feature.suppress"}, {"feature", top}, {"on", false}}); noErrors(s);
 }
+
+extern const std::vector<Test> datumTests;
+const std::vector<Test> datumTests = {   // One line for each test. This prevents git conflicts.
+    {"construction rules", datumRules},
+    {"construction uses", datumUses},
+    {"construction solids", frameTest},
+    {"construction in a sketch", datumSketch},
+};
