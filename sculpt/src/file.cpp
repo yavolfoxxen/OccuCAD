@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The data of the clay for a file:
 // "OCLY", version, step, origin, number of blocks, number of full blocks, the keys, then the values.
-// After that, versions 2 and 3 have: a name of four letters, the number of bytes, and the data. "HOLL": the wall, and 7 numbers for each opening. "MASK": the keys of its blocks, then the values.
+// After that, versions 2 and 3 have: a name of four letters, the number of bytes, and the data. "HOLL": the wall, and 7 numbers for each opening. "MASK": the keys of its blocks, then the values. "TINT": the keys, then the paint: all red values, then green, blue and the opacity.
 // Each value is the difference from the value that its neighbours predict. All low bytes come first, then all high bytes. Thus the data compresses well.
 // Version 3 is for large clay. It has a lower precision, and many parts: each part is such data, with some of the blocks.
 #include "clay.h"
@@ -48,6 +48,12 @@ std::vector<uint8_t> Clay::write(std::vector<Key> part, std::vector<Key> solid, 
         for (Key q : k) push(o, q);
         for (Key q : k) { const Shade& s = *mask.find(q)->second; o.insert(o.end(), s.v, s.v + kN * kNN); }
     }
+    k.clear(); if (!tints.empty()) for (Key q : part) if (tints.count(q)) k.push_back(q);
+    if (!k.empty()) {
+        o.insert(o.end(), {'T', 'I', 'N', 'T'}); push(o, uint32_t(k.size() * (8 + sizeof(Tint))));
+        for (Key q : k) push(o, q);
+        for (int c = 0; c < 4; ++c) for (Key q : k) for (const auto& v : tints.find(q)->second->v) o.push_back(v[c]);
+    }
     return o;
 }
 std::vector<uint8_t> Clay::save() const {
@@ -68,12 +74,12 @@ void Clay::saveParts(const std::function<std::vector<uint8_t>(const std::vector<
 }
 void Clay::load(const uint8_t* p, size_t size) { bool first = true; load([&](std::vector<uint8_t>& o) { if (!first) return false; first = false; o.assign(p, p + size); return true; }); }
 void Clay::load(const std::function<bool(std::vector<uint8_t>&)>& next) {
-    Blocks m; Hollow hole; Shades shades; float s = 0; V3 o; std::vector<uint8_t> d; bool first = true;
-    while (next(d)) { float s1; V3 o1; read(d.data(), d.size(), m, hole, shades, s1, o1); if (!first && (s1 != s || !(o1 == o))) throw Error("The data of the sculpture is damaged."); s = s1; o = o1; first = false; }
+    Blocks m; Hollow hole; Shades shades; Tints paint; float s = 0; V3 o; std::vector<uint8_t> d; bool first = true;
+    while (next(d)) { float s1; V3 o1; read(d.data(), d.size(), m, hole, shades, paint, s1, o1); if (!first && (s1 != s || !(o1 == o))) throw Error("The data of the sculpture is damaged."); s = s1; o = o1; first = false; }
     if (first) throw Error("The data of the sculpture is damaged.");
-    clear(); step = s; origin = o; blocks = std::move(m); hollow = std::move(hole); mask = std::move(shades); allChanged();
+    clear(); step = s; origin = o; blocks = std::move(m); hollow = std::move(hole); mask = std::move(shades); tints = std::move(paint); allChanged();
 }
-void Clay::read(const uint8_t* p, size_t size, Blocks& m, Hollow& hole, Shades& shades, float& s, V3& o) {
+void Clay::read(const uint8_t* p, size_t size, Blocks& m, Hollow& hole, Shades& shades, Tints& paint, float& s, V3& o) {
     const auto bad = [] { throw Error("The data of the sculpture is damaged."); };
     if (size < 32 || std::memcmp(p, "OCLY", 4)) bad();
     const auto get = [&](size_t at, auto& v) { std::memcpy(&v, p + at, sizeof v); };
@@ -97,6 +103,15 @@ void Clay::read(const uint8_t* p, size_t size, Blocks& m, Hollow& hole, Shades& 
         if (!std::memcmp(p + at, "MASK", 4)) {
             const size_t one = 8 + kN * kNN, all = bytes / one; if (bytes % one) bad();
             for (size_t i = 0; i < all; ++i) { Key k; get(at + 8 + i * 8, k); auto q = std::make_shared<Shade>(); std::memcpy(q->v, p + at + 8 + all * 8 + i * kN * kNN, kN * kNN); if (m.count(k)) shades[k] = q; }
+            at += 8 + bytes; continue;
+        }
+        if (!std::memcmp(p + at, "TINT", 4)) {
+            const size_t one = 8 + sizeof(Tint), all = bytes / one, n1 = sizeof(Tint) / 4; if (bytes % one) bad();
+            for (size_t i = 0; i < all; ++i) {
+                Key k; get(at + 8 + i * 8, k); if (!m.count(k)) continue;
+                auto q = std::make_shared<Tint>(); for (size_t c = 0; c < 4; ++c) for (size_t j = 0; j < n1; ++j) q->v[j][c] = p[at + 8 + all * 8 + (c * all + i) * n1 + j];
+                paint[k] = q;
+            }
             at += 8 + bytes; continue;
         }
         if (std::memcmp(p + at, "HOLL", 4)) throw Error("A newer version of the app made this sculpture.");

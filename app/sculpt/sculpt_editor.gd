@@ -8,6 +8,7 @@ const SlowHand := preload("res://vr/slow_hand.gd")
 const AppLog := preload("res://app_log.gd")
 const Display := preload("clay_display.gd")
 const More := preload("more_tools.gd")
+const Paint := preload("paint_tools.gd")
 const LIST := {
 	"clay_add": {"label": "Clay", "icon": [["c", 3.2,4.8,2.4], ["l", 6.2,0.9, 6.2,3.5], ["l", 4.9,2.2, 7.5,2.2]], "hint": "Adds clay, or removes it."},
 	"clay_smooth": {"label": "Smooth clay", "icon": [["l", 0.8,5.6, 1.8,4.4, 3,3.6, 4.4,3.4, 5.8,3.8, 7.2,5], ["l", 1,7, 7,7], ["d", 4.4,1.6]], "hint": "Makes the surface smooth."},
@@ -55,6 +56,11 @@ const LIST := {
 	"clay_taper": {"label": "Taper clay", "icon": [["l", 1,7, 7,7, 5.2,1, 2.8,1, 1,7]], "hint": "Makes one end of the clay smaller or larger."},
 	"clay_stretch": {"label": "Stretch clay", "icon": [["l", 2.4,2.4, 5.6,2.4, 5.6,5.6, 2.4,5.6, 2.4,2.4], ["l", 4,2, 4,0.6], ["l", 4,6, 4,7.4], ["l", 3.2,1.4, 4,0.6, 4.8,1.4], ["l", 3.2,6.6, 4,7.4, 4.8,6.6]], "hint": "Makes the clay longer or shorter in one direction."},
 	"clay_divide": {"label": "Divide clay", "icon": [["a", 3.4,4,2.8, 90,270], ["l", 3.4,1.2, 3.4,6.8], ["a", 4.8,4,2.8, -90,90], ["l", 4.8,1.2, 4.8,6.8]], "hint": "Makes two sculptures with a plane."},
+	"clay_paint": {"label": "Paint", "icon": [["l", 6.8,0.8, 7.2,1.2, 4,4.8, 3.2,4, 6.8,0.8], ["a", 2.4,5.6,1.3, 0,360], ["l", 0.8,7.2, 1.6,6.6]], "hint": "Adds a color to the surface, or removes it."},
+	"clay_ink": {"label": "Select a color", "icon": [["a", 4,4,3.2, 0,360], ["d", 2.4,3], ["d", 4,2], ["d", 5.6,3], ["d", 2.6,5], ["a", 5.2,5.4,0.8, 0,360]], "hint": "Selects the color for Paint and for new clay."},
+	"clay_pick": {"label": "Pick a color", "icon": [["l", 1,7, 1.4,5.6, 4.6,2.4, 5.6,3.4, 2.4,6.6, 1,7], ["l", 4.2,1.8, 6.2,3.8], ["l", 5.4,2.6, 6.8,1.2]], "hint": "Takes the color from a point of the clay."},
+	"clay_blend": {"label": "Soften colors", "icon": [["a", 2.8,4,2, 90,270], ["a", 5.2,4,2, -90,90], ["l", 3,2, 3,2.8], ["l", 4,3, 4,5], ["l", 5,5.2, 5,6]], "hint": "Makes the border between two colors soft."},
+	"clay_paint_all": {"label": "Paint all", "icon": [["l", 1.6,2.8, 5,1, 7,4.4, 3.6,6.2, 1.6,2.8], ["l", 1.6,2.8, 7,4.4], ["d", 1.2,5], ["d", 1,6.6]], "hint": "Gives the color to all clay without the mask."},
 	"clay_done": {"label": "Finish sculpture", "icon": [["l", 1,4.4, 3.2,6.6, 7,1.6]], "hint": "Keeps the sculpture in the part and goes back."},
 }
 const NAME := "clay"
@@ -64,13 +70,13 @@ const WHEEL := [
 	"clay_add",
 	["Shape", "clay_inflate", ["clay_inflate", "clay_crease", "clay_pinch", "clay_twist", "clay_flatten", "clay_cut"]],
 	"clay_smooth",
-	["Solids", "clay_subtract", ["clay_solid", "clay_hollow", "clay_subtract", "clay_hole", "clay_to_solid", "clay_inside", "clay_part", ""]],
+	["Solids", "clay_subtract", ["clay_solid", "clay_hollow", "clay_subtract", "clay_hole", "clay_to_solid", "clay_inside", "clay_part", "clay_shell"]],
 	"clay_done",
-	["Sculpture", "clay_place", ["clay_place", "clay_size", "clay_finer", "clay_smooth_all", "clay_coarser", "clay_loose", "clay_color", ["Deform", "clay_pose", ["clay_pose", "clay_bend", "clay_stretch", "clay_twist_all", "clay_taper", "clay_divide"]]]],
+	["Sculpture", "clay_place", ["clay_place", "clay_size", "clay_finer", "clay_smooth_all", "clay_coarser", "clay_loose", "clay_color", ["Deform", "clay_pose", ["clay_pose", "clay_bend", "clay_stretch", "clay_twist_all", "clay_taper", "clay_divide", "clay_mask_soft", "clay_mask_shrink"]]]],
 	"clay_move",
 	["Brush", "clay_mirror", ["clay_mirror", "clay_mask", "clay_mask_invert", "clay_mask_grow", "clay_tip", "clay_mask_clear",
-		["Surface", "clay_build", ["clay_build", "clay_scrape", "clay_texture", "clay_pattern", "clay_nudge"]],
-		["More", "clay_line", ["clay_line", "clay_steady", "clay_around", "clay_shell", "clay_mask_shrink", "clay_mask_soft"]]]],
+		["Surface", "clay_build", ["clay_build", "clay_scrape", "clay_texture", "clay_pattern", "clay_nudge", "clay_line", "clay_steady", "clay_around"]],
+		["Paint", "clay_paint", ["clay_paint", "clay_ink", "clay_pick", "clay_blend", "clay_paint_all"]]]],
 ]
 ## More words that a user can say in the sculpt mode.
 const SPOKEN := {
@@ -139,6 +145,15 @@ const SPOKEN := {
 	"stretch": "clay_stretch",
 	"divide": "clay_divide",
 	"split clay": "clay_divide",
+	"paint clay": "clay_paint",
+	"paint brush": "clay_paint",
+	"select color": "clay_ink",
+	"choose a color": "clay_ink",
+	"palette": "clay_ink",
+	"pick color": "clay_pick",
+	"take this color": "clay_pick",
+	"blend colors": "clay_blend",
+	"paint everything": "clay_paint_all",
 	"finish": "clay_done",
 	"done": "clay_done",
 }
@@ -153,6 +168,28 @@ const SPOKEN_ONLY := {
 	"fill the hollows": "say_fill",
 	"sharpen details": "say_sharpen",
 	"sharpen": "say_sharpen",
+	"paint red": "say_red",
+	"red paint": "say_red",
+	"paint orange": "say_orange",
+	"orange paint": "say_orange",
+	"paint yellow": "say_yellow",
+	"yellow paint": "say_yellow",
+	"paint green": "say_green",
+	"green paint": "say_green",
+	"paint blue": "say_blue",
+	"blue paint": "say_blue",
+	"paint purple": "say_purple",
+	"purple paint": "say_purple",
+	"paint pink": "say_pink",
+	"pink paint": "say_pink",
+	"paint brown": "say_brown",
+	"brown paint": "say_brown",
+	"paint white": "say_white",
+	"white paint": "say_white",
+	"paint black": "say_black",
+	"black paint": "say_black",
+	"remove paint": "say_no_paint",
+	"remove color": "say_no_paint",
 	"larger brush": "say_larger",
 	"bigger brush": "say_larger",
 	"larger": "say_larger",
@@ -182,7 +219,8 @@ const BRUSH_MAX := 0.15
 const BRUSH := {"clay_add": ["clay", "remove clay", "add clay"], "clay_smooth": ["smooth", "make the details stronger", "smooth the surface"], "clay_move": ["move", "", ""], "clay_inflate": ["inflate", "make thinner", "make thicker"],
 	"clay_flatten": ["flatten", "", ""], "clay_crease": ["crease", "make a ridge", "make a groove"], "clay_pinch": ["pinch", "spread", "pinch"], "clay_twist": ["twist", "turn right", "turn left"],
 	"clay_mask": ["mask", "remove the mask", "protect the clay"], "clay_build": ["build", "carve layers away", "add layers"], "clay_scrape": ["scrape", "fill the hollows", "remove the hills"],
-	"clay_nudge": ["nudge", "", ""], "clay_texture": ["texture", "press the pattern in", "add the pattern"]}
+	"clay_nudge": ["nudge", "", ""], "clay_texture": ["texture", "press the pattern in", "add the pattern"],
+	"clay_paint": ["paint", "remove the paint", "paint"], "clay_blend": ["blend", "", ""]}
 const BUSY := {"load": "Open the sculpture", "solid": "Calculate the solid", "resolution": "Change the resolution", "place": "Move the clay", "smooth": "Smooth the clay", "loose": "Find loose pieces", "cut": "Cut the clay", "write": "Calculate the triangles", "ball": "Make the clay", "inside": "Calculate the empty space", "pose": "Move the free clay", "deform": "Change the shape of the clay", "divide": "Divide the clay", "shell": "Make the shell"}
 const FULL := "The memory for the clay is full. The app makes the clay less fine: %d %%."
 ## The function of a sculpture in the final part
@@ -259,6 +297,7 @@ var _inside_of := -1            # Version of the clay in this view. -1: none
 var _inside_wait := false
 var _inside_text := ""
 var more := More.new(self)      # More tools
+var paint := Paint.new(self)    # The colors
 var _loads := 0                  # Number of the last file for a node
 
 static func available() -> bool:
@@ -407,7 +446,7 @@ func final(show: bool, done: Callable) -> void:
 			break
 		var n: Node = views[i]["node"]
 		var p := dir.path_join("occucad_clay_%d.ply" % i)
-		n.call("exec", {"cmd": "write", "path": p})
+		n.call("exec", {"cmd": "write", "path": p, "color": Color(_color_of(s))})
 		var w: Dictionary = await _result(n, "write")
 		if turn != _turn:
 			return
@@ -467,9 +506,9 @@ func view_final() -> void:
 			var a := ArrayMesh.new()
 			a.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, o["mesh"])
 			m.mesh = a
-			var c := StandardMaterial3D.new()
-			c.albedo_color = Color(o["color"]) if o["color"] != "" else Color("9fb2c4")
-			c.roughness = 0.6
+			var c := ShaderMaterial.new()   # It also shows the paint.
+			c.shader = load("res://sculpt/clay.gdshader")
+			c.set_shader_parameter("color", Color(o["color"]) if o["color"] != "" else Color("9fb2c4"))
 			m.material_override = c
 			ui.model.add_child(m)
 			_final.append(m)
@@ -623,6 +662,7 @@ func _stop() -> void:
 		_brush_on_clay(Vector3.ZERO, 0.0)
 	_drop_inside()
 	more.close()
+	paint.close()
 	_show_holes([])
 	if _ring != null:
 		_ring.queue_free()
@@ -743,7 +783,7 @@ func can(i: String) -> bool:
 			return not _solids().is_empty()
 		"clay_part":
 			return not ui.part.bodies.is_empty()
-		"clay_to_solid", "clay_size", "clay_place", "clay_loose", "clay_smooth_all", "clay_cut", "clay_hollow", "clay_mask", "clay_mask_invert", "clay_build", "clay_scrape", "clay_nudge", "clay_texture", "clay_around", "clay_bend", "clay_twist_all", "clay_taper", "clay_stretch", "clay_divide":
+		"clay_to_solid", "clay_size", "clay_place", "clay_loose", "clay_smooth_all", "clay_cut", "clay_hollow", "clay_mask", "clay_mask_invert", "clay_build", "clay_scrape", "clay_nudge", "clay_texture", "clay_around", "clay_bend", "clay_twist_all", "clay_taper", "clay_stretch", "clay_divide", "clay_paint", "clay_blend", "clay_pick", "clay_paint_all":
 			return not state.get("empty", true)
 		"clay_mask_grow", "clay_mask_clear", "clay_mask_shrink", "clay_mask_soft", "clay_shell", "clay_pose":
 			return state.get("mask", false)
@@ -761,7 +801,7 @@ func action(i: String) -> void:
 	if not can(i):
 		ui.toast("There is no mask. Select Mask first, and paint on the clay." if i in ["clay_mask_grow", "clay_mask_clear", "clay_mask_shrink", "clay_mask_soft", "clay_shell", "clay_pose"] and not state.get("empty", true) else "Make a solid in the part first." if i in ["clay_solid", "clay_subtract", "clay_part"] else "Make the sculpture hollow first." if i in ["clay_hole", "clay_inside"] and not state.get("empty", true) else "There is no clay.", true)
 		return
-	if more.action(i):
+	if more.action(i) or paint.action(i):
 		return
 	match i:
 		_ when BRUSH.has(i):
@@ -963,7 +1003,7 @@ func _stamp_pose(pose: Transform3D, r: float) -> Transform3D:
 
 ## at: the position of the stamp in the clay
 func put_stamp(at: Transform3D) -> void:
-	node.call("exec", more.fields({"cmd": "solid", "faces": at * (_stamp_now()["faces"] as PackedVector3Array), "how": "cut" if reverse else "add", "masked": true, "mirror": mirror, "mirror_x": _mirror_x}))
+	node.call("exec", paint.fields(more.fields({"cmd": "solid", "faces": at * (_stamp_now()["faces"] as PackedVector3Array), "how": "cut" if reverse else "add", "masked": true, "mirror": mirror, "mirror_x": _mirror_x})))
 
 func _stamp(main: Variant, free: bool, from: Vector3, direction: Vector3, pose: Transform3D) -> void:
 	if stamp_on_surface:
@@ -1196,6 +1236,7 @@ func _on_finished(cmd: String, r: Dictionary, from: Node3D) -> void:
 	if cmd in ["stroke.end", "coarser", "resolution", "undo", "redo"]:
 		display.write(_nodes())
 	more.finished(cmd, r)
+	paint.finished(cmd, r)
 	match cmd:
 		"ball":
 			ui.toast("Hold the trigger to add clay. Push A to remove clay.")
@@ -1224,7 +1265,9 @@ func _read() -> void:
 # --- Each frame ---
 
 func _brush_on_clay(at: Vector3, r: float) -> void:
-	(node.get("material") as ShaderMaterial).set_shader_parameter("brush", Vector4(at.x, at.y, at.z, r))
+	var m := node.get("material") as ShaderMaterial
+	m.set_shader_parameter("brush", Vector4(at.x, at.y, at.z, r))
+	m.set_shader_parameter("brush_color", paint.ink if tool == "clay_paint" and not reverse and paint.ink != null else C_ADD)
 
 ## The part gets the clay after a pause, or after 2 minutes, so that a stop of the app does not lose much work.
 func _keep_in_time(dt: float) -> void:
@@ -1275,8 +1318,8 @@ func update(main: Variant, free: bool, dt: float) -> void:
 		_place(main, free, pose)
 	elif tool in ["clay_cut", "clay_divide"]:
 		_cut(main, free, pose)
-	elif tool in ["clay_line", "clay_pose"]:
-		pass   # more.update()
+	elif tool in ["clay_line", "clay_pose", "clay_pick"]:
+		pass   # more.update(), paint.update()
 	elif free:   # Select a solid.
 		var inv: Transform3D = ui.model.global_transform.affine_inverse()
 		var h: Dictionary = ui.part.pick._find_body(inv * o, (inv.basis * d).normalized())
@@ -1288,6 +1331,7 @@ func update(main: Variant, free: bool, dt: float) -> void:
 				ui.show_info(null, "", "")
 				_use_solid(h["body"], tool)
 	more.update(main, free, pose)
+	paint.update(main, free, o, d)
 	_show_plane(tool in ["clay_cut", "clay_divide"] and free)
 	_show_holes(state["holes"])
 	if _ring != null and tool != "clay_hole":
@@ -1337,14 +1381,14 @@ func _show_brush(at: Vector3, main: Variant, on: bool) -> void:
 	if shape == "cylinder":   # The axis of the mesh is Y. The axis of the tip is the pointer.
 		b = b * Basis(Vector3.RIGHT, PI / 2.0)
 	_ball.global_transform = Transform3D(b.scaled(Vector3.ONE * radius), at)
-	(_ball.material_override as StandardMaterial3D).albedo_color = Color(C_REMOVE if reverse else C_ADD, 0.16)
+	(_ball.material_override as StandardMaterial3D).albedo_color = Color(C_REMOVE if reverse else paint.ink if tool == "clay_paint" and paint.ink != null else C_ADD, 0.16)
 
 func _draw(main: Variant, free: bool, pose: Transform3D, dt: float) -> void:
 	if not _stroke:
 		if not free or not main.trigger_down:
 			return
 		_stroke = true
-		node.call("exec", more.fields({"cmd": "stroke.begin", "tool": BRUSH[tool][0], "tip": TIPS[tip] if tool == "clay_add" else "ball", "reverse": reverse, "mirror": mirror, "mirror_x": _mirror_x}))
+		node.call("exec", paint.fields(more.fields({"cmd": "stroke.begin", "tool": BRUSH[tool][0], "tip": TIPS[tip] if tool == "clay_add" else "ball", "reverse": reverse, "mirror": mirror, "mirror_x": _mirror_x})))
 	elif not free or not main.trigger_held:
 		_end_stroke()
 		return
@@ -1454,7 +1498,7 @@ func prompt() -> String:
 		return "%s: %d %%. Push B to stop." % [BUSY[state["command"]], int(float(state["progress"]) * 100.0)]
 	if _commit == "done":
 		return "The app saves the sculpture in the part."
-	var text: String = more.prompt()
+	var text: String = more.prompt() + paint.prompt()
 	if text != "":
 		return text
 	match tool:
@@ -1497,6 +1541,10 @@ func suggestions() -> Array[String]:
 		var l: Array[String] = ["clay_build", "clay_scrape", "clay_texture", "clay_smooth", "clay_move", "clay_mirror", "clay_add"]
 		l.erase(tool)
 		return l + (["clay_done"] as Array[String])
+	if tool in ["clay_paint", "clay_pick", "clay_blend"]:
+		var l: Array[String] = ["clay_paint", "clay_ink", "clay_pick", "clay_blend", "clay_paint_all", "clay_mask", "clay_add"]
+		l.erase(tool)
+		return l + (["clay_done"] as Array[String])
 	var out: Array[String] = ["clay_add", "clay_build", "clay_smooth", "clay_move", "clay_mirror"]
 	out.erase(tool)
 	if can("clay_subtract"):
@@ -1514,8 +1562,9 @@ func hint() -> String:
 func labels(a: String) -> Array:
 	if viewing:
 		return ["Trigger: go back"]
-	if not more.labels(a).is_empty():
-		return more.labels(a)
+	var own: Array = more.labels(a) + paint.labels()
+	if not own.is_empty():
+		return own
 	if not BRUSH.has(tool):
 		return ["Trigger, hold: move the clay"] if tool == "clay_place" else ["Trigger: make or remove an opening", "Thumbstick, push in: type the diameter"] if tool == "clay_hole" else ["Trigger, hold: move the cut"] if tool == "clay_inside" else ["Trigger: cut", "%s: other side" % a, "Thumbstick left or right: distance"] if tool == "clay_cut" else ["Trigger: select a solid"]
 	if tool == "clay_add" and tip == STAMP:

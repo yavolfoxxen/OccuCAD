@@ -9,7 +9,7 @@ namespace {
 constexpr int kPad = 2, kW = kN + 2 * kPad;      // A block with two more values on each side
 }
 void Clay::meshBlock(const Blocks& from, Key key, BlockMesh& m) const {
-    m.pos.clear(); m.normal.clear(); m.tri.clear(); m.cell.clear(); m.shade.clear();
+    m.pos.clear(); m.normal.clear(); m.tri.clear(); m.cell.clear(); m.shade.clear(); m.tint.clear();
     const I3 c = cellOf(key);
     const Block* near[27]; bool in = false, out = false;
     for (int i = 0; i < 27; ++i) { const auto it = from.find(keyOf(c.x + i % 3 - 1, c.y + i / 3 % 3 - 1, c.z + i / 9 - 1)); near[i] = it == from.end() ? nullptr : it->second.get(); if (!near[i]) out = true; else if (near[i] == full().get()) in = true; else in = out = true; }
@@ -126,12 +126,12 @@ void thin(Mesh& m, size_t most) {
         o = Mesh(); std::unordered_map<Key, uint32_t, KeyHash> cells; std::vector<uint32_t> number(m.pos.size()), count;
         for (size_t i = 0; i < m.pos.size(); ++i) {
             const V3 g = (m.pos[i] - lo) * (1 / cell); const auto r = cells.emplace(keyOf(int(g.x), int(g.y), int(g.z)), uint32_t(o.pos.size()));
-            if (r.second) { o.pos.push_back({}); o.normal.push_back({}); count.push_back(0); }
+            if (r.second) { o.pos.push_back({}); o.normal.push_back({}); count.push_back(0); if (!m.tint.empty()) o.tint.push_back(m.tint[i]); }
             const uint32_t n = number[i] = r.first->second; o.pos[n] = o.pos[n] + (m.pos[i] - lo); ++count[n];
             if (i < m.normal.size()) o.normal[n] = o.normal[n] + m.normal[i];
         }
         for (size_t i = 0; i < o.pos.size(); ++i) { o.pos[i] = lo + o.pos[i] * (1.f / float(count[i])); const float l = o.normal[i].length(); o.normal[i] = l > 1e-6f ? o.normal[i] * (1 / l) : V3{0, 0, 1}; }
-        for (size_t i = 0; i < m.tri.size(); i += 3) { const uint32_t a = number[m.tri[i]], b = number[m.tri[i + 1]], c = number[m.tri[i + 2]]; if (a != b && b != c && a != c) o.tri.insert(o.tri.end(), {a, b, c}); }
+        for (size_t i = 0; i < m.tri.size(); i += 3) { const uint32_t a = number[m.tri[i]], b = number[m.tri[i + 1]], c = number[m.tri[i + 2]]; if (a != b && b != c && a != c) { o.tri.insert(o.tri.end(), {a, b, c}); if (!m.bare.empty()) o.bare.push_back(m.bare[i / 3]); } }
         if (o.tri.size() / 3 <= most) break;
     }
     if (!o.tri.empty()) m = std::move(o);

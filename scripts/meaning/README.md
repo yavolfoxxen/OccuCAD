@@ -39,9 +39,9 @@ Without these steps, the app compares only the words for a new tool.
 
 | Method | Correct tool first | Correct tool in the first three |
 |---|---|---|
-| Comparison of words (196 commands) | 48 | 65 |
-| This model (259 commands) | 183 | 243 |
+| Comparison of words (265 commands) | 58 | 78 |
+| This model (290 commands) | 200 | 266 |
 
 The same author wrote `train.txt` and `test.txt`. Thus the results with real users can be lower.
 
-For 90 % of the correct tools of the part, the similarity is more than 0.67. For sentences that are not commands, the middle value is 0.47, and the highest is 0.67. The app uses 0.6 as the limit.
+For 90 % of the correct tools of the part, the similarity is more than 0.67. For sentences that are not commands, the middle value is 0.50, and the highest is 0.73. The app uses 0.6 as the limit.

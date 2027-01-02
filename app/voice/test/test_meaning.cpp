@@ -44,10 +44,11 @@ int main(int argc, char** argv) {
             std::vector<std::pair<float, std::string>> best;
             for (const auto& x : r) {  // Only the tools of this mode
                 const std::string start = x.first.substr(0, x.first.find('_') + 1);
-                const std::string of = start == "clay_" || start == "say_" ? "clay" : start == "mesh_" || start == "scan_" || start == "joint_" || start == "plate_" ? start.substr(0, start.size() - 1) : "part";
+                const std::string of = start == "clay_" || start == "say_" ? "clay" : start == "mesh_" || start == "scan_" || start == "joint_" || start == "apart_" || start == "plate_" ? start.substr(0, start.size() - 1) : "part";
                 const bool flat = x.first.size() > 2 && x.first.compare(x.first.size() - 2, 2, "2d") == 0;
                 if (of == (none ? "part" : mode) && !flat) best.push_back({x.second, x.first});
             }
+            if (best.size() < 3) { std::printf("FAIL: the model does not know the mode %s\n", mode.c_str()); return 1; }
             std::sort(best.rbegin(), best.rend());
             if (none) { high = std::max(high, best[0].first); continue; }
             ++all;

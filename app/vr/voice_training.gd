@@ -25,6 +25,8 @@ const SETS := {
 }
 ## What a command does, if its tool has no text for this
 const ABOUT := {"delete": "Removes the selected elements.", "undo": "Goes back one step.", "redo": "Does the step again.", "save": "Saves the part.", "say_remove": "The brush removes clay.", "say_larger": "Makes the brush larger.", "say_smaller": "Makes the brush smaller.",
+	"say_carve": "Removes layers that follow the surface.", "say_fill": "Fills the hollows of an area.", "say_sharpen": "Makes the details stronger.", "say_no_paint": "The brush removes the paint.",
+	"say_red": "Selects red for the brush Paint.", "say_orange": "Selects orange for the brush Paint.", "say_yellow": "Selects yellow for the brush Paint.", "say_green": "Selects green for the brush Paint.", "say_blue": "Selects blue for the brush Paint.", "say_purple": "Selects purple for the brush Paint.", "say_pink": "Selects pink for the brush Paint.", "say_brown": "Selects brown for the brush Paint.", "say_white": "Selects white for the brush Paint.", "say_black": "Selects black for the brush Paint.",
 	"say_new": "Keeps this sculpture and starts a new one.", "say_delete": "Deletes this sculpture. Undo gives it back.",
 	"scan_clean": "Finds the bad points of the scan.", "scan_sphere": "Selects points with a sphere.", "scan_box": "Selects the points in a box.", "scan_cut": "Hides a part of the scan, so that you see its inside.", "scan_level": "Makes the selected face the bottom of the scan.",
 	"scan_compare": "Shows the difference between the scan and the part with colors.", "scan_keep": "Deletes the visible points that are not selected.", "scan_delete": "Deletes the selected points.", "scan_close": "Closes the scan tools."}
