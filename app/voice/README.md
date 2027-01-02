@@ -4,7 +4,7 @@ This module changes speech to numbers, variable names and commands. All the work
 
 ## How it operates
 
-1. `voice_input.gd` reads the microphone. `microphone.gd` opens and closes it on a second thread, because Android can need 0.1 seconds for this and the picture must not stop.
+1. `voice_input.gd` reads the microphone. `microphone.gd` opens, reads and closes it on a second thread. Android can need 0.1 seconds to open it, and the picture must not stop. The buffer of Godot has only 0.19 seconds of sound, so a slow picture must not delay the read.
 2. The C++ library removes the silence and calculates sound features (`src/fbank.cpp`).
 3. A speech model (28 MB) calculates the probability of each word part. ONNX Runtime runs the model.
 4. A grammar permits only phrases that the app can use (`src/grammar.cpp`). Thus "for" cannot replace "four".

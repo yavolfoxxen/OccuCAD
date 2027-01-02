@@ -11,6 +11,8 @@ var fails := 0
 var calls: Array = []
 var answer := OK
 var lock := Mutex.new()
+var rec_read := 0   # Time of the last read of the simulated buffer
+var lost := 0
 
 
 func _initialize() -> void:
@@ -33,6 +35,19 @@ func device(on: bool) -> Error:
 	calls.append([on, OS.get_thread_caller_id() == OS.get_main_thread_id()])
 	lock.unlock()
 	return answer if on else OK
+
+
+## One value for each millisecond. A buffer that is full loses its sound.
+func source() -> PackedVector2Array:
+	var now := Time.get_ticks_msec()
+	var n := now - rec_read
+	rec_read = now
+	if n > 186:
+		lost += n
+		n = 0
+	var out := PackedVector2Array()
+	out.resize(n)
+	return out
 
 
 ## Gives the time of a call in milliseconds.
@@ -71,6 +86,20 @@ func run() -> void:
 	check(m.state() == Microphone.ON, "the last request has priority")
 	m.close()
 	await rest()
+	# The device has a buffer of 186 ms. The main thread stops for 400 ms, as with a slow picture.
+	m.source = source
+	m.open()
+	await rest()
+	m.read()
+	rec_read = Time.get_ticks_msec()
+	lost = 0
+	OS.delay_msec(400)
+	check(m.read().size() >= 300 and lost == 0, "a slow picture loses no sound: %d ms lost" % lost)
+	m.close()
+	OS.delay_msec(50)
+	check(m.read().is_empty(), "after close(), there is no more sound")
+	await rest()
+	m.source = func() -> PackedVector2Array: return PackedVector2Array()
 	answer = FAILED
 	m.open()
 	await rest()
@@ -83,5 +112,16 @@ func run() -> void:
 	check(calls[-1][0] == false, "stop() closes the device")
 	m.stop()
 	Microphone.new().stop()   # Without a start, there is no thread.
+	# 0.5 s with a high level and 1.5 s with a low level, in one block
+	var v := VoiceInput.new()
+	var levels := PackedFloat32Array()
+	levels.resize(96000)
+	levels.fill(0.0001)
+	for i in 24000:
+		levels[i] = 0.02
+	v._add_sound(levels)
+	check(absf(v._speech_at - 0.5) < 0.03, "a long block keeps the time of its pause: %.2f s" % v._speech_at)
+	v._mic.stop()
+	v.free()
 	print("microphone_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)

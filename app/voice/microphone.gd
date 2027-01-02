@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# Opens and closes the microphone on a second thread. Android can need 0.1 s for this, and the picture of the headset must not stop.
-# The main thread calls all functions, except _work().
+# Opens, reads and closes the microphone on a second thread.
+# Android can need 0.1 s to open it, and the picture of the headset must not stop.
+# The buffer of Godot has only 0.19 s of sound on Android. If the main thread reads it, a slow picture loses words.
+# The main thread calls all functions, except _work() and _take().
 extends RefCounted
 
 enum {OFF, ON, BAD}
 
+const READ_MS := 20   # Time between two reads of the buffer
+
 ## Opens or closes the device: func(on: bool) -> Error. A test can replace it.
 var device: Callable = AudioServer.set_input_device_active
+## Gives the new sound of the device and removes it from its buffer: func() -> PackedVector2Array. A test can replace it.
+var source: Callable = func() -> PackedVector2Array: return AudioServer.get_input_frames(AudioServer.get_input_frames_available())
 
 var _thread: Thread
 var _wake := Semaphore.new()
@@ -15,7 +21,7 @@ var _want := false
 var _state := OFF
 var _quit := false
 var _times: Array = []       # [on, milliseconds] for each call of the device
-var _old := false            # The device was on before open(), so its buffer has old sound.
+var _sound := PackedVector2Array()   # The sound that the main thread did not read
 
 
 func open() -> void:
@@ -36,15 +42,11 @@ func state() -> int:
 	return s
 
 
-## Gives the new sound, and removes it from the buffer.
+## Gives the new sound, and removes it from the list.
 func read() -> PackedVector2Array:
-	var out := PackedVector2Array()
-	_lock.lock()   # The thread must not start the device again during this time, because that makes a new buffer.
-	if _state == ON and _want:
-		out = AudioServer.get_input_frames(AudioServer.get_input_frames_available())
-		if _old:
-			out.clear()
-			_old = false
+	_lock.lock()
+	var out := _sound
+	_sound = PackedVector2Array()
 	_lock.unlock()
 	return out
 
@@ -75,7 +77,8 @@ func stop() -> void:
 func _ask(on: bool) -> void:
 	_lock.lock()
 	_want = on
-	_old = on
+	if on:
+		_sound.clear()   # The sound before open()
 	if on and _state == BAD:
 		_state = OFF
 	_lock.unlock()
@@ -88,12 +91,18 @@ func _ask(on: bool) -> void:
 func _work() -> void:
 	var is_on := false
 	while true:
-		_wake.wait()
+		if is_on:   # Read the sound until there is a new request.
+			while not _wake.try_wait():
+				_take()
+				OS.delay_msec(READ_MS)
+			_take()
+		else:
+			_wake.wait()
 		_lock.lock()
 		var on := _want
 		var end := _quit
 		if on != is_on:
-			_state = OFF   # From now, read() does not use the buffer.
+			_state = OFF
 		_lock.unlock()
 		if on != is_on:
 			var t := Time.get_ticks_usec()
@@ -102,9 +111,15 @@ func _work() -> void:
 			is_on = on and ok
 			_lock.lock()
 			_times.append([on, ms])
-			if is_on:   # A new buffer. Keep its first sound.
-				_old = false
 			_state = ON if is_on else BAD if on else OFF
 			_lock.unlock()
 		if end:
 			return
+
+
+func _take() -> void:
+	var new: PackedVector2Array = source.call()
+	_lock.lock()
+	if _want:
+		_sound.append_array(new)
+	_lock.unlock()

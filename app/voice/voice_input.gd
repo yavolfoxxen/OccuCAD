@@ -15,6 +15,7 @@ const Microphone := preload("microphone.gd")
 const MODEL_FOLDER := "res://voice/model"
 const PERMISSION := "android.permission.RECORD_AUDIO"
 const START_NOISE := 0.002
+const BLOCK := 0.02   # Length of the sound for one value of the volume, in seconds
 const TEXT_NO_LIBRARY := "Voice entry is not available. The voice library is missing."
 const TEXT_LOADING := "The voice model is not ready. Wait and try again."
 const TEXT_PERMISSION := "The app cannot use the microphone. Give the permission in the headset settings."
@@ -211,17 +212,22 @@ func _add_sound(mono: PackedFloat32Array) -> void:
 	if _sound.is_empty():
 		listening_changed.emit(true)
 	_sound.append_array(mono)
-	var seconds := float(mono.size()) / _rate
-	_time += seconds
-	var energy := 0.0
-	for v in mono:
-		energy += v * v
-	var volume := sqrt(energy / mono.size())
-	# The noise value goes down quickly and up slowly, so it follows the quiet parts.
-	_loud = maxf(_loud, volume)
-	_noise = volume if volume < _noise else lerpf(_noise, volume, minf(0.3 * seconds, 1.0))
-	if volume > maxf(_noise * 3.0, 0.004):
-		_speech_at = _time
+	# A slow picture gives much sound at one time. Short blocks keep the pauses between the words.
+	var volume := 0.0
+	var n := maxi(1, int(_rate * BLOCK))
+	for start in range(0, mono.size(), n):
+		var end := mini(start + n, mono.size())
+		var energy := 0.0
+		for i in range(start, end):
+			energy += mono[i] * mono[i]
+		volume = sqrt(energy / (end - start))
+		var seconds := float(end - start) / _rate
+		_time += seconds
+		_loud = maxf(_loud, volume)
+		# The noise value goes down quickly and up slowly, so it follows the quiet parts.
+		_noise = volume if volume < _noise else lerpf(_noise, volume, minf(0.3 * seconds, 1.0))
+		if volume > maxf(_noise * 3.0, 0.004):
+			_speech_at = _time
 	level.emit(clampf(volume * 8.0, 0.0, 1.0))
 
 
