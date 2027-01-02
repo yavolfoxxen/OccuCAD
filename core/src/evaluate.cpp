@@ -680,6 +680,11 @@ std::string explained(const Document& d, const std::string& error) {
     const std::string n = error.substr(i + unknown.size()); const Feature* f = ownerOf(d, n);
     return f ? "The size " + n + " is a result of " + f->name + ". Only later sketches and features can use it" : error;
 }
+// The old solids at the position that they have now
+std::vector<Track::Past> Evaluator::movedPast(const std::vector<Past>& all, const Moves& moved) {
+    std::vector<Track::Past> l; for (auto& x : all) { l.emplace_back(); for (auto& [b, shape] : x.bodies) { const gp_Trsf a = moveOf(x.moves, b), z = moveOf(moved, b); if (sameMove(a, z)) l.back()[b] = shape; else if (const gp_Trsf t = z * a.Inverted(); std::fabs(t.ScaleFactor() - 1) < 1e-9) l.back()[b] = shape.Moved(TopLoc_Location(t)); } }
+    return l;
+}
 Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, uint64_t mine, int view) {
     auto t0 = std::chrono::steady_clock::now();
     Result r; r.serial = mine;
@@ -704,8 +709,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         std::string key, stepErr; json now = json::object();
         const auto solids = cur.bodies; const Moves moved = cur.moves; std::optional<Track> track;
         if (auto q = past_.find(f.id); compare && q != past_.end()) {   // The old solids go to the new position, because the data of a face does this also.
-            std::vector<Track::Past> l; for (auto& x : q->second) { l.emplace_back(); for (auto& [b, shape] : x.bodies) { const gp_Trsf a = moveOf(x.moves, b), z = moveOf(moved, b); if (sameMove(a, z)) l.back()[b] = shape; else if (const gp_Trsf t = z * a.Inverted(); std::fabs(t.ScaleFactor() - 1) < 1e-9) l.back()[b] = shape.Moved(TopLoc_Location(t)); } }
-            track.emplace(std::move(l));
+            track.emplace(movedPast(q->second, moved));
         } else track.emplace(std::vector<Track::Past>{});   // An inserted part must not use the solids of the open part.
         try { key = resolved(f).dump(); } catch (const std::exception&) { key = "?" + std::to_string(f.id); stepErr = "The feature data is not correct"; }
         if (f.type == "sketch" && !f.suppressed) {
@@ -843,6 +847,18 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
     r.shown = r.steps.size();
     if (view > 0) for (size_t i = 0; i < r.steps.size(); ++i) if (r.steps[i].first == view) r.shown = i;
     static const std::map<int, TopoDS_Shape> none;
+    if (view >= 0 && !newer()) {   // The joints and the print sides use the same comparison as the features.
+        const auto& solids = r.shown ? r.steps[r.shown - 1].second : none; const Moves moved = r.shown ? r.moves[r.shown - 1] : Moves{}; const Track track(movedPast(ends_, moved));
+        auto find = [&](std::map<int, Result::Follow>& to, int id, int on, const json& from, bool face) {
+            const auto b = solids.find(on); if (b == solids.end()) return; const gp_Trsf now = moveOf(moved, on), old = from.contains("t") ? trsf(from["t"]) : gp_Trsf(); Result::Follow k{from, 0, {}};
+            std::vector<EdgeSig> e{sig(from.at("sig"))}; if (!sameMove(now, old)) e[0] = movedSig(e[0], now * old.Inverted());
+            try { if (findItems(b->second, e, face)) { k.item = e[0].index; k.now = e[0]; } } catch (...) {} to[id] = k;
+        };
+        for (auto& x : d.joints) find(r.joints, x["id"], x["on"], x, x["face"]);
+        for (auto& [k, x] : d.solids.items()) if (x.contains("print")) find(r.prints, std::stoi(k), std::stoi(k), x["print"], true);
+        if (r.joints.empty() && r.prints.empty()) ends_.clear();
+        else if (ends_.empty() || !std::equal(ends_[0].bodies.begin(), ends_[0].bodies.end(), solids.begin(), solids.end(), [](auto& a, auto& b) { return a.first == b.first && a.second.IsEqual(b.second); })) { ends_.insert(ends_.begin(), {solids, moved}); if (ends_.size() > kPast) ends_.pop_back(); }
+    }
     for (auto& [id, s] : r.shown ? r.steps[r.shown - 1].second : none) {
         if (view < 0) { r.bodies[id] = {s, nullptr}; continue; }   // An inserted part needs no triangles.
         if (newest && newest->load() != mine) break;

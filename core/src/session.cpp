@@ -76,18 +76,18 @@ void Session::absorb() {
     printFace_.clear();
     for (auto& [k, x] : doc_.solids.items()) if (x.contains("print")) {   // The print side follows the solid.
         const int id = std::stoi(k); auto b = r->bodies.find(id); if (b == r->bodies.end()) continue;
-        const gp_Trsf now = r->shown ? moveOf(r->moves[r->shown - 1], id) : gp_Trsf(), old = x["print"].contains("t") ? trsf(x["print"]["t"]) : gp_Trsf();
-        std::vector<EdgeSig> e{sig(x["print"]["sig"])}; if (!sameMove(now, old)) e[0] = movedSig(e[0], now * old.Inverted());
-        if (!findItems(b->second.shape, e, true) || !faceInfo(b->second.shape, e[0].index).planar) { printFace_[id] = 0; continue; }
-        printFace_[id] = e[0].index; x["print"] = {{"sig", sig(e[0])}, {"t", trsfJson(now)}};
+        const gp_Trsf now = r->shown ? moveOf(r->moves[r->shown - 1], id) : gp_Trsf();
+        auto q = r->prints.find(id); if (q == r->prints.end() || q->second.from != x["print"]) continue; const EdgeSig& e = q->second.now;
+        if (!q->second.item || !faceInfo(b->second.shape, e.index).planar) { printFace_[id] = 0; continue; }
+        printFace_[id] = e.index; x["print"] = {{"sig", sig(e)}, {"t", trsfJson(now)}};
     }
     jointAxis_.clear();
     for (auto& x : doc_.joints) {   // The axis follows the solid in the same way.
         const int on = x["on"]; auto b = r->bodies.find(on); if (b == r->bodies.end()) continue;
-        const gp_Trsf now = r->shown ? moveOf(r->moves[r->shown - 1], on) : gp_Trsf(), old = trsf(x["t"]); const bool face = x["face"];
-        std::vector<EdgeSig> e{sig(x["sig"])}; if (!sameMove(now, old)) e[0] = movedSig(e[0], now * old.Inverted());
-        try { if (!findItems(b->second.shape, e, face)) continue; Item i; (face ? i.face : i.edge) = e[0].index; const PlaceItem p = placeItem(b->second.shape, i); jointAxis_[x["id"]] = gp_Ax1(p.at, gp_Dir(p.dir)); } catch (...) { continue; }
-        x["sig"] = sig(e[0]); x["t"] = trsfJson(now);
+        const gp_Trsf now = r->shown ? moveOf(r->moves[r->shown - 1], on) : gp_Trsf(); const bool face = x["face"];
+        auto q = r->joints.find(x["id"]); if (q == r->joints.end() || q->second.from != x || !q->second.item) continue; const EdgeSig& e = q->second.now;
+        try { Item i; (face ? i.face : i.edge) = e.index; const PlaceItem p = placeItem(b->second.shape, i); jointAxis_[x["id"]] = gp_Ax1(p.at, gp_Dir(p.dir)); } catch (...) { continue; }
+        x["sig"] = sig(e); x["t"] = trsfJson(now);
     }
 }
 void Session::submit() { { std::lock_guard<std::mutex> l(m_); job_ = {doc_, view_}; ++newest_; changed_ = std::chrono::steady_clock::now(); } cv_.notify_one(); }

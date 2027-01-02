@@ -18,9 +18,11 @@
 using namespace vrcad;
 using Sizes = std::map<std::string, double>;
 enum Kind { Boss, Pocket, Hole, SideHole, CornerEdges, TopEdges, Shell, BossTop, BossFoot, BossHole, PocketCorners, Row, Mirror, Block, BlockEdge, Draft, Kinds,
-    OpenTop, Posts, Vents, VentRow, Skirt, Lid };   // The last line: only for a box with a lid
+    OpenTop, Posts, Vents, VentRow, Skirt, Lid,   // Only for a box with a lid
+    Copy, Board, Insert, Peg, Hinge, Split };   // More than one solid
 struct Op { Kind kind; int cell, option, on; bool round; };   // on: the number of the feature that this one uses, or -1
 struct Skip { std::string why; };
+static std::string partFile;   // A small plate with its own sizes
 static std::string text(double v) { char b[40]; std::snprintf(b, 40, "%.6g", v); return b; }
 struct Builder {
     Session& s; Sizes v; bool middle;   // middle: the sizes grow to all sides. If not, they grow from a corner.
@@ -83,6 +85,20 @@ struct Builder {
             case VentRow: open({c[0], y(side), H / 2}, {0, out, 0}); circle(to(c[0] - 8, y(side), H / 3), "fr/2", v["fr"] / 2); f = cut("wall"); last.push_back(0); f = add({{"type", "linear"}, {"source", f}, {"axis", "X"}, {"count", "cnt"}, {"step", "4"}}); last.erase(last.end() - 2); break;
             case Skirt: open({c[0], c[1], 0}, {0, 0, -1}); run({{"cmd", "sketch.construction"}, {"on", false}, {"ids", run({{"cmd", "sketch.project"}, {"body", body}, {"face", face({c[0], c[1], 0}, {0, 0, -1})}})["ids"]}}); run({{"cmd", "sketch.close"}}); f = block(); break;
             case Lid: { const char* kinds[] = {"edge", "snap", "screws", "clips"}; f = add({{"type", "lid"}, {"plane_body", body}, {"plane_face", face({x(0), c[1], H}, up)}, {"kind", kinds[o.option % 4]}}); break; }
+            case Copy: { const int main = body, k = add({{"type", "copy"}, {"dy", "wid+20"}}); last.push_back(0); body = k; const json e = {edge({x(side), y(0) + v["wid"] + 20, H / 2})}; f = bevel(e, "fr"); body = main; last.erase(last.end() - 2); break; }
+            case Board: case Insert: {   // A solid on the top face. Then the main solid gets a space for it, or the two solids become one.
+                const int main = body; body = 0; const std::array<std::string, 3> far = {"0", "300", "0"}; last.push_back(0); int k = 0;
+                if (o.kind == Board) k = add({{"type", "box"}, {"x", "len/4"}, {"y", "kd+6"}, {"z", "bh"}, {"at", far}, {"op", "new"}});
+                else { k = run({{"cmd", "import"}, {"path", partFile}, {"at", {0, 300, 0}}, {"set", {{"a", "bd+6"}, {"b", "kd+6"}}}})["feature"]; last.back() = k; }
+                body = k; const int under = face({0, 300, 0}, {0, 0, -1}); body = main; last.push_back(0); json c = {{"cmd", "feature.add"}, {"type", "place"}, {"body", k}, {"to_body", main}, {"pairs", {{{"face", under}, {"to_face", face(top, up)}}}}, {"x", o.option & 2 ? "8" : "-8"}, {"y", "fr"}, {"distance", "-1"}};
+                last.back() = run(c)["feature"]; if (auto z = s.wait(); !z->errors.empty()) throw Skip{z->errors.begin()->second}; last.push_back(0);
+                f = side ? add({{"type", "boolean"}, {"op", "cut"}, {"body2", k}, {"keep", true}, {"clearance", "0.3"}, {"exit", "z"}}) : add({{"type", "boolean"}, {"op", "add"}, {"body2", k}}); last.erase(last.end() - 4, last.end() - 1); break; }
+            case Peg: case Hinge: {   // A pin in a hole, and possibly a joint at the edge of the hole
+                const double q = v["bd"] / 4; const gp_Pnt at(c[0] + q * std::cos(0.7), c[1] + q * std::sin(0.7), H); const int main = body; body = 0; last.push_back(0);
+                const int k = add({{"type", "cylinder"}, {"radius", "bd/4-0.2"}, {"height", "bh+2"}, {"at", {"0", "300", "0"}}, {"op", "new"}}); body = k; const double p = q - 0.2; const int low = edge({p * std::cos(0.7), 300 + p * std::sin(0.7), 0}); body = main; last.push_back(0);
+                f = run({{"cmd", "feature.add"}, {"type", "place"}, {"body", k}, {"to_body", main}, {"pairs", {{{"edge", low}, {"to_edge", edge(at)}}}}, {"distance", "-1"}})["feature"]; last.back() = f; if (auto z = s.wait(); !z->errors.empty()) throw Skip{z->errors.begin()->second};
+                last.erase(last.end() - 3, last.end() - 1); if (o.kind == Hinge) run({{"cmd", "joint.set"}, {"kind", "hinge"}, {"body", k}, {"to", main}, {"on", main}, {"edge", edge(at)}}); break; }
+            case Split: { const int k = add({{"type", "split"}, {"plane_body", body}, {"plane_face", face({x(0), c[1], H / 2}, {-1, 0, 0})}, {"plane_face2", face({x(1), c[1], H / 2}, {1, 0, 0})}}); last.push_back(0); f = add({{"type", "pins"}, {"split", k}, {"places", "auto"}, {"pin_size", "3"}, {"pin_depth", "3"}}); last.erase(last.end() - 2); break; }
             case Kinds: break;
         }
         id[n] = f;
@@ -98,6 +114,17 @@ static std::vector<Op> boxOps(const std::function<int(int)>& R, size_t many) {
         ops.push_back(o);
     }
     put(Lid); return ops;
+}
+// Adds features with more than one solid at random positions.
+static void addSolids(std::vector<Op>& ops, const std::function<int(int)>& R) {
+    for (int t = 1 + R(3); t > 0; --t) {
+        const Kind l[] = {Copy, Board, Insert, Peg, Hinge, Split}; Op o{l[R(6)], R(6), R(15), -1, R(2) > 0}; size_t at = ops.size() - (size_t)R((int)std::min<size_t>(ops.size(), 5));
+        if (std::any_of(ops.begin(), ops.end(), [&](auto& q) { return q.kind == o.kind || (q.kind >= Peg && q.kind <= Hinge && o.kind >= Peg && o.kind <= Hinge); })) continue;
+        if (o.kind == Split) at = ops.size();
+        if (o.kind == Peg || o.kind == Hinge) { for (size_t i = 0; i < ops.size(); ++i) if (ops[i].kind == Hole) o.on = (int)i; if (o.on < 0) continue; at = std::max(at, (size_t)o.on + 1); }
+        for (auto& q : ops) if (q.on >= (int)at) ++q.on;
+        ops.insert(ops.begin() + (std::ptrdiff_t)at, o);
+    }
 }
 // A list of features that fit together
 static std::vector<Op> randomOps(const std::function<int(int)>& R, size_t many) {
@@ -124,8 +151,10 @@ static std::vector<Op> randomOps(const std::function<int(int)>& R, size_t many) 
     return ops;
 }
 static void setSizes(Session& s, const Sizes& v) { s.exec({{"cmd", "group.begin"}}); for (auto& [k, x] : v) s.exec({{"cmd", "var.set"}, {"name", k}, {"expr", text(x)}}); s.exec({{"cmd", "group.end"}}); }
-struct State { double volume = 0; std::string errors; };
-static State state(Session& s) { State r; auto z = s.wait(); for (auto& [i, e] : z->errors) r.errors += std::to_string(i) + ": " + e + "; "; for (auto& [i, b] : z->bodies) r.volume += exactVolume(b.shape); return r; }
+struct State { double volume = 0; std::string errors; double place = 0; };   // place: the sum of the centers of the solids and the joints, each with its volume. It is exact to approximately 0.01 mm
+static State state(Session& s) { State r; auto z = s.wait(); for (auto& [i, e] : z->errors) r.errors += std::to_string(i) + ": " + e + "; "; for (auto& [i, b] : z->bodies) { Vec3 c; const double v = exactVolume(b.shape, &c); r.volume += v; r.place += v * (c.x + 2 * c.y + 3 * c.z); }
+    const json j = s.state(); if (j.contains("joints")) for (auto& k : j["joints"]) { const json& p = k.at("at"); r.place += r.volume * (p[0].get<double>() + 2 * p[1].get<double>() + 3 * p[2].get<double>()); }
+    return r; }
 // Makes the part. It gives the number of the feature that is not possible, or -1. "without" is a feature to leave out.
 static int makePart(Builder& b, const std::vector<Op>& ops, int without = -1) {
     setSizes(b.s, b.v); b.id.assign(ops.size(), 0); size_t n = 0;
@@ -133,29 +162,30 @@ static int makePart(Builder& b, const std::vector<Op>& ops, int without = -1) {
     return -1;
 }
 int main(int n, char** a) {
-    const int first = n > 1 ? atoi(a[1]) : 1, count = n > 2 ? atoi(a[2]) : 10, many = n > 3 ? atoi(a[3]) : 14; int faults = 0, changes = 0, skipped = 0; const std::string file = "/tmp/change" + std::to_string(getpid()) + ".vrcad";
+    const int first = n > 1 ? atoi(a[1]) : 1, count = n > 2 ? atoi(a[2]) : 10, many = n > 3 ? atoi(a[3]) : 14; { partFile = "/tmp/change_part" + std::to_string(getpid()) + ".vrcad"; Session s; setSizes(s, {{"a", 14}, {"b", 10}}); const int p = s.exec({{"cmd", "feature.add"}, {"type", "box"}, {"x", "a"}, {"y", "b"}, {"z", "3"}, {"op", "new"}})["feature"]; s.exec({{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "b/5"}, {"height", "5"}, {"body", p}, {"op", "cut"}}); s.wait(); s.exec({{"cmd", "save"}, {"path", partFile}}); }
+    int faults = 0, changes = 0, skipped = 0; const std::string file = "/tmp/change" + std::to_string(getpid()) + ".vrcad";
     for (int seed = first; seed < first + count; ++seed) {
         std::mt19937 r((unsigned)seed); auto R = [&](int m) { return (int)(r() % (unsigned)m); };
         const bool box = R(3) == 0;
         auto pick = [&] { Sizes v; v["len"] = 42 + R(20); v["wid"] = 32 + R(14); v["hgt"] = 9 + R(10); v["bd"] = 5 + R(8) * 0.5; v["bh"] = 2 + R(10) * 0.5; v["kd"] = 2 + R(9) * 0.5; v["fr"] = 1 + R(5) * 0.25; v["wall"] = 1.6 + R(5) * 0.3; v["cnt"] = 2 + R(3); if (box) v["hgt"] += 12; return v; };
-        const Sizes A = pick(); const bool middle = R(2); std::vector<Op> ops = box ? boxOps(R, (size_t)many) : randomOps(R, (size_t)many);
+        const Sizes A = pick(); const bool middle = R(2); std::vector<Op> ops = box ? boxOps(R, (size_t)many) : randomOps(R, (size_t)many); if (R(2)) addSolids(ops, R);
         for (;;) {   // Remove the features that are not possible with the first sizes, and the features that use them.
             Session s; Builder b{s, A, middle}; const int bad = makePart(b, ops); if (bad < 0) break; std::vector<Op> l; std::vector<int> now(ops.size(), -1);
             for (size_t i = 0; i < ops.size(); ++i) { Op o = ops[i]; if ((int)i == bad || (o.on >= 0 && now[(size_t)o.on] < 0)) continue; if (o.on >= 0) o.on = now[(size_t)o.on]; now[i] = (int)l.size(); l.push_back(o); } ops = l;
         }
         if (ops.size() < 2) continue;
-        Session s; Builder b{s, A, middle}; makePart(b, ops); const double start = state(s).volume;
-        auto compare = [&](const std::string& what, const State& got, double want) { ++changes; if (got.errors.empty() && std::fabs(got.volume - want) < 1e-5 * want) return true; ++faults; std::printf("FAULT seed %d, %s: volume %.4f, not %.4f. %s\n", seed, what.c_str(), got.volume, want, got.errors.substr(0, 300).c_str()); std::fflush(stdout); return false; };
-        auto alone = [&](int k) { return ops[(size_t)k].kind != VentRow && std::none_of(ops.begin(), ops.end(), [&](auto& o) { return o.on == k; }); };
+        Session s; Builder b{s, A, middle}; makePart(b, ops); const State start = state(s);
+        auto compare = [&](const std::string& what, const State& got, const State& want) { ++changes; if (got.errors.empty() && std::fabs(got.volume - want.volume) < 1e-5 * want.volume && std::fabs(got.place - want.place) < 0.03 * want.volume) return true; ++faults; std::printf("FAULT seed %d, %s: volume %.4f, not %.4f, place %.4f, not %.4f. %s\n", seed, what.c_str(), got.volume, want.volume, got.place / want.volume, want.place / want.volume, got.errors.substr(0, 300).c_str()); std::fflush(stdout); return false; };
+        auto alone = [&](int k) { return ops[(size_t)k].kind != VentRow && ops[(size_t)k].kind < Copy && std::none_of(ops.begin(), ops.end(), [&](auto& o) { return o.on == k; }); };
         bool good = true;   // After a fault, the part is different. Then the next comparisons show nothing new.
         for (int t = 0; t < 4 && good; ++t) {   // Other sizes, and the first sizes again
             const Sizes P = pick(); Sizes B = t == 3 ? P : A; std::string what = "sizes"; if (t < 3) for (int i = R(2); i >= 0; --i) { auto k = P.begin(); std::advance(k, R((int)P.size())); B[k->first] = k->second; what += " " + k->first + "=" + text(k->second); }
             Session f; Builder g{f, B, middle}; if (makePart(g, ops) >= 0) { ++skipped; continue; }
-            setSizes(s, B); good = compare(what, state(s), state(f).volume); setSizes(s, A); good = good && compare(what + " and back", state(s), start);
+            setSizes(s, B); good = compare(what, state(s), state(f)); setSizes(s, A); good = good && compare(what + " and back", state(s), start);
         }
         for (int t = 0; t < 3 && good; ++t) {   // Hide a feature. Then make a part without it, and add it later.
             const int k = R((int)ops.size()); if (!alone(k)) continue; const std::string name = "feature " + std::to_string(b.id[(size_t)k]); Session f; Builder g{f, A, middle}; if (makePart(g, ops, k) >= 0) { ++skipped; continue; }
-            s.exec({{"cmd", "feature.suppress"}, {"feature", b.id[(size_t)k]}, {"on", true}}); good = compare(name + " hidden", state(s), state(f).volume); s.exec({{"cmd", "feature.suppress"}, {"feature", b.id[(size_t)k]}, {"on", false}}); good = good && compare(name + " shown again", state(s), start);
+            s.exec({{"cmd", "feature.suppress"}, {"feature", b.id[(size_t)k]}, {"on", true}}); good = compare(name + " hidden", state(s), state(f)); s.exec({{"cmd", "feature.suppress"}, {"feature", b.id[(size_t)k]}, {"on", false}}); good = good && compare(name + " shown again", state(s), start);
             int before = 0; for (int i = 0; i <= k; ++i) if (g.last[(size_t)i]) before = g.last[(size_t)i]; f.exec({{"cmd", "history.marker"}, {"feature", before}}); f.wait();
             try { g.make(ops, (size_t)k); } catch (const Skip&) { ++skipped; continue; } f.exec({{"cmd", "history.marker"}, {"feature", 0}}); compare(name + " added later", state(f), start);
         }
@@ -163,8 +193,8 @@ int main(int n, char** a) {
             const int k = R((int)ops.size()); if (!alone(k)) continue; const Sizes B = pick(); Session f; Builder g{f, B, middle}; if (makePart(g, ops, k) >= 0) { ++skipped; continue; }
             Session o; Session& q = t ? s : o; if (!t) { s.exec({{"cmd", "save"}, {"path", file}}); o.exec({{"cmd", "load"}, {"path", file}}); o.wait(); }
             q.exec({{"cmd", "group.begin"}}); q.exec({{"cmd", "feature.suppress"}, {"feature", b.id[(size_t)k]}, {"on", true}}); setSizes(q, B); q.exec({{"cmd", "group.end"}});
-            good = compare(std::string(t ? "" : "opened file, ") + "all sizes, and feature " + std::to_string(b.id[(size_t)k]) + " hidden", state(q), state(f).volume); q.exec({{"cmd", "undo"}}); good = good && compare("undo", state(q), start);
+            good = compare(std::string(t ? "" : "opened file, ") + "all sizes, and feature " + std::to_string(b.id[(size_t)k]) + " hidden", state(q), state(f)); q.exec({{"cmd", "undo"}}); good = good && compare("undo", state(q), start);
         }
     }
-    unlink(file.c_str()); std::printf("%d changes, %d not possible, %d faults\n", changes, skipped, faults); return faults != 0;
+    unlink(file.c_str()); unlink(partFile.c_str()); std::printf("%d changes, %d not possible, %d faults\n", changes, skipped, faults); return faults != 0;
 }
