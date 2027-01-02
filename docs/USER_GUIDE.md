@@ -285,7 +285,14 @@ To measure between points:
 4. For an angle, set a third point. The angle is at the second point.
 5. Push A to start again, or B to stop.
 
-The distance from a point to a flat face goes to the plane of the face, also outside of the face. After a change of the part, set the ends again.
+To keep a measurement:
+
+1. Set the two or three ends. Push "Keep" on the hand panel. You can also say "keep measurement".
+2. The line and the value stay in the model. They change when the part changes.
+3. Push "Measurements" on the hand panel for the table. Push a name to change it. Push the type to change the value, for example from the shortest to the longest distance.
+4. To use the measurement in a size, type its name, or push it on the number pad. A variable cannot use it.
+
+If a later feature changes a measurement that it also uses, this feature has no effect and shows an error. To see the model without the lines, push "Hide all" in the table.
 
 To measure faces and edges without a tool:
 
@@ -515,6 +522,15 @@ For more functions, open the wheel and select "Combine", then "Solids". Each row
 - "Delete" deletes the solid. The other solids do not change. Usually, its features also go away, but its first sketch stays. If a different solid needs these features, they stay, and the history gets the row "Delete solid". Delete this row to get the solid back.
 
 A hidden solid does not stop the pointer. Its features continue to operate. Before an export, the app asks if the file must contain it. The part file keeps the name, the color, the material and the hidden solids. The files 3MF, GLB and STEP also contain the colors.
+
+## Keep a view
+
+1. Turn the model. Hide solids, or start "Section view" or "Apart", if necessary.
+2. Open the wheel. Select "Data", "View", "Examine", then "Views". You can also say "views".
+3. Push "Keep this view" and type a name.
+4. To see the view again, open the table and push its name. The model turns in front of you, also if you lie down.
+
+The part file contains the views. If a view hides or shows solids, X shows them as they were.
 
 ## Look from the front, the top or a corner
 

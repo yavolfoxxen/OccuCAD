@@ -28,6 +28,8 @@ class View extends RefCounted:
 
 class Clay extends RefCounted:
 	var replaced := {}
+	func point_on(_o: Vector3, _d: Vector3) -> Variant:
+		return null
 
 
 class Off extends RefCounted:   # A check of the part that is not on
