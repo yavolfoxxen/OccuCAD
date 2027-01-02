@@ -8,6 +8,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - Voice: the app understands "delete" better. It also accepts words that sound almost the same, such as "delight", for this and the other one-word commands. You can also say "erase", "delete this", or "remove" in a sketch (#388). No person tested this in a headset.
 - "Same edges" on the hand panel, for "Fillet" and "Chamfer": one edge selects all edges with the same length and direction, for example the four vertical edges of a box (#506). No person tested this in a headset.
 - A measurement between two holes, or between a hole and an edge or a face, gives the distance from the centre (#504). No person tested this in a headset.
+- "OccuCAD diagnostics" 1.12.0: the list of problems is only for the newest version in the log. The movement of the pointer has one table row for each version.
 - If a new constraint does not agree with the sketch, the constraints that are the cause become red (#502). No person tested this in a headset.
 - "Delete" of a variable that is in use can put its value in all sizes that use it (#500). No person tested this in a headset.
 - A sketch that copies all edges of a face follows the face. If an earlier corner gets a fillet or loses it, the sketch gets the new lines. Before, the sketch had an error. Such a part needs this version or a newer one.
