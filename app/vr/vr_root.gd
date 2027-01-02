@@ -14,6 +14,7 @@ const Wheel := preload("wheel.gd")
 const Posture := preload("posture.gd")
 const ControllerCheck := preload("controller_check.gd")
 const PointerGuard := preload("pointer_guard.gd")
+const SmallPanel := preload("panel.gd")
 const Keypad := preload("keypad.gd")
 const Table := preload("table.gd")
 const HandPanel := preload("hand_panel.gd")
@@ -323,6 +324,12 @@ func _build() -> void:
 	_warm = Shaders.warm()
 	_warm.position = Vector3(0, 0, -0.5)
 	_cam.add_child(_warm)
+	var small := SmallPanel.new()   # The first panel is slow also.
+	small.items = [{"rect": Rect2(0, 0, 90, 90), "text": "A", "icon": Actions.LIST["circle"]["icon"], "mark": true}]
+	small.setup(Vector2(100, 100))
+	small.scale = Vector3.ONE * 0.001
+	small.visible = true
+	_warm.add_child(small)
 	_bar = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 0.008)
@@ -462,6 +469,17 @@ func _mode() -> Object:
 func _also() -> Array:
 	var more: Variant = added_mode().get("ALSO")
 	return IN_MODES if more == null else IN_MODES + more
+
+## The mode and what the user sees now, for the log
+func shown() -> String:
+	var out := PackedStringArray([mode_name()])
+	var all := {"wheel": wheel, "number pad": keypad, "help": help, "table " + _table_kind: table, "lesson": lesson}
+	for n: String in all:
+		if all[n].visible:
+			out.append(n)
+	if hand_labels.showing():
+		out.append("button texts")
+	return ", ".join(out)
 
 func mode_name() -> String:
 	var m := added_mode()
