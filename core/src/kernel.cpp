@@ -47,6 +47,9 @@
 #include <BRepGProp_Domain.hxx>
 #include <BRepGProp_Face.hxx>
 #include <BRepGProp_Vinert.hxx>
+#include <TColStd_Array1OfReal.hxx>
+#include <math.hxx>
+#include <math_Vector.hxx>
 #include <BRepGProp_VinertGK.hxx>
 #include <BRepLib.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -1547,6 +1550,21 @@ bool removes(const TopoDS_Shape& before, const TopoDS_Shape& after) {
     };
     return sum(a, b) - sum(b, a) > 1e-5 * box;
 }
+// The area vector of a flat face, from its edges. It points out of the solid. BRepGProp_VinertGK needed more than 60 s for the end of a thread.
+static gp_Vec flatArea(const TopoDS_Face& f) {
+    math_Vector x(1, 8), w(1, 8); math::GaussPoints(8, x); math::GaussWeights(8, w); gp_Vec sum(0, 0, 0); gp_Pnt o; bool first = true;
+    for (TopExp_Explorer e(f, TopAbs_EDGE); e.More(); e.Next()) {
+        const TopoDS_Edge d = TopoDS::Edge(e.Current()); if (BRep_Tool::Degenerated(d) || (d.Orientation() != TopAbs_FORWARD && d.Orientation() != TopAbs_REVERSED)) continue;
+        BRepAdaptor_Curve c(d); TColStd_Array1OfReal t(1, c.NbIntervals(GeomAbs_CN) + 1); c.Intervals(t, GeomAbs_CN); if (first) { o = c.Value(c.FirstParameter()); first = false; }
+        const int parts = c.GetType() == GeomAbs_Line ? 1 : 4; gp_Vec one(0, 0, 0);
+        for (int i = 1; i < t.Length(); ++i) for (int k = 0; k < parts; ++k) {
+            const double half = (t(i + 1) - t(i)) / parts / 2, mid = t(i) + (2 * k + 1) * half;
+            for (int g = 1; g <= 8; ++g) { gp_Pnt q; gp_Vec v; c.D1(mid + half * x(g), q, v); one += gp_Vec(o, q).Crossed(v) * (w(g) * half / 2); }
+        }
+        sum += d.Orientation() == TopAbs_FORWARD ? one : -one;
+    }
+    return sum;
+}
 double exactVolume(const TopoDS_Shape& s, Vec3* center) {
     GProp_GProps all; BRepGProp::VolumeProperties(s, all); const double v = all.Mass(); double sum = 0; bool any = false; if (center) { const gp_Pnt c = all.CentreOfMass(); *center = {c.X(), c.Y(), c.Z()}; } Vec3 lo, hi; bounds(s, lo, hi);
     const gp_Pnt at((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2);   // Each face gives the volume between it and this point.
@@ -1557,6 +1575,7 @@ double exactVolume(const TopoDS_Shape& s, Vec3* center) {
             const BRepAdaptor_Surface kind(face, false); if (kind.GetType() == GeomAbs_BSplineSurface) slow = kind.IsURational() || kind.IsVRational();   // A round face with a different scale for each axis
             else
                 for (TopExp_Explorer x(face, TopAbs_EDGE); x.More() && !slow; x.Next()) { const TopoDS_Edge e = TopoDS::Edge(x.Current()); slow = !BRep_Tool::Degenerated(e) && BRepAdaptor_Curve(e).GetType() >= GeomAbs_BezierCurve; }
+            if (slow && kind.GetType() == GeomAbs_Plane) { any = true; sum += flatArea(face).Dot(gp_Vec(at, kind.Plane().Location())) / 3; continue; }
             BRepGProp_Face q(slow); q.Load(face); BRepGProp_Domain d; const bool whole = face.NbChildren() == 0; if (!whole) d.Init(face);
             if (slow) { any = true; BRepGProp_VinertGK g; g.SetLocation(at); if ((whole ? g.Perform(q, 1e-6) : g.Perform(q, d, 1e-6)) < 0) return v; sum += g.Mass(); }
             else { BRepGProp_Vinert g; g.SetLocation(at); if (whole) g.Perform(q); else g.Perform(q, d); sum += g.Mass(); }

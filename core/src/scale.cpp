@@ -7,6 +7,7 @@
 #include <BRepBuilderAPI_GTransform.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepLib.hxx>
 #include <BRepTools_ReShape.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
@@ -51,7 +52,11 @@ TopoDS_Shape stretch(const TopoDS_Shape& s, double x, double y, double z, const 
         gp_GTrsf g; g.SetValue(1, 1, x); g.SetValue(2, 2, y); g.SetValue(3, 3, z); g.SetTranslationPart(gp_XYZ(at.X() * (1 - x), at.Y() * (1 - y), at.Z() * (1 - z)));
         // A triangle mesh on a spline face stops OpenCASCADE 7.9.3. Thus this uses a copy without meshes.
         BRepBuilderAPI_GTransform m(BRepBuilderAPI_Copy(s, true, false).Shape(), g, true); if (!m.IsDone()) throw KernelError{"The app cannot change the scale of this solid"};
-        try { return simple(s, m.Shape(), g); } catch (const Standard_Failure&) { return m.Shape(); }
+        try {
+            TopoDS_Shape now = m.Shape(), out = simple(s, now, g); if (!out.IsSame(now) || BRepCheck_Analyzer(now).IsValid()) return out;
+            // Rarely, an edge is farther from its spline face than its tolerance permits. This gives the edge the correct tolerance.
+            now = BRepBuilderAPI_Copy(now).Shape(); BRepLib::SameParameter(now, 1e-6, true); return simple(s, now, g);
+        } catch (const Standard_Failure&) { return m.Shape(); }
     } catch (const Standard_Failure&) { throw KernelError{"The app cannot change the scale of this solid"}; }
 }
 }

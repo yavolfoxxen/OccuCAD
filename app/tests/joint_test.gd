@@ -32,6 +32,7 @@ class Ui extends Node3D:
 	var editor: Object
 	var last := ""
 	var answer: Callable
+	var first := ""
 	func exec(c: Dictionary, _quiet := false) -> Dictionary:
 		var r: Dictionary = cad.exec(c)
 		if not c.has("live"):   # The same as in vr_root.gd
@@ -56,6 +57,7 @@ class Ui extends Node3D:
 		return {}
 	func ask(_t: String, _v: String, done: Callable, _u := "mm") -> void:
 		answer = done
+		first = _v
 	func fit() -> void:
 		pass
 
@@ -106,10 +108,9 @@ func run() -> void:
 	p._item = p._item_at(hit)
 	p._hover = lid
 	check(p._item.has("edge") and absf(absf(p._item["dir"].x) - 1.0) < 1e-4, "edge %s" % p._item)
-	p._select(hit)
-	check(p.making.get("body") == lid and p.prompt().contains("push A"), "first step")
-	p._hover = box
-	p._select({"p": Vector3.ZERO, "t": 1.0})
+	var edge: Dictionary = p._item
+	var top := int(hit["face"])
+	p._select(hit)   # There are only two solids, so the box holds the lid.
 	check(p.joints.size() == 1 and p.sel != 0 and p.making.is_empty(), "joint %s %s" % [p.joints, ui.last])
 	var j: int = p.sel
 	# A pull of the front side of the lid. The lid opens when it goes up.
@@ -126,7 +127,9 @@ func run() -> void:
 	p._exact(j, "angle", 20.0 * signf(p.value_of(j)[0]) * -1.0)   # Into the box
 	await touch(p)
 	check(p.touching.size() == 1 and p._red.get_surface_count() == 1 and p.prompt().begins_with("Red"), "red %s" % [p.touching])
+	p.values[str(j)] = [-30.04, 0.0]
 	p._ask_limit(p.of(j), "angle", 0)
+	check(ui.first == "-30", "the limit starts at the position: %s" % ui.first)
 	ui.answer.call("-110")
 	check((p.of(j)["angle"] as Array).size() == 2 and p.rows().size() >= 4, "limits %s" % p.of(j))
 	p.pressed("anglefree:%d" % j)
@@ -143,6 +146,22 @@ func run() -> void:
 	check(p.joints.size() == 1, "undo")
 	p.action("joint_done")
 	check(not p.active and p._red.get_surface_count() == 0, "finish")
+	# The selected edge of the part makes a hinge, and a flat face makes a slide.
+	for k: Array in [["edge", edge["edge"], "hinge"], ["face", top, "slide"]]:
+		ui.exec({"cmd": "joint.delete", "joint": int(ui.state["joints"][0]["id"])})
+		p.start({"kind": k[0], "body": lid, "n": k[1]})
+		check(p.joints.size() == 1 and p.joints[0]["kind"] == k[2] and int(p.joints[0]["to"]) == box, "a selected %s %s" % [k[0], p.joints])
+		p.finish()
+	# With a third solid, the user selects the solid that holds it.
+	ui.exec({"cmd": "joint.delete", "joint": int(ui.state["joints"][0]["id"])})
+	ui.exec({"cmd": "feature.add", "type": "box", "x": "5", "y": "5", "z": "5", "op": "new", "at": [90, 0, 0]})
+	await bodies(ui, 3)
+	p.start({"kind": "edge", "body": lid, "n": edge["edge"]})
+	check(p.joints.is_empty() and p.making.get("body") == lid and p.prompt().contains("push A"), "first step")
+	p._hover = box
+	p._select({"p": Vector3.ZERO, "t": 1.0})
+	check(p.joints.size() == 1, "three solids")
+	p.finish()
 	for id: String in Joints.LIST:
 		check((Joints.LIST[id]["hint"] as String).length() <= 75, "hint " + id)
 	print("joint_test: ", "OK" if fails == 0 else str(fails) + " failures")
