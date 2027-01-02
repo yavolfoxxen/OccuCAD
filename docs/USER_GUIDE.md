@@ -902,11 +902,30 @@ The PC or the phone must be in the same network as the headset.
 
 From a command line, you can also use `curl -T part.step http://<address>/<code>/`.
 
-A new file does not replace a file of the app. It gets a number in its name. The page stops 1 minute after you close the table. Then the code stays the same until you close the app.
+A new file does not replace a file of the app. It gets a number in its name. The page stops 1 minute after you close the table. Each start of the page gives a new code.
 
 **CAUTION: The connection has no encryption. A person in the same network can read the files during the copy. Do not use the page in a public network.**
 
 No person has tested this function in a headset.
+
+### Get files from a server
+
+The app can read the folders of a PC, a NAS or a different server.
+
+1. In the app, open the Files panel. Push "Import", then "From network", then "Add a server".
+2. Type the address, for example `192.168.1.10`. You can also type a Windows address with a folder, for example `\\192.168.1.10\parts`.
+3. Push "Type" until it shows the correct type: "Samba, Windows", "SFTP", "SSH shell", "FTP with TLS" or "FTP". Use "SSH shell" only if the server has no SFTP.
+4. Type the user name and the password. Without a user name, the app is a guest. If you do not save the password, the app asks for it each time.
+5. Push "Connect". At the first connection to an SSH or FTPS server, the app shows its fingerprint. Push "Trust this server" if this is your server.
+6. Push a folder to open it. Push a file to copy it to the headset. Then push "Import" or "Open" beside it.
+
+The app remembers the server and its last folder. "Stop" stops the copies. The table shows only the files that the app can read.
+
+**CAUTION: "FTP" has no encryption. A person in the same network can read your password.**
+
+If the message "CAUTION: the server changed" shows, do not push "Trust it" until you know the reason. For example, a new installation of the server changes its fingerprint.
+
+[NETWORK.md](NETWORK.md#limits) gives the limits. No person has tested this function in a headset.
 
 ### Automatic save and the USB cable
 

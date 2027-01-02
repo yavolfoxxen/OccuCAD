@@ -115,6 +115,19 @@ This part goes into our library `liboccuclay.so` as static code. OpenCASCADE is 
 
 The ideas for the brushes come from Adobe Medium and Shapelab. We used no code from them.
 
+### Network module
+
+These parts go into our library `liboccunet.so` as static code.
+
+| Project | Version | License | Use | Duties |
+|---|---|---|---|---|
+| [libsmb2](https://github.com/sahlberg/libsmb2) | 7.0.0 | LGPL-2.1-or-later. `md4c.c` has the license of RSA Data Security. Some files are in the public domain or from RFC 4634. | Samba and Windows folders. We do not build `libdcerpc`. | Obey the LGPL steps. Include `libsmb2-notices.txt`. |
+| [libssh2](https://github.com/libssh2/libssh2) | commit 6924c5e8 (2027-01-02) | BSD-3-Clause. Some files are MIT or in the public domain. | SFTP and the SSH shell | Include `libssh2-notices.txt`. Use the next release when it is available: version 1.11.1 has known security faults. |
+| [curl](https://github.com/curl/curl) | 8.24.0 | curl (similar to MIT). Two files are ISC. | FTP and FTPS. All other protocols are off. | Include `curl-notices.txt`. |
+| [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) | 3.6.8 | Apache-2.0 or GPL-2.0-or-later. We select Apache-2.0. | The encryption of SSH and TLS | Include `Apache-2.0.txt` and `MbedTLS-notice.txt`. |
+
+We do not change their files. The library contains Apache-2.0 code, so it uses version 3 of the LGPL, the same as the library with laz-perf. Look for new versions before each release, because these parts read data from the network.
+
 ## 4. Permitted, not in use
 
 | Project | License | Possible use |

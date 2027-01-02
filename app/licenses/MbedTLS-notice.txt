@@ -1,0 +1,5 @@
+Mbed TLS 3.6.8
+https://github.com/Mbed-TLS/mbedtls
+
+Copyright The Mbed TLS Contributors
+We use the Apache License 2.0. See Apache-2.0.txt.

@@ -2,6 +2,10 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- "Add a server" in the table "From network" gets files from a server with SFTP, an SSH shell, FTP, FTP with TLS, Samba or Windows (#188). No person tested this in a headset.
+
 ## 0.27.0 (2027-01-02)
 
 - "Did you mean...?" understands many more words of your own, for example "something to cover the box" for "Lid". A small word model (3 MB) compares the meaning in the headset, without internet. This also operates for the clay, meshes, scans, joints and the print plate. No person tested this in a headset (#580).
