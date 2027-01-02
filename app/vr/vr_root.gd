@@ -53,6 +53,7 @@ const SketchDims := preload("sketch_dims.gd")
 const NextHole := preload("next_hole.gd")
 const RealSize := preload("real_size.gd")
 const OlderFiles := preload("older_files.gd")
+const QuarterTurn := preload("quarter_turn.gd")
 const Repeat := preload("repeat.gd")
 const PartFiles := preload("part_files.gd")
 const Exchange := preload("exchange.gd")
@@ -112,6 +113,7 @@ var sketch_dims := SketchDims.new()
 var next_hole := NextHole.new()
 var real_size := RealSize.new()
 var older := OlderFiles.new()
+var quarter_turn := QuarterTurn.new()
 var _undo_held := Repeat.new()
 var _redo_held := Repeat.new()
 var errors := ErrorWatch.new()
@@ -175,7 +177,7 @@ var _tables := {
 	"thin": thin.thin_rows,
 }
 # The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
-var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, part_files, older, exchange, questions, links, solid_table, history_table, fits, thin]
+var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, questions, links, solid_table, history_table, fits, thin]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -244,6 +246,7 @@ func _build() -> void:
 	errors.ui = self
 	part_files.ui = self
 	older.ui = self
+	quarter_turn.ui = self
 	exchange.ui = self
 	questions.ui = self
 	links.ui = self

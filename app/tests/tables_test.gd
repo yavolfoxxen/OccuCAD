@@ -80,6 +80,7 @@ func run() -> void:
 	await _delete_solid(v)
 	await _hidden_export(v)
 	await _export_again(v)
+	await _move_again(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -738,3 +739,42 @@ func _export_again(v: Node) -> void:
 		DirAccess.remove_absolute(p)
 	v.transfer.folder = was
 	v.part_files._file = ""
+
+
+## "Move solid" with a selected solid, two movements in one feature, and turns of 90 degrees.
+func _move_again(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var box := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "10", "y": "20", "z": "30"})["feature"])
+	await _ready_solids(v)
+	v.part.action("move_solid")
+	check("push A" in v.part.prompt(), "the instruction: %s" % v.part.prompt())
+	v.part.next()
+	var last := func() -> Dictionary: return v.state["features"][-1]
+	check(last.call()["type"] == "transform" and last.call()["dx"] == "0" and v._shown == int(last.call()["id"]) and v.table.visible, "the table opens: %s" % [last.call()])
+	await _ready_solids(v)
+	v.part.action("move_solid")
+	v.part._take({"kind": "at", "body": box, "p": Vector3(1, 2, 3)})
+	v.part._take({"kind": "at", "body": 0, "p": Vector3(6, 2, 0), "top": false})
+	check(v.state["features"].size() == 2 and last.call()["dx"] == "5" and last.call()["dz"] == "-3", "the same feature moves: %s" % [last.call()])
+	v.exec({"cmd": "feature.edit", "feature": last.call()["id"], "dx": "2*4"})
+	await _ready_solids(v)
+	v.part.action("move_solid")
+	v.part._take({"kind": "at", "body": box, "p": Vector3.ZERO})
+	v.part._take({"kind": "at", "body": 0, "p": Vector3(1, 0, 0), "top": false})
+	await _ready_solids(v)
+	check(last.call()["dx"] == "(2*4)+1" and absf(v.part.bodies[box]["mesh"].get_aabb().get_center().x - 9.0) < 0.01, "a calculation stays: %s" % [last.call()])
+	v._shown = int(last.call()["id"])
+	v._show_table("feature", false)
+	for q: Array in [[0, Vector3(10, 30, 20)], [1, Vector3(20, 30, 10)], [2, Vector3(30, 20, 10)]]:   # Each turn is about an axis of the room.
+		v._on_table("quarter:%d" % q[0])
+		await _ready_solids(v)
+		check((v.part.bodies[box]["mesh"].get_aabb().size - q[1]).length() < 0.01, "a turn: %s, %s" % [v.part.bodies[box]["mesh"].get_aabb().size, last.call()])
+	var b := Basis.IDENTITY
+	var f := {}
+	for i: int in [0, 1, 0, 2, 2, 1, 0, 1]:
+		f = v.QuarterTurn.turned(f, i)
+		var d := Vector3.ZERO
+		d[i] = 1.0
+		b = Basis(d, PI / 2) * b
+		var m := Basis(Vector3.BACK, deg_to_rad(float(f["rz"]))) * Basis(Vector3.UP, deg_to_rad(float(f["ry"]))) * Basis(Vector3.RIGHT, deg_to_rad(float(f["rx"])))
+		check(m.is_equal_approx(b), "the sequence of turns: %s" % [f])
