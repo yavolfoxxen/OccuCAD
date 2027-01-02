@@ -86,7 +86,7 @@ int main() {
         {Mode::Size, "undo", 0, "undo,"}, {Mode::Size, "set width to forty", 0, "var.set,40"}, {Mode::Size, "twenty", 9, "?"}, {Mode::Size, "hello", 0, "?"},
         {Mode::Command, "twenty", 0, "?"}, {Mode::Command, "circle twenty", 0, "circle,20"}};
     for (const auto& t : n) {
-        const Understood u = understand(t.mode, {t.words, t.words, t.loss}, v, k);
+        const Understood u = understand(t.mode, {t.words, t.loss > 3 ? "hum" : t.words, t.loss}, v, k);
         same(t.words, u.ok ? u.command.id + "," + u.command.expr : "?", t.want);
     }
     const char* z[][2] = {{"ten millimeters forty five degrees", "=10 mm|angle=45"}, {"ten forty five degrees", "=10|angle=45"}, {"five forty five degrees", "=5|angle=45"},
@@ -125,6 +125,28 @@ int main() {
     for (const auto& t : q) {
         const Understood u = understand(Mode::PadSizes, {t.words, t.words, 0}, v2, k);
         same(t.words, u.ok ? u.command.id + "," + u.command.expr + "," + std::to_string(u.sizes.size()) : "?", t.want);
+    }
+    // One word alone that the model hears almost correctly. The loss is too large for the other rules.
+    const Commands t5 = {{"delete", "delete"}, {"undo", "undo"}, {"okay", "ok"}, {"select", "select"}, {"circle", "circle"}, {"mirror", "mirror2d"}, {"slot", "slot"}, {"line", "line"}, {"sweep", "sweep"}, {"shell", "shell"}, {"lid", "lid"}, {"trim", "trim"}, {"thread", "thread"}, {"remove", "delete"}};
+    const char* w[][2] = {{"delight", "delete"}, {"delights", "?"}, {"eight", "?"}, {"weight", "?"}, {"the light", "delete"}, {"deleted", "delete"}, {"delayed", "delete"}, {"dilate", "delete"}, {"selects", "select"}, {"cercle", "circle"}, {"sleep", "sweep"}, {"three", "?"}, {"thirty", "?"}, {"removed", "delete"},
+        {"salt", "slot"}, {"the lid", "?"}, {"hello", "?"}, {"like", "?"}, {"mine", "?"}, {"oh", "?"}, {"", "?"}, {"yes please", "?"}, {"try", "?"}, {"light", "?"}};
+    for (const auto& t : w) {
+        const Understood u = understand(Mode::Size, {"", t[0], 0}, v, t5);
+        same(t[0], u.ok ? u.command.id : "?", t[1]);
+    }
+    {
+        Understood u = understand(Mode::Command, {"delete", "delight", 8}, v, t5);
+        same("delete with a loss of 8", u.ok ? u.command.id : "?", "delete");
+        u = understand(Mode::Size, {"eight", "delight", 6}, v, t5);
+        same("delight, not eight", u.ok ? u.command.id : "?", "delete");
+        u = understand(Mode::Size, {"eight", "ate", 6}, v, t5);
+        same("eight", u.ok ? u.command.id + u.command.expr : "?", "value8");
+        u = understand(Mode::Value, {"", "okey", 0}, v, t5);
+        same("okey", u.ok ? u.command.id : "?", "ok");
+        u = understand(Mode::Value, {"", "delight", 0}, v, t5);
+        same("delight at the pad", u.ok ? u.command.id : "?", "?");
+        u = understand(Mode::Name, {"", "delight", 0}, v, t5);
+        same("a name", u.text, "delight");
     }
     std::printf(failed ? "%d tests failed\n" : "All phrase tests passed\n", failed);
     return failed != 0;

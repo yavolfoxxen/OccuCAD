@@ -436,6 +436,11 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 	"make a box": "box",
 	"make a cylinder": "cylinder",
 	"delete selection": "delete",
+	"delete this": "delete",
+	"delete it": "delete",
+	"erase": "delete",
+	"erase this": "delete",
+	"remove this": "delete",
 	"lesson": "lessons",
 	"tutorial": "lessons",
 	"show me how": "lessons",
@@ -543,7 +548,7 @@ const SPOKEN := {   # One entry on each line. This prevents git conflicts.
 
 ## Words that have this function only in a sketch.
 const IN_SKETCH := {"split": "split2d", "divide": "split2d", "add a corner": "split2d", "repeat": "linear2d", "rotate": "turn2d", "scale": "scale2d", "resize": "scale2d", "change scale": "scale2d", "move copy": "copy2d", "duplicate": "copy2d", "copy": "copy2d",
-	"fillet": "corner", "round edge": "corner", "chamfer": "cut_corner", "bevel": "cut_corner"}
+	"remove": "delete", "delete line": "delete", "delete lines": "delete", "fillet": "corner", "round edge": "corner", "chamfer": "cut_corner", "bevel": "cut_corner"}
 
 ## Spoken words -> command, for the voice module. Some words have a different command in a sketch and in a part.
 static func phrases(in_sketch: bool) -> Dictionary:

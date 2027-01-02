@@ -88,7 +88,7 @@ To stop a tool, push B or say "cancel".
 | Cut lines | Copies the lines where the sketch plane cuts the solids. The lines follow the solids. | Push the button on the hand panel, or use the wheel. | Change > Model > Cut lines | "cut lines", "section lines", "intersection lines" |
 | Cut at sketch | Hides the material between you and the sketch plane. The cut surface is gray. | Push the button on the hand panel, or use the wheel. Do it again to see the full solid. | Change > Model > Cut at sketch | "cut at sketch", "cut model", "cut at plane" |
 | Guide line | Changes lines to guide lines, or back. A guide line does not become part of the solid. | Select the lines first. Start the tool. | Change > Guide line | "guide line" |
-| Delete | Removes the selected curves or constraints. | Select them first. Start the tool. | Change > Delete | "delete", "delete selection" |
+| Delete | Removes the selected curves or constraints. | Select them first. Start the tool. | Change > Delete | "delete", "delete selection", "delete this", "delete it", "delete line", "delete lines", "erase", "erase this", "remove", "remove this" |
 | Finish sketch | Closes the sketch and goes back to the part. With a closed shape, "Pad", "Pocket", "Revolve" and "Hole" also close the sketch. | Start the tool. | Finish sketch | "finish sketch", "done", "finish", "close sketch" |
 
 ## Tools in the part
@@ -210,7 +210,7 @@ To stop a tool, push B or say "cancel".
 | True size | Shows the part in its real size. The centre of the part stays in its position. | Start the tool. Then hold the grip of the second hand to put the part on a table. | Data > View > True size | "true size", "real size", "life size" |
 | Real room | Shows the real room behind the part. The app does not get the pictures of the cameras. | Start the tool. To hide the room, start the tool again. | Data > View > Real room | "real room", "passthrough", "pass through", "show my room", "show the room" |
 | In front of me | Puts the model and the open panels where you look, also while you lie down. Then this direction is the front, and the top of your head is up. The part does not change. | Hold the menu button, or start the tool. A reset of the view with the Meta button does the same. | Data > View > In front of me | "in front of me", "put in front of me", "bring it here", "come here", "centre the view", "reset the view", "lying down", "i lie down", "sitting up" |
-| Delete | Removes the selected sketch, or the feature that made the selected face or edge. | Select the sketch, one face or one edge first. Start the tool. If you selected a face or an edge, and other features use its feature, start the tool again to remove all of them. If other features use the sketch, delete it in the history. | Data > Delete | "delete", "delete selection" |
+| Delete | Removes the selected sketch, or the feature that made the selected face or edge. | Select the sketch, one face or one edge first. Start the tool. If you selected a face or an edge, and other features use its feature, start the tool again to remove all of them. If other features use the sketch, delete it in the history. | Data > Delete | "delete", "delete selection", "delete this", "delete it", "erase", "erase this", "remove this" |
 | Help | Shows the controls, examples for voice, and the licenses. It also opens the lessons. | Start the tool. | Data > Help | "help" |
 
 "Save" and "Save as" are buttons of the Files panel and also spoken words ("save", "save file", "save part", "save as"). "Save" writes the file immediately if the part has a name.

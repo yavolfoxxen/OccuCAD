@@ -80,6 +80,8 @@ In the mode `shape`, degrees always give an angle. Between two lengths, the user
 
 If the user did not say a unit, the text has no unit. The VR interface then uses the unit that the user selected (`U.pad_input()`).
 
+If the app refuses one word alone, `nearCommand()` in `src/understand.cpp` compares it with the one-word commands. It accepts a word with one different letter or with the same consonants. Thus "delight" starts "delete".
+
 `model/commands.txt` has the initial command list. In the app, the VR interface replaces it with the list in `app/vr/actions.gd`.
 A new name can use all words after "set" or "new variable", for example "set antenna to forty". The words in `nameWords()` in `src/phrases.cpp` are the most reliable.
 

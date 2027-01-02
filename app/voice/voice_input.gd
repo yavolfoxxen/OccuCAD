@@ -264,6 +264,8 @@ func _read_results() -> void:
 		_after = 2.0
 		if not r.ok:   # Only the number of words, because the words are private.
 			_note("Voice: refused with %d words" % r.words.split(" ", false).size())
+			if r.loss >= 0.0:
+				_note("Voice: the nearest phrase had a difference of %.1f" % r.loss)
 		if not r.ok:
 			failed.emit(TEXT_NO_SPEECH if r.words == "" else TEXT_NOT_CLEAR % r.words)
 			return
