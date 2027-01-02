@@ -1376,6 +1376,14 @@ TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double
         return needClean(s, needSolid(f.Shape(), "Fillet"), "The radius is too large for this solid. Use a smaller radius");
     });
 }
+TopoDS_Shape fillet(const TopoDS_Shape& s, const std::vector<EdgeSig>& e, double first, double last, bool flip, std::vector<Vec3>& along) {
+    if (first <= 0 || last <= 0) fail("The radius must be more than zero");
+    return guard("Fillet", [&] {
+        BRepFilletAPI_MakeFillet f(s); addTwoRadii(f, s, e, first, last, flip, along); Progress g; f.Build(g.range());
+        if (!f.IsDone()) fail("Fillet did not work. Use a smaller radius");
+        return needClean(s, needSolid(f.Shape(), "Fillet"), "The radius is too large for this solid. Use a smaller radius");
+    });
+}
 // Makes a chamfer. If it is not possible, the circles at the cones turn, and OpenCASCADE gets a second chance. Thus no correct part changes.
 template <class Make> static TopoDS_Shape withTurnedRims(const TopoDS_Shape& s, Make make) {
     try { return make(s); } catch (const KernelError&) { const TopoDS_Shape t = turnedRims(s); if (t.IsNull()) throw; try { return make(t); } catch (const KernelError&) {} throw; }

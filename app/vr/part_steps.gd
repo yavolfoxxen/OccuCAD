@@ -427,7 +427,7 @@ func _advance() -> void:
 		part._turn_to_side()
 	elif own != null and own.ask(w):
 		pass
-	elif w == "radius" and part.tool == "chamfer":
+	elif w == "radius" and part.tool in ["fillet", "chamfer"]:
 		part.chamfer_type = 0
 		part.asking._ask_chamfer(U.start_value("2", "mm"))
 	elif part.ASK.has(w):

@@ -97,7 +97,7 @@ inline const std::map<std::string, std::vector<const char*>> kExprs = {   // One
     {"boolean", {"clearance"}},
     {"bolt", {"diameter", "length", "pitch", "width", "height", "clearance"}},
     {"nut", {"diameter", "pitch", "width", "height", "clearance"}},
-    {"fillet", {"radius"}},
+    {"fillet", {"radius", "radius2"}},
     {"chamfer", {"radius", "radius2", "angle"}},
     {"shell", {"thickness"}},
     {"draft", {"angle"}},

@@ -687,7 +687,8 @@ json Session::featureCmd(const std::string& op, const json& c) {
             }
         }
         if (f.type == "hinge") { for (auto [k, d] : {std::pair{"diameter", "6"}, {"clearance", "0.3"}}) if (!f.p.contains(k) || text(f.p, k).empty()) f.p[k] = d; for (auto* k : {"border", "count"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k); if (!flag(f.p, "touch")) f.p.erase("touch"); }
-        if (f.type == "chamfer") {   // One size, two sizes, or a size and an angle. An empty text removes a value.
+        if (f.type == "fillet") f.p.erase("angle");
+        if (f.type == "fillet" || f.type == "chamfer") {   // One size, two sizes, or a size and an angle. An empty text removes a value.
             for (auto* k : {"radius2", "angle"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
             if (f.p.contains("radius2") && f.p.contains("angle")) f.p.erase(c.contains("angle") ? "radius2" : "angle");
             if (!f.p.contains("radius2") && !f.p.contains("angle")) { f.p.erase("flip"); if (f.p.contains("now")) f.p["now"].erase("sides"); } else if (!flag(f.p, "flip")) f.p.erase("flip");

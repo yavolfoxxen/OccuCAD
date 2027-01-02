@@ -240,6 +240,8 @@ A reference dimension has no expression, and the solver ignores it. The core cal
 
 OpenCASCADE cannot make a chamfer at a cone if the circle of the edge goes in the opposite direction to the cone. Each round pad that becomes wider has such circles. If a chamfer fails, `turnedRims()` turns these circles, and the core tries it again. Thus no correct part changes.
 
+A fillet with two radii (`two_radii.cpp`) sets the radius at the two ends of each chain. OpenCASCADE then uses a smooth curve between them (3t² − 2t³). Its function for a straight change of the radius has no effect. `sides` keeps the direction from the first end to the second one, because the numbers of the edges can change.
+
 Known limit: at a sharp edge of a cone, OpenCASCADE makes a chamfer with two sizes incorrect, if one size is much smaller. Example: 1 mm and 0.6 mm at an edge of 50 degrees.
 
 ## Pattern along a path

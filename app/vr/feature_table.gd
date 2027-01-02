@@ -25,7 +25,7 @@ const SIZES := {"columns": "Cells in X", "rows": "Cells in Y", "units": "Height 
 	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "around": "Angle around the first gear", "helix": "Slant of the teeth", "bevel": "Bevel: teeth of the second gear", "shaft": "Angle between the axes", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
 const SIZES_OF := {"screw_post": {"height": "Height of the posts", "nut_angle": "Turn of the nuts"}, "hinge": {"clearance": "Gap between the round parts", "border": "Distance from the ends", "count": "Number of round parts"}, "bolt": {"diameter": "Diameter of the thread", "length": "Length without the head", "width": "Width of the head", "height": "Height of the head", "clearance": "Gap of this thread"},
-	"nut": {"diameter": "Diameter of the thread", "width": "Width of the nut", "height": "Height of the nut", "clearance": "Gap of this thread"}, "thread": {"clearance": "Gap of this thread"}, "boolean": {"clearance": "Gap around the second solid"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "fill": {"wall": "Wall between the shapes", "length": "Length of one slot", "angle": "Turn of the pattern"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "lid": {"distance": "Height of the cut, from the face", "thickness": "Thickness"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
+	"nut": {"diameter": "Diameter of the thread", "width": "Width of the nut", "height": "Height of the nut", "clearance": "Gap of this thread"}, "thread": {"clearance": "Gap of this thread"}, "boolean": {"clearance": "Gap around the second solid"}, "fillet": {"radius2": "Radius at the other end"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "fill": {"wall": "Wall between the shapes", "length": "Length of one slot", "angle": "Turn of the pattern"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "lid": {"distance": "Height of the cut, from the face", "thickness": "Thickness"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
 const MORE := {"foot": "1.5", "border": "5", "count": "5", "length": "20", "bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "helix": "20", "bevel": "20", "shaft": "90", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
 	"clearance": "0.2", "distance": "0", "angle": "90", "x": "0", "y": "0", "twist": "90", "scale_end": "0.5"}
@@ -34,7 +34,7 @@ const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
 const OPTIONS := {"flat": "No edge at the top", "magnets": "Holes for magnets", "partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "herringbone": "Herringbone teeth", "rack": "Straight bar (rack)", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces"}
 const OPTIONS_OF := {"screw_post": ["reversed"], "grid_box": ["flat", "magnets"], "pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"],
-	"chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal", "rack", "herringbone"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
+	"fillet": ["flip"], "chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal", "rack", "herringbone"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
 const BUTTONS := ["largest", "solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
 	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "pattern_way", "pattern_pick", "bolt_head", "bolt_start", "bolt_nut", "nut_fit",
@@ -154,7 +154,7 @@ func feature_rows() -> Array:
 			continue
 		if f.get("to_face", false) and not o.begins_with("through"):   # The face gives the direction.
 			continue
-		rows.append([{"text": OPTIONS[o], "w": 0.5}, {"id": "option:" + o, "text": "Yes" if f.get(o, false) else "No", "w": 0.5}])
+		rows.append([{"text": "Change the two ends" if o == "flip" and f["type"] == "fillet" else OPTIONS[o], "w": 0.5}, {"id": "option:" + o, "text": "Yes" if f.get(o, false) else "No", "w": 0.5}])
 	if ui._shown != int(ui.state["features"][-1]["id"]) or int(ui.state.get("marker", 0)) != 0:
 		var here: bool = int(ui.state.get("marker", 0)) == ui._shown
 		rows.append([{"text": "Later features", "w": 0.5}, {"id": "mark_end" if here else "mark_here", "text": "Hidden" if here else "Hide", "w": 0.5}])
@@ -164,8 +164,8 @@ func feature_rows() -> Array:
 		rows.append_array(PartEditor.CopySources.rows(f))
 		var new_: bool = f.get("op", "add") == "new"
 		rows.append([{"text": "Copies", "w": 0.5}, {"id": "join_copies", "text": PartEditor.COPY_NAME["new" if new_ else "add"], "w": 0.5}])
-	if f.get("type") == "chamfer":
-		rows.append([{"text": "Type", "w": 0.5}, {"id": "chamfer_type", "text": PartEditor.CHAMFERS[_chamfer_type(f)], "w": 0.5}])
+	if f.get("type") in ["fillet", "chamfer"]:
+		rows.append([{"text": "Type", "w": 0.5}, {"id": "chamfer_type", "text": (PartEditor.FILLETS if f["type"] == "fillet" else PartEditor.CHAMFERS)[_chamfer_type(f)], "w": 0.5}])
 	if f.get("type") in ["bolt", "nut"]:
 		rows.append([{"text": "Shape of the head" if f["type"] == "bolt" else "Shape of the nut", "w": 0.5}, {"id": "bolt_head", "text": "Round" if f.get("head", "") == "round" else "Six sides", "w": 0.5}])
 		rows.append([{"text": "Chamfer, so that it starts easily", "w": 0.5}, {"id": "bolt_start", "text": "Yes" if f.get("chamfer", true) else "No", "w": 0.5}])
@@ -522,7 +522,10 @@ func press(k: String, a: String) -> void:
 				ui.ask_live(SIZES["thin"], U.start_value("2", "mm"), func(e: String) -> Dictionary: return {"cmd": "feature.edit", "feature": wid, "thin": e})
 		"chamfer_type":   # The shape stays the same until the user changes the new value.
 			var bevel: Dictionary = ui._feature(ui._shown)
-			ui.exec([{"cmd": "feature.edit", "feature": ui._shown, "radius2": str(bevel.get("radius", "2"))}, {"cmd": "feature.edit", "feature": ui._shown, "angle": "45"}, {"cmd": "feature.edit", "feature": ui._shown, "angle": ""}][_chamfer_type(bevel)])
+			if bevel.get("type") == "fillet" and bevel.has("radius2"):
+				ui.exec({"cmd": "feature.edit", "feature": ui._shown, "radius2": ""})
+			else:
+				ui.exec([{"cmd": "feature.edit", "feature": ui._shown, "radius2": str(bevel.get("radius", "2"))}, {"cmd": "feature.edit", "feature": ui._shown, "angle": "45"}, {"cmd": "feature.edit", "feature": ui._shown, "angle": ""}][_chamfer_type(bevel)])
 		"section_up", "section_off":
 			var parts := PartEditor.sections(ui._feature(ui._shown))
 			var part_: int = parts.pop_at(int(a))

@@ -905,7 +905,7 @@ func _select_handle() -> void:
 		id = int(sel[0].get("feature", 0)) if sel.size() == 1 else 0
 		face = [sel[0]["body"], sel[0]["n"]] if id != 0 and sel[0]["kind"] == "face" else []
 	handle.show_feature(id, face)
-	handle2.show_feature(id if id != 0 and handle.own and (ui._feature(id).get("type", "") in ["pad", "pocket"] or ui._feature(id).get("type", "") == "chamfer" and ui._feature(id).has("radius2")) else 0)
+	handle2.show_feature(id if id != 0 and handle.own and (ui._feature(id).get("type", "") in ["pad", "pocket"] or ui._feature(id).get("type", "") in ["fillet", "chamfer"] and ui._feature(id).has("radius2")) else 0)
 
 func _click() -> void:
 	if tool == "select":

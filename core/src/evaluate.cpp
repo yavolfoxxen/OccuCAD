@@ -277,6 +277,16 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             ChamferSize z; z.first = r; z.flip = flag(p, "flip"); if (p.contains("angle")) { z.angle = value(p, "angle", vars); if (z.angle == 0) bad("The angle must be from 1 to 179 degrees"); } else z.second = value(p, "radius2", vars);
             std::vector<Vec3> sides; if (p.contains("now") && p["now"].contains("sides")) for (auto& q : p["now"]["sides"]) sides.push_back(movedDir({q.at(0), q.at(1), q.at(2)}, refMove(p, "sides", b, s.moves)));
             s.bodies[b] = chamfer(s.bodies.at(b), e, z, sides); json l = json::array(); for (auto& q : sides) l.push_back({q.x, q.y, q.z}); s.now["sides"] = l;
+        } else if (f.type == "fillet" && p.contains("radius2")) {   // "sides" has the direction from the first radius to the second one at each edge.
+            const double q = value(p, "radius2", vars); const TopoDS_Shape solid = s.bodies.at(b);
+            std::vector<Vec3> sides; if (p.contains("now") && p["now"].contains("sides")) for (auto& x : p["now"]["sides"]) sides.push_back(movedDir({x.at(0), x.at(1), x.at(2)}, refMove(p, "sides", b, s.moves)));
+            auto make = [&](double x) { return fillet(solid, e, x, q * x / r, flag(p, "flip"), sides); };
+            try { s.bodies[b] = make(r); }
+            catch (const KernelError& t) {
+                if (r <= 0 || q <= 0 || t.text.find(". Use a smaller") == std::string::npos) throw; const double most = largestSize(r, 1.5, make); if (most <= 0) throw;
+                char w[110]; std::snprintf(w, sizeof w, ". The largest radii that work are approximately %g mm and %g mm", most, q * most / r); bad(t.text.substr(0, t.text.find(". Use a smaller")) + w);
+            }
+            json l = json::array(); for (auto& x : sides) l.push_back({x.x, x.y, x.z}); s.now["sides"] = l;
         } else {
             const TopoDS_Shape solid = s.bodies.at(b); auto make = [&](double x) { return f.type == "fillet" ? fillet(solid, e, x) : chamfer(solid, e, x); };
             try { s.bodies[b] = make(r); }

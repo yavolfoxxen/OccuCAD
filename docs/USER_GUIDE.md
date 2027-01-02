@@ -193,6 +193,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 - **Loft:** select two closed sketches or more, in sequence. A line shows the sequence. The first or the last sketch can have only one point, and the loft then ends in a tip. Move the thumbstick left or right to select straight or smooth sides, or a closed ring. Then push A. In the table of the loft, you can move or remove a section. Push "Change sections" to add one.
 - **Fillet, Chamfer and Shell:** select all edges or faces. Then push A.
 - **Some shapes of a sketch:** one sketch can make parts with different heights. Select the sketch and push "Select shapes" on the hand panel. Point to a shape and pull the trigger. Pull again to remove it. Then push "Pad" or "Pocket". The hand panel also has this button during the pull. If the sketch has open ends, the app asks for the shapes. To change the shapes later, select a face of the feature and push "Select shapes". You can also use the row "Shapes of the sketch" in the table of the feature.
+- **Fillet with two radii:** push the purple key "Type" on the number pad before you type the radius. The pad then asks for the radius at the other end. Each end has its own arrow. In the table, "Change the two ends" exchanges the radii. A closed ring of edges has no ends, so it can have only one radius.
 - **Chamfer with two sizes, or with a size and an angle:** push the purple key "Type" on the number pad before you type the size. The pad then asks for the second value. The arrows on the model show the size on each face. In the table, "Change the two faces" exchanges them.
 - **Many edges:** in Fillet and Chamfer, pull the trigger on a face to add all its edges. Pull again to remove them. On the hand panel, "Smooth edges" adds the edges that continue from the selected edge, for example around round corners. "Same edges" adds the edges with the same length and direction, for example the four vertical edges of a box. "All edges" selects all edges of the solid.
 - **Draft:** select the faces to tilt and push A. Then select the flat face that keeps its size, or push A to use the bottom of the solid. Type the angle.
@@ -709,7 +710,7 @@ While a tool for solids is in progress, you can say its sizes in one phrase: "di
 | Pocket | Depth. With its name: the angle of the sides |
 | Hole | Diameter or radius, depth |
 | Screw post | Height |
-| Fillet | Radius |
+| Fillet | Radius, radius at the other end |
 | Chamfer | Size, second size. With its name: the angle |
 | Shell, Rib | Thickness |
 | Box | Width (X), depth (Y), height (Z) |

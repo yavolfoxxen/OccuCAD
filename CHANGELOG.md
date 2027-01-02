@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- "Fillet" with two radii: the radius changes smoothly from one end of the edge to the other end (#617). Push the purple key "Type", or say "fillet two by five". No person tested this in a headset.
 - "Add a server" in the table "From network" gets files from a server with SFTP, an SSH shell, FTP, FTP with TLS, Samba or Windows (#188). No person tested this in a headset.
 - Correction: after a change of a size, a hole on the top could move to a lower step without an error. This occurred if the step got the old height of the top.
 - Correction: after a change of a size, a fillet could move to the other end of a round pad without an error.

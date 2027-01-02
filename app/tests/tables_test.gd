@@ -62,6 +62,7 @@ func run() -> void:
 	await _next_hole(v)
 	await _origin(v)
 	await _largest(v)
+	await _two_radii(v)
 	_long_history(v)
 	await _face_edges(v)
 	_rows_and_columns(v)
@@ -296,6 +297,29 @@ func _largest(v: Node) -> void:
 	v._on_table("largest")
 	await _ready_(v)
 	check(str(v._feature(v._shown).get("error", "")) == "" and float(v._feature(v._shown)["radius"]) > 5.0, "the largest radius: %s" % [v._feature(v._shown)])
+
+
+## A fillet with two radii: the row "Type" adds the second radius, and "Change the two ends" exchanges them.
+func _two_radii(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var id := int(v.exec({"cmd": "feature.add", "type": "box", "op": "new", "x": "30", "y": "20", "z": "10"})["feature"])
+	await _ready_(v)
+	var edge := int(v.cad.exec({"cmd": "edge_group", "body": id})["edges"][0])
+	v._shown = int(v.exec({"cmd": "feature.add", "type": "fillet", "body": id, "edges": [edge], "radius": "2"})["feature"])
+	await _ready_(v)
+	var names := func() -> Array: return v.feature_table.feature_rows()[1].map(func(r: Array) -> String: return str(r[0].get("text", "")))
+	check("Type" in names.call() and not "Change the two ends" in names.call(), "one radius: %s" % [names.call()])
+	v._show_table("feature")
+	v._on_table("chamfer_type")
+	await _ready_(v)
+	check(str(v._feature(v._shown).get("radius2", "")) == "2" and "Radius at the other end" in names.call() and "Change the two ends" in names.call(), "two radii: %s %s" % [v._feature(v._shown), names.call()])
+	v.exec({"cmd": "feature.edit", "feature": v._shown, "radius2": "4"})
+	v._on_table("option:flip")
+	await _ready_(v)
+	check(v._feature(v._shown).get("flip", false) and str(v._feature(v._shown).get("error", "")) == "", "the ends are exchanged: %s" % [v._feature(v._shown)])
+	v._on_table("chamfer_type")
+	await _ready_(v)
+	check(not v._feature(v._shown).has("radius2") and not v._feature(v._shown).has("flip"), "one radius again: %s" % [v._feature(v._shown)])
 
 
 ## A long history opens at the last feature, and the list moves quickly while the user holds the thumbstick.

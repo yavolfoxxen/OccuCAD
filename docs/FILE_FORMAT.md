@@ -27,6 +27,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 
 | `version` | The file contains one of these |
 |---|---|
+| `17` | A fillet with `radius2` |
 | `16` | A `remove`, also in an inserted part |
 | `15` | An expression with `floor`, `ceil`, `round`, `min` or `max`, or a `gear` with `mate`, `helix`, `herringbone`, `rack` or `bevel`, or a joint with `gear` where one of the two joints is a `slide`, also in an inserted part |
 | `14` | A sketch with `faces`, also in an inserted part. A sculpture with `format` 3 or more |
@@ -62,7 +63,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | Key in `p` | Contents |
 |---|---|
 | `edge_sigs` | The edges of a fillet or a chamfer, or the one edge of a `hinge`. `body2` is then the second solid, which the core found. See "Faces and edges" below. |
-| `sides` | Only in `now` of a chamfer with `radius2` or `angle`: for each edge, the normal `[x, y, z]` of the first face |
+| `sides` | Only in `now` of a chamfer with `radius2` or `angle`: for each edge, the normal `[x, y, z]` of the first face. For a fillet with `radius2`: the direction from the first radius to the second one |
 | `face_sigs` | The open faces of a shell, the faces of a draft, a thread, a `remove_faces` or a `move_faces`, or the one face of a `fill` or a `wrap` |
 | `shapes` | Only in `now` of a `fill`: the number of shapes |
 | `neutral_sig` | The face that does not change in a draft |
@@ -74,7 +75,7 @@ The core writes the highest version that applies, and `1` if none applies. Thus 
 | `set` | Only for an import with `part`: the variables of the saved part that have a different value here. Each value is an expression with the variables of the file that contains the import. |
 | `more` | The ids of the third and the subsequent sketches of a loft. The first two are in `sketch` and `sketch2`. A loft can also have `smooth` and `closed` |
 | `taper` | The angle of the sides of a pad or a pocket, in degrees |
-| `radius2`, `angle`, `flip` | The second size or the angle of a chamfer. With `flip`, the first size is on the other face |
+| `radius2`, `angle`, `flip` | The second size or the angle of a chamfer. With `flip`, the first size is on the other face. For a fillet: `radius2` is the radius at the other end, and `flip` exchanges the ends |
 | `sources` | The ids of the features that a mirror or a pattern copies, if there is more than one. With one feature, the file has `source` |
 | `axis_sig`, `axis_body`, `axis_is_face` | The edge or the round face (`axis_is_face` is `true`) of a pattern, and its body |
 | `face_sig`, `face_body` | The face of a sketch, and its body |

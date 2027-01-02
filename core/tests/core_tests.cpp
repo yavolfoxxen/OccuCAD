@@ -4215,6 +4215,25 @@ static void threadChamferTest() {
     }
 }
 // Balls and rings with other features
+static void twoRadiiTest() {   // A fillet with a radius for each end
+    const double k = 1 - std::numbers::pi / 4; auto cut = [&](double a, double b, double l) { const double d = b - a; return k * l * (a * a + a * d + 13.0 / 35 * d * d); };   // The radius is a + d (3 t^2 - 2 t^3).
+    Session s; setVar(s, "w", "60"); const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "w"}, {"y", "30"}, {"z", "20"}})["feature"]; auto shape = [&] { return s.wait()->bodies.at(b).shape; };
+    auto at = [&](double x, double y, double z) { TopTools_IndexedMapOfShape m; const TopoDS_Shape q = shape(); TopExp::MapShapes(q, TopAbs_EDGE, m); for (int i = 1; i <= m.Extent(); ++i) { const Vec3 p = edgeSig(q, i).mid; if (std::hypot(p.x - x, p.y - y, p.z - z) < 1e-6) return i; } return 0; };
+    const int f = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {at(0, -15, 20)}}, {"radius", "2"}, {"radius2", "6"}})["feature"]; noErrors(s); CHECK(BRepCheck_Analyzer(shape()).IsValid()); NEAR(36000 - volume(shape()), cut(2, 6, 60), 0.02 * cut(2, 6, 60));
+    auto handle = [&](int side) { return ok(s, {{"cmd", "feature.handle"}, {"feature", f}, {"side", side}}); };   // The first radius is at the left end.
+    NEAR(handle(1)["origin"][0], -30, 1e-6); NEAR(handle(2)["origin"][0], 30, 1e-6); NEAR(handle(2)["value"], 6, 1e-9); CHECK(handle(2)["field"] == "radius2");
+    auto wide = [&](double x) { const TopoDS_Shape q = shape(); for (int i = 1; i <= 8; ++i) { const FaceInfo u = faceInfo(q, i); if (u.planar && u.normal.x * x > 0.9) return 600 - u.area; } return 0.0; };   // The corner that is gone at the end x
+    NEAR(wide(-1), k * 4, 0.02); NEAR(wide(1), k * 36, 0.1);
+    setVar(s, "w", "80"); noErrors(s); NEAR(48000 - volume(shape()), cut(2, 6, 80), 0.02 * cut(2, 6, 80)); NEAR(wide(1), k * 36, 0.1); setVar(s, "w", "60");
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"flip", true}}); noErrors(s); NEAR(wide(-1), k * 36, 0.1); NEAR(wide(1), k * 4, 0.02); NEAR(handle(1)["origin"][0], 30, 1e-6);
+    json j; ok(s, {{"cmd", "save"}, {"path", "radii.vrcad"}}); std::ifstream("radii.vrcad") >> j; CHECK(j["version"] == 17); { Session z; ok(z, {{"cmd", "load"}, {"path", "radii.vrcad"}}); noErrors(z); NEAR(volume(z.wait()->bodies.at(b).shape), volume(shape()), 1e-6); }
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"radius2", "90"}}); CHECK(s.wait()->errors.count(f) && s.wait()->errors.at(f).find("largest radii") != std::string::npos);
+    ok(s, {{"cmd", "feature.edit"}, {"feature", f}, {"radius2", ""}}); noErrors(s); NEAR(36000 - volume(shape()), k * 4 * 60, 1e-3); ok(s, {{"cmd", "save"}, {"path", "radii.vrcad"}}); std::ifstream("radii.vrcad") >> j; CHECK(j["version"] < 17);
+    ok(s, {{"cmd", "feature.delete"}, {"feature", f}}); ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {at(30, -15, 10), at(30, 15, 10)}}, {"radius", "8"}});   // A chain of three lines and two arcs around the right end
+    const int c = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {at(30, 0, 20)}}, {"radius", "1"}, {"radius2", "3"}})["feature"]; noErrors(s); const double left = 36000 - 2 * k * 64 * 20 - volume(shape()), l = 2 * 52 + 14 + 8 * std::numbers::pi; CHECK(BRepCheck_Analyzer(shape()).IsValid()); NEAR(left, cut(1, 3, l), 0.08 * cut(1, 3, l)); ok(s, {{"cmd", "feature.delete"}, {"feature", c}});
+    const int o = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "new"}, {"radius", "10"}, {"height", "20"}, {"at", {"0", "60", "0"}}})["feature"]; auto round = s.wait()->bodies.at(o).shape; int ring = 0; for (int i = 1; i <= 3; ++i) if (edgeSig(round, i).mid.z > 19) ring = i;
+    const int g = ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", o}, {"edges", {ring}}, {"radius", "1"}, {"radius2", "3"}})["feature"]; CHECK(s.wait()->errors.count(g) && s.wait()->errors.at(g).find("two ends") != std::string::npos);
+}
 static void ringTest() {
     for (const char* kind : {"sphere", "torus"}) for (const char* at : {"XY", "XZ", "YZ", "Z"}) {   // A copy at the same place does not change the solid. Before, a ring then had no edges and no triangles.
         Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", kind}, {"radius", "18"}, {"radius2", "3"}, {"op", "new"}})["feature"]; const double v = volume(s.wait()->bodies.at(b).shape);
@@ -5162,7 +5181,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"two radii", twoRadiiTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},

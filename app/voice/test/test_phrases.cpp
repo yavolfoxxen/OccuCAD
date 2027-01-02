@@ -58,7 +58,7 @@ int main() {
         {"box length ten width five", "rect|10|5"}, {"slot thirty by eight", "slot|30|8"}, {"slot length thirty width eight", "slot|30|8"},
         {"cylinder radius ten height thirty", "cylinder|10|30"}, {"cylinder height thirty radius ten", "cylinder|10|30"},
         {"cylinder diameter twenty height thirty", "cylinder|20 / 2|30"}, {"cylinder diameter width plus one height two", "cylinder|(width + 1) / 2|2"},
-        {"cylinder radius", "cylinder|radius|"}, {"cylinder ten by thirty", "cylinder|10|30"}, {"chamfer two by three", "chamfer|2|3"}, {"chamfer two", "chamfer|2|"}, {"circle radius ten", "circle|10 * 2|"},
+        {"cylinder radius", "cylinder|radius|"}, {"cylinder ten by thirty", "cylinder|10|30"}, {"chamfer two by three", "chamfer|2|3"}, {"chamfer two", "chamfer|2|"}, {"fillet two by five", "fillet|2|5"}, {"fillet two", "fillet|2|"}, {"circle radius ten", "circle|10 * 2|"},
         {"circle diameter ten", "circle|10|"}, {"sphere diameter ten", "sphere|10 / 2|"}, {"offset three", "offset|3|"},
         {"offset three by four", "?"}, {"circle three by four", "?"}, {"box forty by", "?"}, {"box by forty", "?"}, {"box height five", "?"},
         {"box one by two by three", "?"}};

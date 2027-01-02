@@ -153,7 +153,7 @@ To stop a tool, push B or say "cancel".
 
 | Tool | What it does | How to use it | Wheel | Say |
 |---|---|---|---|---|
-| Fillet | Makes edges round. | Select the edges, or a face for all its edges. Push A. Type the radius. | Edges > Fillet | "fillet", "round edge" |
+| Fillet | Makes edges round. The radius can change from one end to the other end. | Select the edges, or a face for all its edges. Push A. Type the radius. For two radii, push the purple key "Type" first, or say "fillet two by five". In the table of the fillet, "Change the two ends" exchanges them. | Edges > Fillet | "fillet", "round edge" |
 | Chamfer | Cuts edges at an angle. It has one size, two sizes, or a size and an angle. | Select the edges, or a face for all its edges. Push A. The purple key changes the type. Type the size, or say "chamfer two by three". In the table of the chamfer, "Change the two faces" exchanges the sizes. | Edges > Chamfer | "chamfer", "bevel" |
 | Shell | Makes the solid hollow. | Select the faces to open. Push A. Type the wall thickness. The hollow space does not follow a thread or a pattern on a round face. | Edges > Faces > Shell | "shell", "hollow" |
 | Lid | Makes a lid that fits on a box. On a closed solid, it cuts the lid from the solid and makes the two parts hollow. | Move the thumbstick up or down to select "With an edge", "With a snap", "With screws" or "With clips". Select the flat face around the opening. Immediately after "Shell", the app selects this face itself. The table has the sizes, and the screw, its head and its places. For a closed solid, select its top and pull the arrow to the height of the cut. | Edges > Faces > Lid | "lid", "cover", "make a lid" |

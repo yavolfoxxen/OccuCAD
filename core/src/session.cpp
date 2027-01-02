@@ -256,7 +256,7 @@ json Session::dispatch(const json& c) {
         auto step = std::find_if(r->steps.begin(), r->steps.end(), [&](auto& s) { return s.first == f->id; });
         if (f->suppressed || step == r->steps.end()) bad("This feature has no handle now");
         const bool second = num(c, "side") == 2; std::string field = f->type == "move_faces" ? f->p.contains("radius") ? "radius" : "distance" : f->type == "fillet" || f->type == "chamfer" ? "radius" : second ? "length2" : "length";
-        if (second && f->type == "chamfer") { if (!f->p.contains("radius2")) bad("This feature has no handle for a second direction"); field = "radius2"; }
+        if (second && (f->type == "chamfer" || f->type == "fillet")) { if (!f->p.contains("radius2")) bad("This feature has no handle for a second direction"); field = "radius2"; }
         else if (second && ((f->type != "pad" && f->type != "pocket") || flag(f->p, "symmetric") || flag(f->p, "through2") || f->p.contains("to_sig2"))) bad("This feature has no handle for a second direction");
         if ((f->type == "pad" || f->type == "pocket") && (second || (f->p.contains("length") && !flag(f->p, "through") && !f->p.contains("to_sig")))) {
             auto a = r->planes.find(num(f->p, "sketch")); if (a == r->planes.end()) bad("This feature has no handle now");
@@ -271,7 +271,9 @@ json Session::dispatch(const json& c) {
         } else if ((f->type == "fillet" || f->type == "chamfer") && step != r->steps.begin()) {   // The edge is on the body before this feature.
             auto& b = std::prev(step)->second; auto s = b.find(num(f->p, "body")); int e = s == b.end() ? 0 : findEdge(s->second, sig(refs(f->p, "edge_sigs").at(0))); if (!e) bad("This feature has no handle now");
             o = edgeSig(s->second, e).mid; d = edgeOut(s->second, e); x = value(f->p, field.c_str(), v);
-            if (f->p.contains("now") && f->p["now"].contains("sides")) {   // Each size has its arrow on its face.
+            if (f->type == "fillet") {   // Each radius has its arrow at its end.
+                if (f->p.contains("radius2") && f->p.contains("now") && f->p["now"].contains("sides")) { const json& n = f->p["now"]["sides"].at(0); o = filletEnd(s->second, e, {n.at(0), n.at(1), n.at(2)}, second != flag(f->p, "flip")); }
+            } else if (f->p.contains("now") && f->p["now"].contains("sides")) {   // Each size has its arrow on its face.
                 const json& n = f->p["now"]["sides"].at(0); auto q = edgeFaces(s->second, e); if (q.size() != 2) bad("This feature has no handle now");
                 auto dot = [&](const EdgeFace& a) { return a.normal.x * n.at(0).get<double>() + a.normal.y * n.at(1).get<double>() + a.normal.z * n.at(2).get<double>(); };
                 const bool first = dot(q[0]) >= dot(q[1]); d = q[first == (second == flag(f->p, "flip")) ? 0 : 1].into;
