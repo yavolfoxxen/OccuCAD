@@ -34,6 +34,7 @@
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopoDS_Compound.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <TopExp.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
@@ -4244,6 +4245,16 @@ static void ringTest() {
         ok(s, {{"cmd", "feature.add"}, {"type", "scale"}, {"body", b}, {"fixed", "center"}, {"x", "1.1"}, {"y", "1"}, {"z", "0.9"}}); noErrors(s); auto r = s.wait(); CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid()); NEAR(volume(r->bodies.at(b).shape), 0.99 * v, 1e-3 * v);
     }
 }
+// Rings that overlap in one plane. The height of the joined solid at each point gives the volume.
+static void ringPatternTest() {
+    std::mt19937 g(5); const double R = 17, r = 3, h = 0.2;
+    for (int k = 0; k < 8; ++k) {
+        std::vector<gp_Pnt> c{gp_Pnt(0, 0, 0)}; for (int i = 0; i < 1 + k % 3; ++i) { const double x = (double)(g() % 250) / 10, y = (double)(g() % 250) / 10; c.push_back(gp_Pnt(x, y, 0)); } double want = 0;
+        for (double x = -30; x < 45; x += h) for (double y = -30; y < 45; y += h) { double z = 0; for (auto& q : c) { const double d = std::hypot(x - q.X(), y - q.Y()) - R; if (std::fabs(d) < r) z = std::max(z, std::sqrt(r * r - d * d)); } want += 2 * z * h * h; }
+        auto ring = [&](const gp_Pnt& p) { return BRepPrimAPI_MakeTorus(gp_Ax2(p, gp_Dir(0, 0, 1)), R, r).Shape(); }; TopoDS_Compound more; BRep_Builder b; b.MakeCompound(more); for (size_t i = 1; i < c.size(); ++i) b.Add(more, ring(c[i]));
+        const TopoDS_Shape q = boolean(ring(c[0]), more, '+'); CHECK(BRepCheck_Analyzer(q).IsValid()); NEAR(volume(q), want, 0.005 * want);
+    }
+}
 // "Shell" on a ball with one or two flat sides, in each direction
 static void ballShellTest() {
     const double R = 11.3, t = 1.89; auto cap = [](double r, double h) { h += r; return h <= 0 ? 0 : h >= 2 * r ? 4 * PI * r * r * r / 3 : PI * h * h * (3 * r - h) / 3; };   // The volume below a plane at the height h
@@ -5162,7 +5173,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
-        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"scale of screw posts", scalePostsTest},
+        {"thread volume", threadVolumeTest}, {"print sides", printSidesTest}, {"chamfer at a thread", threadChamferTest}, {"rings", ringTest}, {"keep data", keepDataTest}, {"ball shell", ballShellTest}, {"ring pattern", ringPatternTest}, {"scale of screw posts", scalePostsTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},
