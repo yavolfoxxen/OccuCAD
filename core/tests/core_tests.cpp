@@ -4143,6 +4143,18 @@ static void middleTest() {   // The middle of letters or other shapes, and the m
     Session q; ok(q, {{"cmd", "sketch.begin"}, {"plane", "XZ"}}); const int l = ok(q, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{2, 2}, {8, 6}}}})["ids"][0]; q.wait();
     m = ok(q, {{"cmd", "sketch.middle"}, {"ids", {l}}}); CHECK(m["face"] == false); NEAR(m["from"][0], 5, 1e-9); NEAR(m["to"][0], 0, 1e-9); NEAR(m["to"][1], 0, 1e-9);
 }
+// The volume of a screw thread with flat ends, each of them cut by the thread. Before, one end needed more than 60 s.
+static void threadVolumeTest() {
+    Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "19.6"}, {"height", "19"}, {"op", "new"}})["feature"]; noErrors(s);
+    int wall = 0; { const TopoDS_Shape k = s.wait()->bodies.at(b).shape; TopTools_IndexedMapOfShape m; TopExp::MapShapes(k, TopAbs_FACE, m); for (int i = 1; i <= m.Extent(); ++i) if (BRepAdaptor_Surface(TopoDS::Face(m(i))).GetType() == GeomAbs_Cylinder) wall = i; }
+    ok(s, {{"cmd", "feature.add"}, {"type", "thread"}, {"body", b}, {"faces", {wall}}, {"pitch", "2.72"}, {"clearance", "0.2"}}); noErrors(s); const TopoDS_Shape k = s.wait()->bodies.at(b).shape;
+    const auto t = std::chrono::steady_clock::now(); const double v = ok(s, {{"cmd", "measure"}, {"body", b}})["volume"]; CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() < 5);
+    const Mesh m = tessellate(k, 0.005); double w = 0; auto p = [&](int i) { return gp_Vec(m.pos[3 * (size_t)i], m.pos[3 * (size_t)i + 1], m.pos[3 * (size_t)i + 2]); };
+    for (size_t i = 0; i + 2 < m.tri.size(); i += 3) w += p(m.tri[i]).Dot(p(m.tri[i + 1]).Crossed(p(m.tri[i + 2]))) / 6; NEAR(v / w, 1, 1e-3);
+    const double pi = std::acos(-1.0); Session e; const int q = ok(e, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"];   // An elliptical plate with an elliptical hole
+    ok(e, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{0, 0}, {20, 0}, {0, 10}}}}); ok(e, {{"cmd", "sketch.add"}, {"kind", "ellipse"}, {"points", {{2, 1}, {7, 1}, {2, 3}}}}); ok(e, {{"cmd", "sketch.close"}});
+    const int f = ok(e, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", q}, {"length", "10"}, {"op", "new"}})["feature"]; noErrors(e); NEAR(exactVolume(e.wait()->bodies.at(f).shape) / (pi * 1900), 1, 1e-7);
+}
 static void sameEdgesTest() {   // The vertical edges of a box with a pocket: the outer and the inner corners are different.
     Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "40"}, {"y", "30"}, {"z", "10"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "cut"}, {"x", "20"}, {"y", "10"}, {"z", "10"}}); noErrors(s);
     auto at = [&](double x, double y, double z) { for (int i = 1; i <= 24; ++i) { const Vec3 m = edgeSig(s.wait()->bodies.at(b).shape, i).mid; if (std::hypot(m.x - x, m.y - y, m.z - z) < 1e-6) return i; } return 0; };
@@ -4990,6 +5002,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"delete a variable", deleteVariable},
         {"constraints that do not agree", againstConstraints},
         {"same edges", sameEdgesTest},
+        {"thread volume", threadVolumeTest},
         {"delete a solid", solidDeleteTest},
         {"middle", middleTest},
         {"point pattern", pointPattern},
