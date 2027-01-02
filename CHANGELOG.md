@@ -2,9 +2,12 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- "OccuCAD diagnostics" 1.14.0: for a refused spoken command, the report shows the difference to the nearest phrase. For a stop of the picture, it shows what was open (#511).
+
 ## 0.21.0 (2027-01-02)
 
-- "OccuCAD diagnostics" 1.14.0: the list of problems is only for the newest version in the log. The movement of the pointer has one table row for each version. For a refused spoken command, the report shows the difference to the nearest phrase. For a stop of the picture, it shows what was open (#511).
 - The table of a scale or an import shows the size of the solid. Type one real size, and the app calculates the factor (#516). No person tested this in a headset.
 - One selected face also shows the full size of its solid along X, Y and Z (#514). No person tested this in a headset.
 - Very large sculptures: the app shows full detail only for the areas near you, and needs much less memory. Clay with 25 million triangles now uses 0.8 GB on a PC (#454). No person tested this in a headset.
