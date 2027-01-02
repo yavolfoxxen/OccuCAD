@@ -731,6 +731,32 @@ static void gearMates() {   // A second gear on the circle around the first one
         Session z; const int u = add(z, {{"module", "2"}, {"teeth", "14"}, {"height", "5"}}); ok(z, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", u}, {"dx", "7"}, {"rx", "90"}, {"rz", "20"}}); const int w = add(z, {{"mate", u}, {"teeth", "21"}, {"around", "64"}}); noErrors(z); fits(z, u, w, 5);
     }
 }
+static void slantedGears() {   // Helical and herringbone teeth
+    auto add = [](Session& s, json c) { c["cmd"] = "feature.add"; c["type"] = "gear"; c["op"] = "new"; return ok(s, c)["feature"].get<int>(); };
+    for (auto [teeth, slant, in, twice] : {std::tuple{"20", "20", false, false}, {"9", "-35", false, false}, {"13", "30", false, true}, {"34", "15", true, false}, {"40", "-30", true, true}, {"60", "45", false, false}}) {
+        Session s; json c = {{"module", "2"}, {"teeth", teeth}, {"height", "12"}, {"helix", slant}, {"herringbone", twice}, {"internal", in}, {"at", {3, -4, 1}}}; if (!in) c["bore"] = "5"; const int f = add(s, c); noErrors(s);
+        const TopoDS_Shape a = s.wait()->bodies.at(f).shape; CHECK(BRepCheck_Analyzer(a).IsValid()); double area = 0; for (TopExp_Explorer e(a, TopAbs_FACE); e.More(); e.Next()) { BRepAdaptor_Surface q(TopoDS::Face(e.Current())); if (q.GetType() != GeomAbs_Plane) continue; GProp_GProps g; BRepGProp::SurfaceProperties(e.Current(), g, 1e-7); area += g.Mass() / 2; }
+        NEAR(exactVolume(a) / (area * 12), 1, 1e-5);   // The area is the same at each height.
+        const double z = std::atof(teeth), b = std::atof(slant) * PI / 180; json q = s.state()["features"][0]; NEAR(q["pitch_diameter"], 2 * z / std::cos(b), 1e-9);
+        // A cut in the middle of the height shows the turn of the teeth.
+        ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", "300"}, {"y", "300"}, {"z", "50"}, {"at", {3, -4, 1 + 7}}, {"op", "cut"}, {"body", f}}); noErrors(s); const TopoDS_Shape low = s.wait()->bodies.at(f).shape; CHECK(BRepCheck_Analyzer(low).IsValid()); NEAR(exactVolume(low) / (area * 7), 1, 1e-5);
+        const double turn = std::tan(b) / (z / std::cos(b)) * (twice ? 5 : 7); auto at = [&](const TopoDS_Shape& k, double h, double w) { gp_Trsf t; t.SetTranslation(gp_Vec(-3, 4, -1 - h)); gp_Trsf r; r.SetRotation(gp::OZ(), -w); Lines o = outlineAt0(k.Moved(TopLoc_Location(r * t))); std::erase_if(o, [](auto& q) { return std::hypot(q[0].x, q[0].y) < 2.6; }); return o; };   // Without the hole in the middle
+        const Lines A = at(a, 0, 0), B = at(low, 7, turn), D = at(low, 7, turn + 0.02); auto both = [&](const Lines& u, const Lines& v) { return std::max(deepest(u, v), deepest(v, u)); }; CHECK(!A.empty() && std::fabs(both(A, B)) < 2e-3); CHECK(both(A, D) > 0.05);
+        Session y; c.erase("helix"); c.erase("herringbone"); add(y, c); noErrors(y); if (std::string(slant) == "20") { json j; ok(s, {{"cmd", "save"}, {"path", "slant.vrcad"}}); std::ifstream("slant.vrcad") >> j; CHECK(j["version"] == 14); ok(y, {{"cmd", "save"}, {"path", "straight.vrcad"}}); std::ifstream("straight.vrcad") >> j; CHECK(j["version"] < 14); }
+    }
+    // Two gears fit at the bottom and at the top. An outer pair has opposite slants. A ring has the same slant as the gear inside.
+    for (auto [x, y, in, ring, twice] : {std::tuple{"12", "20", false, false, false}, {"40", "17", true, false, false}, {"15", "32", false, true, true}, {"11", "18", false, false, true}}) {
+        Session s; ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", "25"}}); const int a = add(s, {{"module", "2"}, {"teeth", x}, {"height", "9"}, {"helix", "w"}, {"herringbone", twice}, {"internal", in}}), b = add(s, {{"mate", a}, {"teeth", y}, {"internal", ring}, {"around", "37"}});
+        for (const char* w : {"25", "-10"}) {
+            ok(s, {{"cmd", "var.set"}, {"name", "w"}, {"expr", w}}); noErrors(s); auto r = s.wait(); const json u = s.state()["features"][1]; CHECK(u["usual"]["helix"].get<double>() == std::atof(w) * (in || ring ? 1 : -1)); const gp_Vec to(gp_Pnt(0, 0, 0), gp_Pnt(u["distance"].get<double>() * std::cos(37 * PI / 180), u["distance"].get<double>() * std::sin(37 * PI / 180), 0));
+            for (double h : {0.0, 9.0}) {
+                auto line = [&](int i, double turn) { gp_Trsf t, k; t.SetTranslation(gp_Vec(0, 0, -h)); if (i == b) k.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0).Translated(to), gp_Dir(0, 0, 1)), turn * PI / 180); return outlineAt0(r->bodies.at(i).shape.Moved(TopLoc_Location(k * t))); }; const Lines A = line(a, 0);
+                auto deep = [&](double turn) { const Lines B = line(b, turn); return std::max(deepest(A, B), deepest(B, A)); }; CHECK(deep(0) < 1.5e-3 && deep(0) > -0.03); CHECK(deep(-0.5) > 0.02 && deep(0.5) > 0.02);
+            }
+        }
+        err(s, {{"cmd", "feature.edit"}, {"feature", b}, {"helix", "10"}}); if (twice) err(s, {{"cmd", "feature.edit"}, {"feature", b}, {"height", "5"}});
+    }
+}
 static void pointPattern() {   // One copy at each point of a sketch (#243)
     auto error = [](Session& s, int f) { auto r = s.wait(); auto it = r->errors.find(f); return it == r->errors.end() ? std::string() : it->second; };
     auto inside = [](Session& s, double x, double y, double z) { auto r = s.wait(); for (auto& [i, b] : r->bodies) for (TopExp_Explorer e(b.shape, TopAbs_SOLID); e.More(); e.Next()) { BRepClass3d_SolidClassifier c(e.Current(), gp_Pnt(x, y, z), 1e-6); if (c.State() == TopAbs_IN) return true; } return false; };
@@ -4839,6 +4865,7 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"many tools", manyTools},
         {"gears", gears},
         {"gear mates", gearMates},
+        {"slanted gears", slantedGears},
         {"new planes", newPlanes},
         {"stop", stops},
         {"edge paths", edgePaths},

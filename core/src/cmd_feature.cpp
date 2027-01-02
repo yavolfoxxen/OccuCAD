@@ -515,8 +515,8 @@ json Session::featureCmd(const std::string& op, const json& c) {
             if (text(f.p, "kind", "box") == "box") f.p.erase("kind"); for (auto* k : {"flat", "magnets"}) if (!flag(f.p, k)) f.p.erase(k);
         }
         if (f.type == "gear") {   // An empty text gives the default value.
-            for (auto* k : {"pressure", "backlash", "bore", "rim", "angle", "around"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
-            if (num(f.p, "mate")) { for (auto* k : {"module", "pressure", "angle", "plane", "at", "down"}) { if (c.contains(k)) bad("This gear gets its module, its pressure angle and its position from the first gear"); f.p.erase(k); } if (text(f.p, "height").empty()) f.p.erase("height"); }
+            for (auto* k : {"pressure", "backlash", "bore", "rim", "angle", "helix", "around"}) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
+            if (num(f.p, "mate")) { for (auto* k : {"module", "pressure", "angle", "helix", "herringbone", "plane", "at", "down"}) { if (c.contains(k)) bad("This gear gets its module, its pressure angle, the slant of its teeth and its position from the first gear"); f.p.erase(k); } if (text(f.p, "height").empty()) f.p.erase("height"); }
         }
         if (f.type == "hole" && c.contains("screw")) {   // The screw gives the sizes, or the sizes replace the screw.
             if (text(c, "screw").empty()) for (auto* k : {"screw", "fit", "head", "insert", "insert_diameter"}) f.p.erase(k);

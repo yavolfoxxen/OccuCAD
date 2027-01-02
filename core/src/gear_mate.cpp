@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// The position of a gear. A gear with "mate" takes its module and its pressure angle from a first gear. It is on a circle around it, and its teeth fit.
+// The position of a gear. A gear with "mate" takes its module, its pressure angle and the slant of its teeth from a first gear. It is on a circle around it, and its teeth fit.
 #include "session_util.h"
 #include <cmath>
 namespace vrcad {
@@ -11,7 +11,7 @@ GearPlace gearPlace(const Document& d, const Feature& f, const std::map<std::str
     }
     auto size = [&](const char* k, double def) { if (!p.contains(k)) return def; const double x = value(p, k, v); if (x < 0) bad("The sizes of a gear must not be negative"); return x; };
     const GearShape first = g; const double n = value(p, "teeth", v); if (std::fabs(n - std::round(n)) > 1e-6) bad("The number of teeth must be a whole number"); g.teeth = (int)std::lround(std::clamp(n, -1e6, 1e6));
-    if (!mate) { g.module = value(p, "module", v); g.pressure = value(p, "pressure", v, "20"); g.angle = value(p, "angle", v, "0"); }
+    if (!mate) { g.module = value(p, "module", v); g.pressure = value(p, "pressure", v, "20"); g.angle = value(p, "angle", v, "0"); g.helix = value(p, "helix", v, "0"); g.twice = flag(p, "herringbone"); }
     if (!mate || p.contains("height")) g.height = value(p, "height", v);
     g.backlash = size("backlash", mate ? first.backlash : 0); g.bore = size("bore", 0); g.rim = size("rim", 0); g.internal = flag(p, "internal");
     if (!mate) {
@@ -20,7 +20,8 @@ GearPlace gearPlace(const Document& d, const Feature& f, const std::map<std::str
         if (first.internal && g.internal) bad("Two gears with internal teeth do not fit together"); const bool ring = first.internal || g.internal; const int a = first.teeth, b = g.teeth;
         if (ring && (first.internal ? a - b : b - a) < 8) bad("The gear inside must have at least 8 teeth less than the ring");
         // The teeth touch at the angle "to", from the center of each gear. There, a tooth of the one is in the middle of a space of the other.
-        o.around = value(p, "around", v, "0"); o.distance = g.module * (ring ? std::abs(a - b) : a + b) / 2; const double way = o.around * std::numbers::pi / 180, to = g.internal ? o.around + 180 : o.around;
+        o.around = value(p, "around", v, "0"); if (!ring) g.helix = -first.helix; if (g.twice && g.helix != 0 && std::fabs(g.height - first.height) > 1e-6) bad("Herringbone gears must have the same height, because the middles of their teeth must be at the same height");
+        o.distance = g.module / std::cos(g.helix * std::numbers::pi / 180) * (ring ? std::abs(a - b) : a + b) / 2; const double way = o.around * std::numbers::pi / 180, to = g.internal ? o.around + 180 : o.around;
         g.angle = ring ? to - ((to - first.angle) * a + 180) / b : o.around + 180 + ((o.around - first.angle) * a - 180) / b; g.angle = std::fmod(g.angle, 360.0 / std::max(b, 1));
         o.ax.Translate((gp_Vec(o.ax.XDirection()) * std::cos(way) + gp_Vec(o.ax.YDirection()) * std::sin(way)) * o.distance);
     }

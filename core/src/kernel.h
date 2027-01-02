@@ -208,7 +208,7 @@ struct GridShape { int columns = 1, rows = 1, units = 3, spacesX = 1, spacesY = 
 struct GridSize { double x = 0, y = 0, z = 0; };
 GridSize gridSize(const GridShape& g);                                // Gives an error if a size is not possible.
 TopoDS_Shape makeGrid(const gp_Ax3& ax, const GridShape& g);          // The middle of the bottom is at the origin of the axes.
-struct GearShape { double module = 1; int teeth = 20; double pressure = 20, height = 5, backlash = 0, bore = 0, rim = 0, angle = 0; bool internal = false; };
+struct GearShape { double module = 1; int teeth = 20; double pressure = 20, height = 5, backlash = 0, bore = 0, rim = 0, angle = 0; bool internal = false; double helix = 0; bool twice = false; };   // helix: the slant of the teeth, positive for a right-hand gear. twice: the upper half has the opposite slant (herringbone).
 struct GearSize { double pitch = 0, tip = 0, root = 0; };             // Diameters
 GearSize gearSize(const GearShape& g);
 TopoDS_Shape makeGear(const gp_Ax3& ax, const GearShape& g);          // The middle of a tooth is on the X axis, or on "angle".

@@ -38,6 +38,12 @@ func add(c: Dictionary) -> Dictionary:
 	return last()
 
 
+## True if the table of this gear has the option for herringbone teeth.
+func _has_option(f: Dictionary) -> bool:
+	ui._shown = int(f["id"])
+	return JSON.stringify(ui.table.feature_rows()).contains("option:herringbone")
+
+
 func run() -> void:
 	if not ClassDB.can_instantiate("VrCad"):
 		print("FAIL: the core library is not loaded")
@@ -58,6 +64,14 @@ func run() -> void:
 	var d := await add(GearTool.clone(ui.state["features"], int(b["id"])))
 	check(int(d["mate"]) == int(b["id"]) and d["around"] == "30", "the clone of a clone continues the line: %s" % d)
 	check((await add(GearTool.clone(ui.state["features"], int(b["id"]))))["around"] == "120", "the next clone is at the side: %s" % last())
+	# Slanted teeth. The second gear has the opposite slant.
+	check(not _has_option(ui.state["features"][0]) and FeatureTable._more_sizes(ui.state["features"][0]).has("helix"), "straight teeth have no herringbone")
+	ui.exec({"cmd": "feature.edit", "feature": a, "helix": "25"})
+	ui.exec({"cmd": "feature.edit", "feature": a, "herringbone": true})
+	await ui.ready_()
+	check(ui.state["features"].all(func(f: Dictionary) -> bool: return f["error"] == ""), "all gears follow the slant")
+	check(_has_option(ui.state["features"][0]) and not _has_option(ui.state["features"][1]), "only the first gear has the option")
+	check(float(ui.state["features"][1]["usual"]["helix"]) == -25.0 and FeatureTable._unit("helix", "gear") == "\u00b0", "the slant of the second gear")
 	# The arrow goes around the first gear.
 	var h := PullHandle.new()
 	h._axis = Vector3.BACK

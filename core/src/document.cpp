@@ -106,7 +106,7 @@ static const std::set<std::string> kNew9 = {
 };
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
-    for (auto& f : d.features) if ((f.type == "gear" && num(f.p, "mate")) || (f.sketch && std::any_of(f.sketch->faces.begin(), f.sketch->faces.end(), [&](auto& k) { return faceCopyOk(*f.sketch, k); })) || (f.part && fileVersion(f.part->doc()) > 13)) return 14;
+    for (auto& f : d.features) if ((f.type == "gear" && (num(f.p, "mate") || f.p.contains("helix") || flag(f.p, "herringbone"))) || (f.sketch && std::any_of(f.sketch->faces.begin(), f.sketch->faces.end(), [&](auto& k) { return faceCopyOk(*f.sketch, k); })) || (f.part && fileVersion(f.part->doc()) > 13)) return 14;
     for (auto& f : d.features) if (f.type == "screw_post" || (f.part && fileVersion(f.part->doc()) > 12)) return 13;
     for (auto& f : d.features) if ((f.type == "lid" && text(f.p, "kind", "edge") == "clips") || (f.part && fileVersion(f.part->doc()) > 11)) return 12;
     for (auto& f : d.features) if (f.type == "wrap" || f.type == "hinge" || f.type == "grid_box" || (f.type == "fill" && (text(f.p, "shape") == "grip" || (f.p.contains("face_sigs") && f.p["face_sigs"][0].value("k", 11) != 11))) || (f.part && fileVersion(f.part->doc()) > 10)) return 11;
