@@ -4,6 +4,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 
 ## Not released
 
+- Correction: "Delete" for loose pins does not remove their holes from the other solids (#557).
 - Print plate: "Next side down" puts a different flat side of the selected solid on the plate (#555). No person tested this in a headset.
 - "Bolt and nut": if you change the thread of the bolt, one button in its table changes the nut (#554). No person tested this in a headset.
 - "Examine fit": buttons below the selected pair make space in one of the two solids (#552). No person tested this in a headset.

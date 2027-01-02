@@ -4196,6 +4196,10 @@ static void solidDeleteTest() {   // A solid goes away with its features. The ot
     q = ok(s, {{"cmd", "solid.delete"}, {"body", k}}); CHECK(q.contains("feature")); noErrors(s); CHECK(s.wait()->bodies.size() == 2 && !s.wait()->bodies.count(k)); NEAR(volume(s.wait()->bodies.at(b).shape), back, 1e-6);
     json j; ok(s, {{"cmd", "save"}, {"path", "gone.vrcad"}}); std::ifstream("gone.vrcad") >> j; CHECK(j["version"] == 16); { Session z; ok(z, {{"cmd", "load"}, {"path", "gone.vrcad"}}); noErrors(z); CHECK(z.wait()->bodies.size() == 2); }
     ok(s, {{"cmd", "undo"}}); ok(s, {{"cmd", "solid.delete"}, {"body", b}}); noErrors(s); CHECK(s.wait()->bodies.size() == 2 && !s.wait()->bodies.count(b)); NEAR(volume(s.wait()->bodies.at(k).shape), front, 1e-6); ok(s, {{"cmd", "undo"}});
+    // Loose pins: the holes for them stay.
+    { Session z; const int u = ok(z, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "40"}, {"y", "20"}, {"z", "20"}})["feature"]; noErrors(z); const int w = ok(z, {{"cmd", "feature.add"}, {"type", "split"}, {"body", u}, {"plane", "XY"}, {"distance", "10"}})["feature"]; noErrors(z);
+      const int p = ok(z, {{"cmd", "feature.add"}, {"type", "pins"}, {"split", w}, {"on", "loose"}, {"pin_size", "3"}})["feature"]; noErrors(z); CHECK(z.wait()->bodies.count(p)); const double v1 = volume(z.wait()->bodies.at(u).shape), v2 = volume(z.wait()->bodies.at(w).shape); CHECK(v1 < 7999);
+      ok(z, {{"cmd", "solid.delete"}, {"body", p}}); noErrors(z); CHECK(z.wait()->bodies.size() == 2); NEAR(volume(z.wait()->bodies.at(u).shape), v1, 1e-6); NEAR(volume(z.wait()->bodies.at(w).shape), v2, 1e-6); }
     // The result of a "Join": the second solid does not come back.
     add({{"type", "boolean"}, {"op", "add"}, {"body", a}, {"body2", b}}); noErrors(s); ok(s, {{"cmd", "solid.delete"}, {"body", a}}); noErrors(s); CHECK(s.wait()->bodies.size() == 1 && s.wait()->bodies.count(k));
     CHECK(!s.exec({{"cmd", "solid.delete"}, {"body", 99}})["ok"].get<bool>());
