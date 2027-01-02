@@ -4215,6 +4215,17 @@ static void ringTest() {
         ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{12.5500001, 2.469999938}, {19.9500001, 6.169999938}}}}); ok(s, {{"cmd", "sketch.close"}}); ok(s, {{"cmd", "feature.add"}, {"type", "groove"}, {"sketch", k}, {"axis", -2}, {"angle", "360"}, {"body", b}}); noErrors(s);
         ok(s, {{"cmd", "feature.add"}, {"type", "fillet"}, {"body", b}, {"edges", {16, 15, 14}}, {"radius", "1.79"}}); auto r = s.wait(); CHECK(r->bodies.count(b)); CHECK(BRepCheck_Analyzer(r->bodies.at(b).shape).IsValid());
     }
+    for (double y : {14.5, 14.501, 14.49, 14.516512563578713}) for (double x : {0.0, 0.3}) for (const char* r : {"5", "7.59"}) {   // A ball with its centre at the side of a cylinder. Before, the cut was often not possible or not valid.
+        double v[3]; int i = 0; for (const char* op : {"cut", "add", "intersect"}) {
+            Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"op", "new"}, {"radius", "14.5"}, {"height", "16.5"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"op", op}, {"body", b}, {"radius", r}, {"at", {x, y, 9}}});
+            noErrors(s); auto q = s.wait(); CHECK(BRepCheck_Analyzer(q->bodies.at(b).shape).IsValid()); v[i++] = exactVolume(q->bodies.at(b).shape);
+        }
+        const double A = PI * 14.5 * 14.5 * 16.5, R = std::stod(r), B = 4 * PI * R * R * R / 3; NEAR(v[0] + v[2], A, 1e-3 * B); NEAR(v[1] + v[2], A + B, 1e-3 * B); CHECK(v[2] > 0.4 * B && v[2] < 0.5 * B);
+    }
+    for (json at : {json{15, 0, 0}, json{15, 0, 5}, json{0, 14, 0}, json{0, 0, 15}, json{9, 9, 9}}) {   // Two balls with a small intersection. Before, the seam of one ball caused an incorrect result.
+        const double d = std::hypot(at[0].get<double>(), at[1].get<double>(), at[2].get<double>()), R = 12, r = 4, A = 4 * PI * R * R * R / 3, B = 4 * PI * r * r * r / 3; double lens = d < R + r ? PI * std::pow(R + r - d, 2) * (d * d + 2 * d * r - 3 * r * r + 2 * d * R + 6 * r * R - 3 * R * R) / (12 * d) : 0;
+        for (const char* op : {"cut", "add"}) { if (lens == 0) continue; Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"op", "new"}, {"radius", "12"}})["feature"]; ok(s, {{"cmd", "feature.add"}, {"type", "sphere"}, {"op", op}, {"body", b}, {"radius", "4"}, {"at", at}}); noErrors(s); NEAR(exactVolume(s.wait()->bodies.at(b).shape), op[0] == 'c' ? A - lens : A + B - lens, 1e-2); }
+    }
     {   // A different factor for each axis. Before, one face had a border that crossed itself.
         Session s; const int b = ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"op", "new"}, {"x", "26.5"}, {"y", "23.5"}, {"z", "23"}})["feature"];
         const int t = ok(s, {{"cmd", "feature.add"}, {"type", "torus"}, {"op", "cut"}, {"body", b}, {"radius", "10.5"}, {"radius2", "2.28"}, {"at", {-6.635007994018711, -11.770015988037422, 17.26000799401871}}})["feature"];

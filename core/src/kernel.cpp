@@ -1267,11 +1267,35 @@ static TopoDS_Shape withBorders(const TopoDS_Shape& r) {
     }
     return found ? out.Apply(r) : r;
 }
+// If a pole of a ball is on a curved side of the other solid, OpenCASCADE does not find the full intersection. Then this gives the same ball with a different axis.
+// Other balls stay as they are. If all balls had this axis, "Shell" would give some incorrect solids.
+static bool fullBall(const TopoDS_Shape& s, gp_Sphere& q) {
+    TopTools_IndexedMapOfShape f; TopExp::MapShapes(s, TopAbs_FACE, f); if (f.Extent() != 1) return false;
+    const BRepAdaptor_Surface a(TopoDS::Face(f(1)), false); if (a.GetType() != GeomAbs_Sphere) return false;
+    q = a.Sphere(); const double r = q.Radius(), all = 4 * kPi * r * r * r / 3; return std::fabs(volume(s) - all) < 1e-6 * all;
+}
+static TopoDS_Shape turnedBall(const TopoDS_Shape& s, const TopoDS_Shape& other) {
+    gp_Sphere q, o; if (!fullBall(s, q)) return s; const double r = q.Radius();
+    // Two balls: the axis goes through the two centers. If not, the seam of a ball can go through a small intersection, and the result is incorrect.
+    if (fullBall(other, o) && q.Location().Distance(o.Location()) > 1e-3) return BRepPrimAPI_MakeSphere(gp_Ax2(q.Location(), gp_Dir(gp_Vec(q.Location(), o.Location()))), r).Solid();
+    const gp_Ax3 p = q.Position(); bool near = false; Bnd_Box box;
+    for (double k : {-r, r}) {
+        const gp_Pnt at = q.Location().Translated(gp_Vec(p.Direction()) * k); const TopoDS_Shape pole = BRepBuilderAPI_MakeVertex(at).Shape();
+        for (TopExp_Explorer e(other, TopAbs_FACE); e.More() && !near; e.Next()) {
+            if (BRepAdaptor_Surface(TopoDS::Face(e.Current()), false).GetType() == GeomAbs_Plane) continue;
+            box.SetVoid(); BRepBndLib::Add(e.Current(), box, false); box.Enlarge(0.1); if (box.IsOut(at)) continue;
+            BRepExtrema_DistShapeShape d(pole, e.Current()); near = d.IsDone() && d.Value() < 0.1;
+        }
+    }
+    if (!near) return s;
+    const gp_Vec z = 0.31 * gp_Vec(p.XDirection()) + 0.57 * gp_Vec(p.YDirection()) + 0.76 * gp_Vec(p.Direction());
+    return BRepPrimAPI_MakeSphere(gp_Ax2(q.Location(), gp_Dir(z)), r).Solid();
+}
 TopoDS_Shape boolean(const TopoDS_Shape& a, const TopoDS_Shape& b, char op, bool apart) {
     return guard("Boolean", [&]() -> TopoDS_Shape {
-        TopTools_ListOfShape args, tools; args.Append(a);
+        TopTools_ListOfShape args, tools; args.Append(turnedBall(a, b));
         if (apart && op != '+') tools.Append(b);   // One object: OpenCASCADE does not calculate the intersections between its solids.
-        else { for (TopExp_Explorer e(b, TopAbs_SOLID); e.More(); e.Next()) tools.Append(e.Current()); if (op != '&') joinNear(tools); }
+        else { for (TopExp_Explorer e(b, TopAbs_SOLID); e.More(); e.Next()) tools.Append(turnedBall(e.Current(), a)); if (op != '&') joinNear(tools); }
         const int threads = threadsCross(a, b); if (threads == 2) fail("Two threads with a different pitch or direction are at the same place");
         BRepAlgoAPI_BooleanOperation* o;
         BRepAlgoAPI_Fuse f; BRepAlgoAPI_Cut c; BRepAlgoAPI_Common m;

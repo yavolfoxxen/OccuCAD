@@ -8,6 +8,7 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - The first solid and the first save do not stop the picture, because the app prepares them at the start (#571). No person tested this in a headset.
 - The texts at X and Y tell which step Undo or Redo changes. If there is no step for Y, the app tells that X is Undo (#571). No person tested this in a headset.
 - Voice in a sculpture: "delete sculpture", "new sculpture", "remove clay", "larger brush" and other new words. If you say a tool of the part, the app tells you to close the sculpture first. Before, it told only that the words are not clear. No person tested this in a headset.
+- Correction: a ball with its centre on the side of a cylinder cuts and joins correctly, for example for a finger grip in a knob. Two balls with a small intersection also join correctly (#568).
 
 ## 0.25.0 (2027-01-02)
 
