@@ -146,6 +146,50 @@ Not in the list:
 - Parabola, hyperbola and a curve from a formula. A spline is sufficient for most printed parts.
 - The outline of a round solid as seen from the sketch plane (CATIA "silhouette edges"). It needs `TKHLR` of OpenCASCADE, which the app does not contain.
 
+## Fifth list: tools for solids, joints and measurement in six programs
+
+Date: 2027-01-02. We compared `docs/TOOLS.md` after version 0.27.0 with CATIA V5, Pro/ENGINEER Wildfire ("Pro/E"), Inventor, SolidWorks, NX and Fusion. Each program has tools that a different one does not have, so we took the useful tools of all of them. We did not use the programs. The help pages of SolidWorks did not open, so its tools are mainly general knowledge. The links are in the issues. We take ideas only.
+
+| # | Function | Why it helps | Idea from | Code | State | Owner |
+|---|---|---|---|---|---|---|
+| 81 | Line pattern in two directions, and leave out single copies | Grids of holes, feet and slots are in most printed parts. One step with one table is quicker to make and to change. | CATIA, Inventor, Pro/E | Our own | [Issue 614](https://github.com/yavolfoxxen/OccuCAD/issues/614) | Core, VR |
+| 82 | Connect two solids with screws in one step | This is the most usual connection of printed parts. One step makes the holes, and they stay in line after a change. | CATIA, SolidWorks | Our own | [Issue 615](https://github.com/yavolfoxxen/OccuCAD/issues/615) | Core, VR |
+| 83 | Pad and Pocket: up to a round face, up to the next face, and start at a distance | Handles, spokes and pipes usually end at a round face. Without this function, the user makes a longer shape and cuts it. | CATIA, Inventor, Fusion | FreeCAD, OpenCASCADE | [Issue 616](https://github.com/yavolfoxxen/OccuCAD/issues/616) | Core, VR |
+| 84 | Fillet with a changing radius, with more than one radius, and a fully round end | Handles and covers need soft changes. Different radii in one step also prevent errors where three edges meet. | CATIA, Inventor, Fusion | OpenCASCADE, our own for the round end | [Issue 617](https://github.com/yavolfoxxen/OccuCAD/issues/617) | Core, VR |
+| 85 | Keep more than one version of a part in a table | The table makes one family of parts from one model. The user can print all sizes with one export. | Inventor, Pro/E, CATIA, SolidWorks, Fusion | Our own | [Issue 618](https://github.com/yavolfoxxen/OccuCAD/issues/618) | Core, VR |
+| 86 | Select all equal holes or faces, and change them together | A STEP or STL file of a different person often has 10 or more equal holes. This is one step instead of 10. | NX | Our own | [Issue 619](https://github.com/yavolfoxxen/OccuCAD/issues/619) | Core, VR |
+| 87 | Turn a face, replace a face, and set the distance between two faces | The user corrects a downloaded part without its history. "This slot must be 8.2 mm" becomes one size. | NX, Fusion, Pro/E | Our own | [Issue 620](https://github.com/yavolfoxxen/OccuCAD/issues/620) | Core, VR |
+| 88 | Shell: a different thickness for some walls, and walls to the outside | A box usually needs a thicker floor. A wall to the outside makes a case around a model of a real object, because the inner size stays exact. | CATIA, Inventor | OpenCASCADE | [Issue 621](https://github.com/yavolfoxxen/OccuCAD/issues/621) | Core, VR |
+| 89 | Sweep through more than one shape, and Loft with guide lines | Handles, bottles, hooks and air ducts change their section along a path. This is the usual method in all other programs. | CATIA, Pro/E, Inventor, Fusion | OpenCASCADE, our own for two guide lines | [Issue 622](https://github.com/yavolfoxxen/OccuCAD/issues/622) | Core, VR |
+| 90 | Snap hook and its opening on any wall | Parts that close without a screw are usual for a 3D printer. The bending of the hook must stay small, or the hook breaks. | Inventor, SolidWorks | Our own | [Issue 623](https://github.com/yavolfoxxen/OccuCAD/issues/623) | Core, VR |
+| 91 | Spaces and solids for standard parts: bearing, magnet, washer, key and belt pulley | Printed machines and toys use these parts. The sizes are always the same, and a table prevents errors. | CATIA, SolidWorks, Inventor | Our own | [Issue 624](https://github.com/yavolfoxxen/OccuCAD/issues/624) | Core, VR |
+| 92 | Make many ribs at the same time (web) | Ribs make a thin printed part stiff with little material. In other programs, one sketch gives all ribs. | CATIA, Inventor, Fusion | Our own | [Issue 625](https://github.com/yavolfoxxen/OccuCAD/issues/625) | Core, VR |
+| 93 | Find the size that gives a volume, a weight or a distance | The app does the search. This is a large advantage for cups, bottles, boxes, weights and springs. | Pro/E, CATIA | Our own search, OpenCASCADE | [Issue 626](https://github.com/yavolfoxxen/OccuCAD/issues/626) | Core, VR |
+| 94 | First tools for surfaces: fill an opening, give a surface a thickness, and cut with a surface | With four small tools, the user repairs imports and makes curved covers with exact faces. All other programs of this comparison have surfaces. | CATIA, Pro/E, Inventor | FreeCAD, OpenCASCADE | [Issue 627](https://github.com/yavolfoxxen/OccuCAD/issues/627) | Core, VR |
+| 95 | Put a text or a sketch on any curved face | Names and signs on a helmet, a mouse or a bottle are usual for printed parts. | Inventor, SolidWorks, NX, Pro/E | FreeCAD, OpenCASCADE | [Issue 628](https://github.com/yavolfoxxen/OccuCAD/issues/628) | Core, VR |
+| 96 | Divide a face with a sketch or a plane, and give a face its own color | With a divided face, one area can have a color, move, or tilt. It is also the start for a draft to two sides. | Fusion, Inventor, CATIA | OpenCASCADE, our own for the color | [Issue 629](https://github.com/yavolfoxxen/OccuCAD/issues/629) | Core, VR |
+| 97 | Helix: cone shape, flat spiral, and a pitch that changes | A spring with closed ends, a screw for wood, a spring for a cone and a flat clock spring need more. | Inventor, CATIA, Pro/E | FreeCAD, our own for the changing pitch | [Issue 630](https://github.com/yavolfoxxen/OccuCAD/issues/630) | Core, VR |
+| 98 | Bend, twist or make a finished solid narrower | The user makes a flat part with exact sizes, and then bends it to a bracelet, a curved sign or a handle. In VR, the user can do this with the hand. | SolidWorks, Pro/E | Our own | [Issue 631](https://github.com/yavolfoxxen/OccuCAD/issues/631) | Core, VR |
+| 99 | Make a mold from a part | Printed molds for silicone, wax, chocolate, resin and concrete are usual. One tool puts the steps together. | CATIA, SolidWorks | Our own | [Issue 632](https://github.com/yavolfoxxen/OccuCAD/issues/632) | Core, VR |
+| 100 | Measure between points, along X, Y and Z, and keep the measurements in view | The user compares the part with a real object and needs many sizes at the same time. This is the first step of each correction. | CATIA, Inventor, SolidWorks, Fusion | OpenCASCADE | [Issue 633](https://github.com/yavolfoxxen/OccuCAD/issues/633) | VR, Core |
+| 101 | History: show what uses a feature, and put features in groups | The user changes the correct feature, and finds a hole in a long history quickly. | CATIA, SolidWorks, Pro/E | Our own | [Issue 634](https://github.com/yavolfoxxen/OccuCAD/issues/634) | VR, Core |
+| 102 | Move all solids apart to see them, and keep views with a name | The user sees how the parts go together, and can show this to other persons. In VR, this is much better than on a screen. | CATIA, Inventor, SolidWorks | Our own | [Issue 635](https://github.com/yavolfoxxen/OccuCAD/issues/635) | VR, Core |
+| 103 | Joints: ball, flat, screw and slot; play a movement, and stop at a contact | Ball joints and print-in-place figures are usual. A movement that stops at the contact shows how far a lid or an arm can go. | Fusion, CATIA | Our own | [Issue 636](https://github.com/yavolfoxxen/OccuCAD/issues/636) | VR, Core |
+| 104 | Section view with two or three planes, or a box | A quarter cut shows a screw, its nut and the wall at the same time. A box shows one detail of a large part. | CATIA, Inventor, SolidWorks | Our own | [Issue 637](https://github.com/yavolfoxxen/OccuCAD/issues/637) | VR |
+| 105 | Show the quality of a surface: stripes, curvature and angle | The eye sees small faults in stripes immediately. In VR, the user moves the head to examine the surface. | CATIA, SolidWorks, Inventor, Fusion | Our own, OpenCASCADE for curvature | [Issue 638](https://github.com/yavolfoxxen/OccuCAD/issues/638) | VR |
+| 106 | Compare two states of a part | After many steps, the user finds an accidental change before the print. | CATIA, SolidWorks | Our own, OpenCASCADE | [Issue 639](https://github.com/yavolfoxxen/OccuCAD/issues/639) | VR, Core |
+| 107 | Give a part its own rules, and show when a rule is broken | This is important for parts with variables, and for a part that a different person changes. | CATIA, SolidWorks, Inventor | Our own | [Issue 640](https://github.com/yavolfoxxen/OccuCAD/issues/640) | Core, VR |
+
+**Large subjects.** These need a decision of the project owner. The sequence is our recommendation.
+
+- **More tools for surfaces** (trim, extend, blends): issue 627 has the first step. Continue after a test of it.
+- **Mechanisms with closed chains**, for example four bars: OndselSolver (LGPL-2.1) can calculate them. It is a good next step after issue 636.
+- **Sheet metal:** useful only for parts that a workshop cuts and bends, or for cardboard.
+- **Drawings with sizes:** useful only for parts that a workshop makes. They need `TKHLR` of OpenCASCADE.
+- **Calculation of the strength:** we do not recommend it. It is slow on the headset, and the strength of a printed part depends on its layers.
+- **Tool paths for a mill or a printer:** we do not recommend them. A slicer on a PC does this.
+- **Lattices and shapes from a calculation:** later. A slicer can fill a solid with a lattice.
+
 ## Rules for comfort
 
 1. Trigger selects. Grip holds. A or X accepts. B or Y goes back. The thumbstick moves in menus. Source: [Meta controllers](https://developers.meta.com/horizon/design/controllers/).
