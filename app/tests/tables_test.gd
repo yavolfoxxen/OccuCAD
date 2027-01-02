@@ -72,6 +72,8 @@ func run() -> void:
 	await _center_shapes(v)
 	await _delete_sketch(v)
 	_functions(v)
+	_operators(v)
+	_repeat(v)
 	await _hidden_export(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
@@ -535,3 +537,28 @@ func _hidden_export(v: Node) -> void:
 	check(FileAccess.file_exists(path), "no question without a hidden solid")
 	DirAccess.remove_absolute(path)
 	v.part_files._file = ""
+
+
+## An operator as the first key continues with the present size. A digit or "-" replaces it.
+func _operators(v: Node) -> void:
+	for q: Array in [["20", "+5", "20+5"], ["20", "*2", "20*2"], ["10+5", "/3", "(10+5)/3"], ["10 + 5", "+1", "10 + 5+1"], ["20", "-5", "-5"], ["20", "7", "7"], ["", "+5", "+5"]]:
+		v.ask("Length", q[0], func(_e: String) -> void: pass)
+		for c: String in q[1]:
+			v.keypad.key("k:" + c)
+		check(v.keypad.text == q[2], "%s, then %s: %s" % [q[0], q[1], v.keypad.text])
+		v.keypad.cancel()
+
+
+## The repeat of a held button, and the end of the Undo steps
+func _repeat(v: Node) -> void:
+	var r := preload("res://vr/repeat.gd").new()
+	var n := 0
+	for i in 21:   # 2.1 s: the first repeat after 0.6 s, then each 0.25 s
+		n += int(r.due(true, 0.1))
+	check(n >= 5 and n <= 7, "the number of repeats: %d" % n)
+	check(not r.due(false, 1.0) and not r.due(true, 0.1), "a new push starts again")
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "var.set", "name": "a", "expr": "1"})
+	check(v._has_step("undo") and not v._has_step("redo"), "one more step back, and none forward")
+	v.action("undo")
+	check(v._has_step("redo"), "one step forward")
