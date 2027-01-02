@@ -63,7 +63,7 @@ struct Geometry {
 struct Ref { int geo = 0; int pos = Edge; };
 enum class Con : int {
     Coincident, PointOnObject, Horizontal, Vertical, Parallel,
-    Perpendicular,        // Two lines. File version 20: or a is the end of a line on an ellipse or a spline b, and the line is perpendicular there.
+    Perpendicular,        // Two lines. File version 21: or a is the end of a line on an ellipse or a spline b, and the line is perpendicular there.
     Tangent, Equal,
     Symmetric, Distance, DistanceX, DistanceY, Radius, Diameter, Angle, Lock,
     Rotated,              // b is a turned copy of curve a around point c. "value" is the angle in degrees. Only polar() makes it.
@@ -72,7 +72,7 @@ enum class Con : int {
     Gap, Far,             // a is a point, a circle or an arc, b is a line, a circle or an arc: the distance of the nearest or the farthest edges
     Across,               // a is a point, b is an axis: two times the distance
     ArcLength, ArcAngle,
-    Even,                 // File version 20. Three points: the distances from a to b and from b to c are equal. Or b is a line, and a and c are at equal distances on its two sides.
+    Even,                 // File version 21. Three points: the distances from a to b and from b to c are equal. Or b is a line, and a and c are at equal distances on its two sides.
     Middle,               // b is the middle line of the lines a and c.
     Along                 // The point a is at a part of the length of curve b. "value": 0 is the start, 1 is the end.
 };

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The commands "feature.*", the checks of a feature, and the previews.
 #include "session_util.h"
+#include "screw_joint.h"
 #include "datum.h"
 #include "edge_dims.h"
 namespace vrcad {
@@ -348,6 +349,7 @@ void Session::checkFeature(const Feature& f) {
     if (f.type == "bolt" || f.type == "nut") { want({"diameter"}); if (f.type == "bolt") want({"length"}); boltOf(f, v); }
     if (f.type == "thread" && f.p.contains("clearance") && !(value(f.p, "clearance", v) >= 0)) bad("The gap must be zero or more");
     if (f.type == "screw_post") { want({"sketch", "height"}); if (const std::string o = text(f.p, "op", "add"); o != "add" && o != "new") bad("A post adds material"); postShape(f.p, v); }
+    if (f.type == "screws") { want({"sketch"}); screwJoint(f.p, v); }
     if (f.type == "grid_box") { if (const std::string k = text(f.p, "kind", "box"); k != "box" && k != "plate") bad("The type must be box or plate"); gridSize(gridOf(f.p, v)); }
     if (f.type == "gear") {
         if (num(f.p, "mate")) { const Feature* q = before(num(f.p, "mate")); if (!q || q->type != "gear") bad("Select a gear that is before this one in the history"); if (!gearPlace(doc_, *q, v).shape.bevel) want({"teeth"}); } else want({"module", "teeth", "height"});
@@ -526,6 +528,12 @@ json Session::featureCmd(const std::string& op, const json& c) {
             if (!f.p.contains("screw")) f.p["screw"] = "M3"; if (text(f.p, "post_fit", "thread") == "thread") f.p.erase("post_fit"); if (!flag(f.p, "reversed")) f.p.erase("reversed");
             for (auto* k : {"post", "post_depth", "foot", "nut_angle"}) if (f.p.contains(k) && (text(f.p, k).empty() || ((k[0] == 'f' || k[0] == 'n') && text(f.p, k) == "0"))) f.p.erase(k);
         }
+        if (f.type == "screws") {   // An empty text gives the usual size.
+            if (!f.p.contains("screw")) f.p["screw"] = "M3"; for (auto [k, x] : {std::pair{"fit", "normal"}, {"head", "none"}, {"end", "thread"}, {"insert", "long"}}) if (text(f.p, k, x) == x) f.p.erase(k);
+            for (auto* k : kExprs.at("screws")) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k); for (auto* k : {"reversed", "model"}) if (!flag(f.p, k)) f.p.erase(k); for (auto* k : {"body", "last"}) if (!num(f.p, k)) f.p.erase(k);
+            if (text(f.p, "end") == "nut") f.p.erase("depth"); if (c.contains("body") || c.contains("last") || c.contains("sketch") || c.contains("reversed")) f.p.erase("now");
+            if (flag(c, "model")) doc_.solids[std::to_string(f.id)]["frame"] = true;   // The screws are not in an export. The user can change this.
+        }
         if (f.type == "grid_box") {   // An empty text gives the usual size.
             for (auto* k : kExprs.at("grid_box")) if (f.p.contains(k) && text(f.p, k).empty()) f.p.erase(k);
             if (text(f.p, "kind", "box") == "box") f.p.erase("kind"); for (auto* k : {"flat", "magnets"}) if (!flag(f.p, k)) f.p.erase(k);
@@ -553,7 +561,7 @@ json Session::featureCmd(const std::string& op, const json& c) {
         }
         if (f.type == "loft") for (auto* k : {"smooth", "closed"}) if (f.p.contains(k) && !flag(f.p, k)) f.p.erase(k);
         if (num(c, "body")) f.p.erase("auto_body");
-        for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch", "split", "mate", "to_datum", "to_datum2", "axis_datum", "axis2_datum"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
+        for (auto* k : {"sketch", "path", "sketch2", "source", "body", "body2", "plane_sketch", "split", "mate", "to_datum", "to_datum2", "axis_datum", "axis2_datum", "last"}) if (f.p.contains(k)) f.p[k] = num(f.p, k);
         if (c.contains("areas") || c.contains("sketch")) { f.p.erase("areas"); if (f.p.contains("now")) f.p["now"].erase("areas"); }   // An area is a part of one sketch.
         if (c.contains("areas") && !(c["areas"].is_array() && c["areas"].empty())) {   // Each area is a point in it.
             if (!kAreas.count(f.type)) bad("This feature cannot use one area of a sketch");

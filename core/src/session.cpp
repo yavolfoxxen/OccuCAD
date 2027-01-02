@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The session: the threads, the undo steps, and the general commands.
 #include "session_util.h"
+#include "measures.h"
 #include "datum.h"
 #ifdef __linux__
 #include <fcntl.h>
@@ -83,6 +84,7 @@ void Session::absorb() {
         if (!q->second.item || !faceInfo(b->second.shape, e.index).planar) { printFace_[id] = 0; continue; }
         printFace_[id] = e.index; if (!r->early) x["print"] = {{"sig", sig(e)}, {"t", trsfJson(now)}};
     }
+    if (!r->early) for (auto& m : doc_.measures) if (auto q = r->measures.find(num(m, "id")); q != r->measures.end() && q->second.second->error.empty() && q->second.first == m) { m["v"] = q->second.second->value; for (auto& [k, x] : q->second.second->items.items()) m[k] = x; }
     jointAxis_.clear();
     for (auto& x : doc_.joints) {   // The axis follows the solid in the same way.
         const int on = x["on"]; auto b = r->bodies.find(on); if (b == r->bodies.end()) continue;
@@ -106,13 +108,13 @@ double Session::calculating() {
 }
 std::shared_ptr<const Result> Session::wait() { std::unique_lock<std::mutex> l(m_); done_.wait(l, [&] { return !job_ && result_->serial == newest_; }); return result_; }
 std::map<std::string, double> Session::vars(int before) {
-    std::map<std::string, double> v; std::string e; if (!evalVariables(doc_.vars, v, e)) bad(e);
+    std::map<std::string, double> v; std::string e; if (!evalVariables(doc_.vars, v, e)) bad(e); addMeasures(doc_, v);
     for (auto& f : doc_.features) { if (f.id == before) break; if (f.sketch && !f.suppressed) for (auto& k : f.sketch->cons) if (!k.name.empty()) v[k.name] = k.value; }
     return v;
 }
 const Feature* Session::sizeOwner(const std::string& n) const { return ownerOf(doc_, n); }
 void Session::resolveSketches() {   // A changed variable can move the geometry of all sketches.
-    std::map<std::string, double> v; std::string err; if (!evalVariables(doc_.vars, v, err)) bad(err);
+    std::map<std::string, double> v; std::string err; if (!evalVariables(doc_.vars, v, err)) bad(err); addMeasures(doc_, v);
     for (auto& f : doc_.features) if (f.sketch && !f.p.contains("follows")) {
         const struct Names { std::map<std::string, double>& v; const Feature& f; ~Names() { if (!f.suppressed) for (auto& k : f.sketch->cons) if (!k.name.empty()) v[k.name] = k.value; } } names{v, f};   // For the later sketches
         bool other = false; double x; std::string e;   // Without a different value, the geometry stays the same.
@@ -151,6 +153,12 @@ std::string Session::stepName(const std::string& cmd, const json& c, const json&
     if (cmd == "solid.delete") return "Delete a solid";
     if (cmd == "solid.set" && c.contains("frame")) return flag(c, "frame") ? "Construction solid" : "Usual solid";
     if (cmd == "solid.set") return c.contains("print_face") ? num(c, "print_face") ? "Print side" : "Remove the print side" : c.contains("name") ? "Name of a solid" : c.contains("color") ? "Color of a solid" : c.contains("material") || c.contains("density") ? "Material of a solid" : flag(c, "hidden") ? "Hide a solid" : "Show a solid";
+    if (cmd == "measure.add") return "Keep a measurement";
+    if (cmd == "measure.delete") return "Delete a measurement";
+    if (cmd == "measure.set") return c.contains("name") ? "Name of a measurement" : c.contains("hidden") ? flag(c, "hidden") ? "Hide a measurement" : "Show a measurement" : "Type of a measurement";
+    if (cmd == "view.set") return "Keep a view";
+    if (cmd == "view.rename") return "Name of a view";
+    if (cmd == "view.delete") return "Delete a view";
     if (cmd == "joint.teeth") return "Gears turn together";
     if (cmd == "joint.set") return c.contains("body") ? "Joint" : c.contains("gear") ? "Gears turn together" : c.contains("angle") || c.contains("distance") ? "Limits of a joint" : "Change a joint";
     if (cmd == "sculpture.set") return c.contains("data") || c.contains("data_file") ? "Sculpture" : c.contains("how") ? "Function of a sculpture" : c.contains("name") ? "Name of a sculpture" : c.contains("color") ? "Color of a sculpture" : flag(c, "hidden") ? "Hide a sculpture" : "Show a sculpture";
@@ -348,6 +356,8 @@ json Session::dispatch(const json& c) {
         for (auto& [id, b] : r->bodies) { json o = doc_.solids.value(std::to_string(id), json::object()); o.erase("hidden"); if (only && id != only) o["hidden"] = true; if (o.empty()) doc_.solids.erase(std::to_string(id)); else doc_.solids[std::to_string(id)] = o; }
         return json::object();
     }
+    if (cmd.rfind("measure.", 0) == 0) return measureCmd(cmd.substr(8), c);
+    if (cmd.rfind("view.", 0) == 0) return viewCmd(cmd.substr(5), c);
     if (cmd.rfind("joint.", 0) == 0) return jointCmd(cmd.substr(6), c);
     if (cmd == "touch.stop") { touch_.clear(); return json::object(); }
     if (cmd == "touch.state") { const TouchResult q = touch_.result(false); json l = json::array(); for (auto& p : q.pairs) l.push_back({p.first, p.second}); return {{"serial", q.serial}, {"running", q.running}, {"pairs", l}}; }
@@ -513,17 +523,7 @@ json Session::dispatch(const json& c) {
         }
         json o = {{"solids", n}}; if (n) { o["min"] = {lo.x, lo.y, lo.z}; o["max"] = {hi.x, hi.y, hi.z}; } return o;
     }
-    if (cmd == "measure_between") {   // The shortest distance and the angle between two faces or edges
-        auto r = result(); const TopoDS_Shape* s[2]; Item i[2]; const char* n[] = {"a", "b"};
-        for (int k = 0; k < 2; ++k) {
-            if (!c.contains(n[k]) || !c[n[k]].is_object()) bad("Select two faces or edges");
-            const json& q = c[n[k]]; auto it = r->bodies.find(num(q, "body")); if (it == r->bodies.end()) bad("The body does not exist");
-            s[k] = &it->second.shape; i[k] = {num(q, "face"), num(q, "edge")};
-        }
-        Between m = between(*s[0], i[0], *s[1], i[1]);
-        json o = {{"distance", m.distance}, {"points", {{m.a.x, m.a.y, m.a.z}, {m.b.x, m.b.y, m.b.z}}}}; if (m.hasAngle) o["angle"] = m.angle; if (m.centers > 0) { o["centers"] = m.centers; o["center_points"] = {{m.c.x, m.c.y, m.c.z}, {m.d.x, m.d.y, m.d.z}}; }
-        return o;
-    }
+    if (cmd == "measure_between") return measureNow(c, result()->bodies, flag(c, "longest"));   // Between two faces, edges or points, or the angle of three points
     if (cmd == "face.handle") return faceHandle(num(c, "body"), num(c, "face"));
     if (cmd == "face_info") {
         auto r = result(); auto it = r->bodies.find(num(c, "body")); if (it == r->bodies.end()) bad("The body does not exist");
@@ -567,13 +567,13 @@ json Session::dispatch(const json& c) {
     if (cmd == "var.set") {
         std::string n = text(c, "name"), e = text(c, "expr"); if (!validName(n)) bad("Use letters, numbers and _ for the name");
         auto it = std::find_if(doc_.vars.begin(), doc_.vars.end(), [&](auto& v) { return v.name == n; });
-        if (it == doc_.vars.end() && sizeOwner(n)) bad("This name is in use"); if (it == doc_.vars.end()) doc_.vars.push_back({n, e}); else it->expr = e;
+        if (it == doc_.vars.end() && (sizeOwner(n) || measureOf(doc_, n))) bad("This name is in use"); if (it == doc_.vars.end()) doc_.vars.push_back({n, e}); else it->expr = e;
         resolveSketches(); return {{"value", vars().at(n)}};
     }
     if (cmd == "var.rename") {
         std::string a = text(c, "name"), b = text(c, "new_name"); if (!validName(b)) bad("Use letters, numbers and _ for the name");
         bool found = false; for (auto& v : doc_.vars) { if (v.name == b && a != b) bad("This name is in use"); found |= v.name == a; }
-        if (!found) bad("Unknown variable: " + a); if (a != b && sizeOwner(b)) bad("This name is in use");
+        if (!found) bad("Unknown variable: " + a); if (a != b && (sizeOwner(b) || measureOf(doc_, b))) bad("This name is in use");
         renameAll(a, b); return json::object();
     }
     if (cmd == "var.delete") {

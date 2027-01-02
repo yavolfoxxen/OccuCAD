@@ -20,6 +20,8 @@ func can(t: String) -> bool:
 			return not part.sketches.is_empty()
 		"hole", "screw_post":
 			return not part.sketches.is_empty() or not part.bodies.is_empty()
+		"screws":
+			return part.bodies.size() > 1
 		"same_hole":
 			return not part.bodies.is_empty() and not SameHole.last(ui.state).is_empty()
 		"fill_pattern":
@@ -32,7 +34,13 @@ func can(t: String) -> bool:
 			return not part.sketches.is_empty()
 		"rib", "wrap":
 			return not part.sketches.is_empty() and not part.bodies.is_empty()
-		"all_edges", "section", "measure_part", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
+		"all_edges", "section", "points_sketch", "fillet", "chamfer", "shell", "draft", "thread", "remove_faces", "move_faces", "mirror3d", "polar3d", "linear3d", "path3d", "points3d", "move_solid", "copy_solid", "solids", "split", "lid", "scale", "weight", "joint":
+			return not part.bodies.is_empty()
+		"measure_part":   # A sculpture gives points of its surface.
+			return not part.bodies.is_empty() or not ui.clay.listed().is_empty()
+		"keep_measure":
+			return part.tool == "measure_part" and part.picks.size() > 1 and not part.measured().is_empty()
+		"named_views":
 			return not part.bodies.is_empty()
 		"surface_check":
 			return ui.surface.on or not part.bodies.is_empty() or not ui.clay.listed().is_empty()
@@ -128,7 +136,9 @@ func suggestions() -> Array[String]:
 	if part.want() == "pull" and can("taper"):
 		out.append("taper")
 	if part.tool == "measure_part" and not part.measured().is_empty():
-		out.append("make_variable")
+		out.append_array(["keep_measure", "make_variable"] if can("keep_measure") else ["make_variable"])
+	if part.tool == "measure_part" and not ui.state.get("measurements", []).is_empty():
+		out.append("measurements")
 	if part.tool != "select":
 		return out
 	if part.sel.is_empty():   # The first steps, and the last feature.
@@ -184,6 +194,7 @@ func suggestions() -> Array[String]:
 		out.push_front("join")
 		if solids == 2:
 			out.insert(1, "subtract")
+		out.insert(mini(2, out.size()), "screws")
 	if not part.measured().is_empty():
 		out.append("make_variable")
 	out = out.filter(func(t: String) -> bool: return can(t))
@@ -218,7 +229,7 @@ static func after_sketch(view: SketchView, solid: bool) -> Array[String]:
 ## First the tools with little use go away, then the tools that are also in the row "My tools" (mine).
 static func fit_row(tools: Array[String], mine: Array) -> Array[String]:
 	var out := tools.duplicate()
-	for t: String in ["taper", "copy_sketch", "change_plane", "screw_post", "place"] + mine + ["shell", "hole", "make_variable", "copy_feature", "hide_feature"]:
+	for t: String in ["taper", "copy_sketch", "change_plane", "screw_post", "screws", "place"] + mine + ["shell", "hole", "make_variable", "copy_feature", "hide_feature"]:
 		if out.size() > 7:
 			out.erase(t)
 	return out

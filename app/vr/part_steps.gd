@@ -275,7 +275,7 @@ func _take(h: Dictionary) -> void:
 			part.data["axis"] = {"geo": h["geo"], "pos": 0}
 		"body" when part.tool == "edit_body":
 			# The state gets show_before = 0 after a correct change. Then load_state() stops this tool.
-			if ui.exec({"cmd": "feature.edit", "feature": part.data["feature"], "body": h["body"]}).get("ok", false):
+			if ui.exec({"cmd": "feature.edit", "feature": part.data["feature"], part.data.get("key", "body"): h["body"]}).get("ok", false):
 				ui.toast("The feature changes the selected solid.")
 				ui.tick(0.6)
 			return

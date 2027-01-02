@@ -45,6 +45,13 @@ This table is for [issue 235](https://github.com/yavolfoxxen/OccuCAD/issues/235)
 - **Depth of the hole for an insert:** the length of the insert and 1 mm more, from the second page.
 - **Gap for a nut:** a pocket with the exact width is too small for most printers. Propose 0.2 mm on each side. This value is our estimate, without a test.
 
+## Heads and lengths of screws
+
+"Screw connection" uses these sizes when it shows the screws. They are general knowledge, and we did not compare them with a source.
+
+- **Head:** the largest diameter for ISO 4762, from M2 to M10: 3.8, 4.5, 5.5, 7, 8.5, 10, 13 and 16 mm. The height is equal to the size of the screw.
+- **Lengths** (ISO 888, `core/src/screw_joint.cpp`): 3, 4, 5, 6, 8, 10, 12, 16, 20 and 25 mm. Then each 5 mm to 70, each 10 mm to 160, 180 and 200 mm.
+
 ## Bolts
 
 "Bolt and nut" uses this table (`core/src/bolt.cpp`). All sizes are in millimetres.

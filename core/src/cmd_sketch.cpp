@@ -5,6 +5,7 @@
 #include "edge_dims.h"
 #include "along.h"
 #include "sketch_touch.h"
+#include "measures.h"
 namespace vrcad {
 // ---------------------------------------------------------------- Evaluator
 // Constraints that hold all of a curve
@@ -466,7 +467,7 @@ json Session::sketchCmd(const std::string& op, const json& c) {
         if (it == s.cons.end() || !it->reference) bad("Select a reference dimension");
         if (const std::string old = it->name; n != old) {
             if (!n.empty() && !validName(n)) bad("Use letters, numbers and _ for the name");
-            if (!n.empty() && (sizeOwner(n) || std::any_of(doc_.vars.begin(), doc_.vars.end(), [&](auto& x) { return x.name == n; }))) bad("This name is in use");
+            if (!n.empty() && (sizeOwner(n) || measureOf(doc_, n) || std::any_of(doc_.vars.begin(), doc_.vars.end(), [&](auto& x) { return x.name == n; }))) bad("This name is in use");
             if (!old.empty() && !n.empty()) { renameAll(old, n); return out; }
             it->name = n;
         }

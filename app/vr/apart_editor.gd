@@ -8,7 +8,7 @@ const U := preload("util.gd")
 const Ways := preload("apart_ways.gd")
 const NAME := "apart"
 const END := "apart_done"
-const ALSO := ["save", "save_as", "undo", "redo"]
+const ALSO := ["save", "save_as", "undo", "redo", "named_views"]
 const LIST := {
 	"apart_open": {"label": "Move apart", "icon": [["l", 2,5.6, 6,5.6, 6,7, 2,7, 2,5.6], ["l", 2,1, 6,1, 6,2.4, 2,2.4, 2,1], ["l", 4,5, 4,3], ["l", 3.2,3.8, 4,3, 4.8,3.8]], "hint": "Moves all solids apart."},
 	"apart_home": {"label": "Put back", "icon": [["a", 4,4.4,2.8, -40,240], ["l", 1,2.2, 1.9,3.4, 3.2,2.6]], "hint": "Puts all solids back to their normal positions."},
@@ -53,6 +53,7 @@ var _key: Array = []
 var _first := {}               # The ways without the changes of the user
 var _reader := Ways.new()
 var _reading := false
+var _kept: Variant = null      # The directions of a view with a name, until the calculation is complete
 var _hover := 0
 var _drag := {}                # {body: 0 for all solids, from, far, was, right, moved}
 
@@ -81,11 +82,17 @@ func finish() -> void:
 	active = false
 	_root.visible = false
 	_drag = {}
+	_kept = null
 	_hover = 0
 	_clear()
 	_key = []
 	ui.show_info(null, "", "")
 	ui.fit()
+
+## A view with a name has this distance and these directions. It calls this immediately after start().
+func take(amount_: float, kept: Dictionary) -> void:
+	goal = clampf(amount_, 0.0, MOST)
+	_kept = kept
 
 func load_state() -> void:
 	if active and ui.active != 0:
@@ -174,6 +181,7 @@ func suggestions() -> Array[String]:
 	for id: String in ["apart_open", "apart_home", "apart_value", "apart_reset", "apart_done"]:
 		if can(id):
 			out.append(id)
+	out.insert(out.size() - 1, "named_views")
 	return out
 
 func action(id: String) -> void:
@@ -272,7 +280,12 @@ func calculate(ms: float) -> bool:
 	_reading = false
 	_first = _reader.ways()
 	ways = _first.duplicate(true)
-	ui.fit()
+	if _kept == null:
+		ui.fit()
+	for b: int in ways:
+		if _kept != null and _kept.has(str(b)):   # A view with a name
+			ways[b]["way"] = U.v3(_kept[str(b)])
+	_kept = null
 	return true
 
 ## Starts a pull. body: one solid, or 0 for the distance of all solids. hand, right: in the room. at: the point of the solid

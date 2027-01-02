@@ -14,6 +14,7 @@ const LidTool := preload("lid_tool.gd")
 const HingeTool := preload("hinge_tool.gd")
 const GridBoxTool := preload("grid_box_tool.gd")
 const PostTool := preload("post_tool.gd")
+const ScrewTool := preload("screw_tool.gd")
 const DatumTool := preload("datum_tool.gd")
 const GearTool := preload("gear_tool.gd")
 
@@ -25,7 +26,7 @@ const SIZES := {"along": "Position between the two ends", "columns": "Cells in X
 	"step": "Distance between copies", "count2": "Copies in the second direction", "step2": "Distance in the second direction", "bend": "Radius of the corners", "wall": "Wall", "x": "Size X", "y": "Size Y", "z": "Size Z", "offset": "Distance from the plane", "pitch": "Pitch", "turns": "Number of turns",
 	"distance": "Movement of the faces", "module": "Module", "teeth": "Number of teeth", "pressure": "Pressure angle", "backlash": "Gap between the teeth", "bore": "Diameter of the middle hole", "rim": "Width of the ring", "around": "Angle around the first gear", "helix": "Slant of the teeth", "bevel": "Bevel: teeth of the second gear", "shaft": "Angle between the axes", "scale": "Scale", "factor": "Scale factor", "dx": "Move X", "dy": "Move Y", "dz": "Move Z", "rx": "Turn about X", "ry": "Turn about Y", "rz": "Turn about Z", "twist": "Twist", "scale_end": "Scale at the end"}
 ## The name is different for these features.
-const SIZES_OF := {"datum": {"angle": "Angle about the line"}, "screw_post": {"height": "Height of the posts", "nut_angle": "Turn of the nuts"}, "hinge": {"clearance": "Gap between the round parts", "border": "Distance from the ends", "count": "Number of round parts"}, "bolt": {"diameter": "Diameter of the thread", "length": "Length without the head", "width": "Width of the head", "height": "Height of the head", "clearance": "Gap of this thread"},
+const SIZES_OF := {"datum": {"angle": "Angle about the line"}, "screws": {"length": "Length of the screw", "depth": "Depth in the last solid", "nut_angle": "Turn of the nuts"}, "screw_post": {"height": "Height of the posts", "nut_angle": "Turn of the nuts"}, "hinge": {"clearance": "Gap between the round parts", "border": "Distance from the ends", "count": "Number of round parts"}, "bolt": {"diameter": "Diameter of the thread", "length": "Length without the head", "width": "Width of the head", "height": "Height of the head", "clearance": "Gap of this thread"},
 	"nut": {"diameter": "Diameter of the thread", "width": "Width of the nut", "height": "Height of the nut", "clearance": "Gap of this thread"}, "thread": {"clearance": "Gap of this thread"}, "boolean": {"clearance": "Gap around the second solid"}, "fillet": {"radius2": "Radius at the other end"}, "chamfer": {"radius": "Size", "radius2": "Second size", "angle": "Angle from the first face"}, "gear": {"height": "Thickness", "angle": "Turn of the teeth"}, "fill": {"wall": "Wall between the shapes", "length": "Length of one slot", "angle": "Turn of the pattern"}, "scale": {"x": "Scale factor X", "y": "Scale factor Y", "z": "Scale factor Z"}, "split": {"distance": "Distance from the plane"}, "lid": {"distance": "Height of the cut, from the face", "thickness": "Thickness"}, "place": {"distance": "Distance", "x": "Move along X", "y": "Move along Y"}}
 ## Sizes that a feature can also have, with the value that the number pad starts with.
 const MORE := {"along": "0.5", "foot": "1.5", "border": "5", "count": "5", "length": "20", "bend": "5", "wall": "1", "pin_angle": "0", "taper": "3", "pressure": "20", "backlash": "0.1", "bore": "5", "rim": "3", "helix": "20", "bevel": "20", "shaft": "90", "length2": "10", "gap": "0.2", "gap2": "0.2", "angle2": "90", "insert_diameter": "4", "nut_width": "5.5", "nut_depth": "2.4", "nut_gap": "0.2", "nut_angle": "30", "nut_offset": "2", "nut_slot": "10",
@@ -33,13 +34,13 @@ const MORE := {"along": "0.5", "foot": "1.5", "border": "5", "count": "5", "leng
 const FIXED := {"center": "Its centre", "origin": "The origin", "corner": "A corner"}   # The point that "Scale" does not move
 const NUTS := {"": "None", "end": "At the end", "start": "At the start"}
 const FITS := {"fine": "Fine clearance", "normal": "Normal clearance", "coarse": "Coarse clearance", "thread": "For a thread", "insert": "For a heat-set insert"}
-const OPTIONS := {"flat": "No edge at the top", "magnets": "Holes for magnets", "partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "herringbone": "Herringbone teeth", "rack": "Straight bar (rack)", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces", "both": "Copies on two sides", "both2": "Second direction on two sides", "full": "The distance is the full length"}
-const OPTIONS_OF := {"datum": ["reversed"], "screw_post": ["reversed"], "grid_box": ["flat", "magnets"], "pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"], "linear": ["both", "both2", "full"],
+const OPTIONS := {"model": "Show the screws", "flat": "No edge at the top", "magnets": "Holes for magnets", "partial": "Parts of shapes at the border", "smooth": "Smooth", "closed": "Closed ring", "internal": "Teeth on the inside", "herringbone": "Herringbone teeth", "rack": "Straight bar (rack)", "reversed": "Opposite direction", "symmetric": "Two sides", "through": "Through all", "through2": "Second direction through all", "countersink": "Countersink", "keep_direction": "Copies do not turn", "left": "Left-hand", "flip": "Change the two faces", "both": "Copies on two sides", "both2": "Second direction on two sides", "full": "The distance is the full length"}
+const OPTIONS_OF := {"datum": ["reversed"], "screws": ["reversed", "model"], "screw_post": ["reversed"], "grid_box": ["flat", "magnets"], "pad": ["reversed", "symmetric"], "pocket": ["reversed", "symmetric", "through", "through2"], "hole": ["through", "countersink"], "revolve": ["reversed"], "groove": ["reversed"], "path_pattern": ["reversed", "keep_direction"], "linear": ["both", "both2", "full"],
 	"fillet": ["flip"], "chamfer": ["flip"], "rib": ["reversed"], "helix": ["left", "reversed"], "thread": ["left", "reversed"], "gear": ["internal", "rack", "herringbone"], "bolt": ["left"], "nut": ["left"], "loft": ["smooth", "closed"], "pipe": ["smooth"], "fill": ["through", "partial", "reversed"]}
 
 const BUTTONS := ["largest", "solid", "shapes", "screws", "screw", "fit", "head", "nut", "insert", "unset", "turn_over", "size", "place", "pipe_at",
 	"pipe_free", "pipe_off", "fill_shape", "pipe_section", "op", "join_copies", "pattern_way", "pattern_pick", "row_way", "row_pick", "leave_out", "bolt_head", "bolt_start", "bolt_nut", "nut_fit",
-	"second_gear", "clone_gear", "bevel_gear", "gears_turn", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "pin_shape", "pin_on",
+	"second_gear", "clone_gear", "bevel_gear", "gears_turn", "percent", "each_axis", "fixed", "exit", "grid_kind", "hinge_space", "lid_kind", "lid_fit", "lid_head", "lid_open", "joint_fit", "joint_end", "joint_last", "pin_shape", "pin_on",
 	"pin_auto", "pin_set", "pin_new", "keep", "reload", "pvar", "pback", "repair", "full_face", "full_path", "option",
 	"base_point", "elements", "wall", "chamfer_type", "section_up", "section_off", "orientation", "wall_side", "plane_axis",
 	"plane_turn", "plane_over", "datum_next", "datum_move", "release", "plane_tool", "copy", "mesh_level"]
@@ -188,6 +189,8 @@ func feature_rows() -> Array:
 		rows = rows.slice(0, sizes_at) + GridBoxTool.rows(f) + rows.slice(sizes_at)
 	if f.get("type") == "screw_post":
 		rows = rows.slice(0, sizes_at) + PostTool.rows(f) + rows.slice(sizes_at)
+	if f.get("type") == "screws":
+		rows = rows.slice(0, sizes_at) + ScrewTool.rows(f, ui.part.solid_name, U.length) + rows.slice(sizes_at)
 	if f.has("mate"):
 		rows.append([{"text": "It turns with %s" % ui._feature(int(f["mate"])).get("name", ""), "w": 0.65}, {"id": "gears_turn", "text": "Turn them", "w": 0.35, "align": 1, "bg": Color("20734a")}])
 	if f.get("type") == "hinge":
@@ -255,10 +258,10 @@ func screw_rows() -> Array:
 	var title := ""
 	title = "Screw size of the hole"
 	var f: Dictionary = ui._feature(ui._shown)
-	var lid: bool = ui.part.want() != "diameter" and (LidTool.has_screws(f) or f.get("type") == "screw_post")
+	var lid: bool = ui.part.want() != "diameter" and (LidTool.has_screws(f) or f.get("type") in ["screw_post", "screws"])
 	if lid:
-		title = "Screw size of the lid" if f["type"] == "lid" else "Screw size of the posts"
-		rows = (LidTool if f["type"] == "lid" else PostTool).screws(_screws(), U.length)
+		title = {"lid": "Screw size of the lid", "screws": "Screw size of the connection"}.get(f["type"], "Screw size of the posts")
+		rows = (LidTool if f["type"] == "lid" else ScrewTool if f["type"] == "screws" else PostTool).screws(_screws(), U.length)
 	for s: Dictionary in [] if lid else _screws():
 		rows.append([{"text": s["screw"], "w": 0.14}, {"id": "screw:%s:normal" % s["screw"], "text": "Screw " + U.length(s["normal"]), "w": 0.3},
 			{"id": "screw:%s:thread" % s["screw"], "text": "Thread " + U.length(s["thread"]), "w": 0.28}, {"id": "screw:%s:insert" % s["screw"], "text": "Insert " + U.length(s["insert"]) if float(s["insert"]) > 0.0 else "", "w": 0.28}])
@@ -460,6 +463,12 @@ func press(k: String, a: String) -> void:
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown, "exit": ways[(ways.find(ui._feature(ui._shown).get("exit", "")) + 1) % ways.size()]})
 		"lid_kind", "lid_fit", "lid_head", "lid_open":
 			ui.exec({"cmd": "feature.edit", "feature": ui._shown}.merged(LidTool.next(ui._feature(ui._shown), k, PartEditor.LIDS.keys())))
+		"joint_fit", "joint_end":
+			ui.exec({"cmd": "feature.edit", "feature": ui._shown}.merged(ScrewTool.edit_for(ui._feature(ui._shown), k)))
+		"joint_last":
+			ui.table.visible = false
+			ui.part.change_elements(ui._shown, "edit_body")
+			ui.part.data["key"] = "last"
 		"pin_shape", "pin_on":
 			var key := k.trim_prefix("pin_")
 			var all: Array = (PartEditor.Pins.SHAPES if key == "shape" else PartEditor.Pins.ON).keys()
@@ -621,6 +630,8 @@ static func _more_sizes(f: Dictionary) -> Array:
 			return LidTool.more_sizes(f)
 		"datum":
 			return DatumTool.more_sizes(f)
+		"screws":
+			return ScrewTool.more_sizes(f)
 		"screw_post":
 			return PostTool.more_sizes(f)
 		"pins":

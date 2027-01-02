@@ -23,7 +23,7 @@ using namespace vrcad;
 using Sizes = std::map<std::string, double>;
 enum Kind { Boss, Pocket, Hole, SideHole, CornerEdges, TopEdges, Shell, BossTop, BossFoot, BossHole, PocketCorners, Row, Mirror, Block, BlockEdge, Draft, Kinds,
     OpenTop, Posts, Vents, VentRow, Skirt, Lid,   // Only for a box with a lid
-    Copy, Board, Insert, Peg, Hinge, Split,   // More than one solid
+    Copy, Board, Insert, Peg, Hinge, Split, Fasten,   // More than one solid
     Hub, Bore, Key, HubFoot, BoreEdge, Spokes, Second,   // Only for a gear
     Flange, BoltCircle, TopRim, ScrewThread, Grip, Flat, FlatEdge, CrossHole, CrossEdge, Groove, Label, Cup, TopBore,   // Only for a turned part
     InnerFillet, RibLine, Screws, UpScrews, Bar, BarEdge, Slot, Copies, EndCorners, UpCorners, UpEdge, Through, Twin,   // Only for a bracket
@@ -35,7 +35,7 @@ static std::string text(double v) { char b[40]; std::snprintf(b, 40, "%.6g", v);
 struct Inner { int sketch = 0; json at; double radius = 0, far = 0; };   // A circle inside the outline of a sketch, and the distance to a place beside the outline. Not at the center: the later features select their face there
 struct Builder {
     Session& s; Sizes v; bool middle; int gear = 0; bool round = false, bracket = false;   // middle: the sizes grow to all sides. If not, they grow from a corner.
-    int body = 0, sketch = 0, extra = -1; bool beside = false; std::map<int, Inner> inners; std::vector<int> id, last;   // extra: the place in `last` of the feature whose sketch also gets a circle
+    int body = 0, sketch = 0, kept = 0, extra = -1; bool beside = false; std::map<int, Inner> inners; std::vector<int> id, last;   // extra: the place in `last` of the feature whose sketch also gets a circle
     std::function<json(double, double, double)> to;
     json run(const json& c) { if (getenv("TRACE")) std::printf("  %s\n", c.dump().substr(0, 300).c_str()); json q = s.exec(c); if (q["ok"] != true) throw Skip{q.value("error", "")}; return q; }
     double x(int i) { return (middle ? i - 0.5 : i) * v["len"]; }
@@ -74,7 +74,7 @@ struct Builder {
     void base() {
         last.push_back(0);
         if (bracket) { body = add({{"type", "box"}, {"x", "len"}, {"y", "wid"}, {"z", "th"}, {"at", {"len/2", 0, 0}}, {"op", "new"}}); add({{"type", "box"}, {"x", "th"}, {"y", "wid"}, {"z", "hgt"}, {"at", {"th/2", 0, 0}}, {"op", "add"}}); return; }   // The bottom corner does not move.
-        if (round) { body = add({{"type", "cylinder"}, {"radius", "rad"}, {"height", "hgt"}, {"op", "new"}}); return; } if (!gear) { plate(); return; }
+        if (round) { body = add({{"type", "cylinder"}, {"radius", "rad"}, {"height", "hgt"}, {"op", "new"}}); return; } if (!gear) { plate(); const double h = v["hgt"] / 2; kept = run({{"cmd", "measure.add"}, {"a", {{"body", body}, {"face", face({x(0), y(0) + 1, h}, {-1, 0, 0})}}}, {"b", {{"body", body}, {"face", face({x(1), y(0) + 1, h}, {1, 0, 0})}}}})["id"]; return; }
         json c = {{"type", "gear"}, {"module", "mod"}, {"teeth", "teeth"}, {"height", "hgt"}, {"angle", "ang"}, {"at", {"0", "0", "0"}}, {"op", "new"}}; if (gear == 2 || gear == 3) { c["helix"] = "slant"; c["herringbone"] = gear == 3; } if (gear == 4) c["bevel"] = "teeth2"; body = add(c);
     }
     void plate() { body = add({{"type", "box"}, {"x", "len"}, {"y", "wid"}, {"z", "hgt"}, {"at", {middle ? "0" : "len/2", middle ? "0" : "wid/2", 0}}, {"op", "new"}}); }
@@ -124,6 +124,10 @@ struct Builder {
                 f = run({{"cmd", "feature.add"}, {"type", "place"}, {"body", k}, {"to_body", main}, {"pairs", {{{"edge", low}, {"to_edge", edge(at)}}}}, {"distance", "-1"}})["feature"]; last.back() = f; if (auto z = s.wait(); !z->errors.empty()) throw Skip{z->errors.begin()->second};
                 last.erase(last.end() - 3, last.end() - 1); if (o.kind == Hinge) run({{"cmd", "joint.set"}, {"kind", "hinge"}, {"body", k}, {"to", main}, {"on", main}, {"edge", edge(at)}}); break; }
             case Split: { const int k = add({{"type", "split"}, {"plane_body", body}, {"plane_face", face({x(0), c[1], H / 2}, {-1, 0, 0})}, {"plane_face2", face({x(1), c[1], H / 2}, {1, 0, 0})}}); last.push_back(0); f = add({{"type", "pins"}, {"split", k}, {"places", "auto"}, {"pin_size", "3"}, {"pin_depth", "3"}}); last.erase(last.end() - 2); break; }
+            case Fasten: {   // A cover below the part, with screws from below
+                const int main = body; body = 0; last.push_back(0); const int k = add({{"type", "box"}, {"x", "len"}, {"y", "wid"}, {"z", "bh+2"}, {"at", {middle ? "0" : "len/2", middle ? "0" : "wid/2", "-bh-2"}}, {"op", "new"}}); last.push_back(0); body = k; open({c[0], c[1], -h - 2}, {0, 0, -1});
+                for (double d : {0.0, 22.0}) if (!d || o.cell % 3 == 0) run({{"cmd", "sketch.add"}, {"kind", "point"}, {"points", {to(c[0] + d, c[1], -h - 2)}}}); run({{"cmd", "sketch.close"}}); last.push_back(0);
+                f = add({{"type", "screws"}, {"sketch", sketch}, {"screw", o.round ? "M2" : "M2.5"}, {"end", std::array<const char*, 3>{"thread", "insert", "nut"}[(size_t)o.option % 3]}, {"head", o.option & 4 ? "counterbore" : o.option & 8 ? "countersink" : "none"}, {"model", side == 1}}); body = main; last.erase(last.end() - 4, last.end() - 1); break; }
             case Hub: open(mid(H), up); circle(to(0, 0, H), "hub/2", v["hub"] / 2); f = block(); break;
             case Bore: { const double z = H + (o.on >= 0 ? h : 0); open(mid(z), up); circle(to(0, 0, z), "bd/2", r); f = add({{"type", "pocket"}, {"sketch", sketch}, {"through", true}}); break; }
             case Key: { const double z = H + (o.cell ? h : 0); open(mid(z), up); rect(to(-1, 0, z), to(1, 4.5, z)); f = cut("bh"); break; }
@@ -234,7 +238,7 @@ static std::vector<Op> shapeOps(const std::function<int(int)>& R, size_t many) {
 // Adds features with more than one solid at random positions.
 static void addSolids(std::vector<Op>& ops, const std::function<int(int)>& R) {
     for (int t = 1 + R(3); t > 0; --t) {
-        const Kind l[] = {Copy, Board, Insert, Peg, Hinge, Split}; Op o{l[R(6)], R(6), R(15), -1, R(2) > 0}; size_t at = ops.size() - (size_t)R((int)std::min<size_t>(ops.size(), 5));
+        const Kind l[] = {Copy, Board, Insert, Peg, Hinge, Split, Fasten}; Op o{l[R(7)], R(6), R(15), -1, R(2) > 0}; size_t at = ops.size() - (size_t)R((int)std::min<size_t>(ops.size(), 5));
         if (std::any_of(ops.begin(), ops.end(), [&](auto& q) { return q.kind == o.kind || (q.kind >= Peg && q.kind <= Hinge && o.kind >= Peg && o.kind <= Hinge); })) continue;
         if (o.kind == Split) at = ops.size();
         if (o.kind == Peg || o.kind == Hinge) { for (size_t i = 0; i < ops.size(); ++i) if (ops[i].kind == Hole) o.on = (int)i; if (o.on < 0) continue; at = std::max(at, (size_t)o.on + 1); }
@@ -270,6 +274,7 @@ static void setSizes(Session& s, const Sizes& v) { s.exec({{"cmd", "group.begin"
 struct State { double volume = 0; std::string errors; double place = 0; };   // place: the sum of the centers of the solids and the joints, each with its volume. It is exact to approximately 0.01 mm
 static State state(Session& s) { State r; auto z = s.wait(); for (auto& [i, e] : z->errors) r.errors += std::to_string(i) + ": " + e + "; "; for (auto& [i, b] : z->bodies) { Vec3 c; const double v = exactVolume(b.shape, &c); r.volume += v; r.place += v * (c.x + 2 * c.y + 3 * c.z); }
     const json j = s.state(); if (j.contains("joints")) for (auto& k : j["joints"]) { const json& p = k.at("at"); r.place += r.volume * (p[0].get<double>() + 2 * p[1].get<double>() + 3 * p[2].get<double>()); }
+    if (j.contains("measurements")) for (auto& k : j["measurements"]) { if (k.contains("error")) r.errors += "measurement: " + k["error"].get<std::string>() + "; "; else r.place += r.volume * k["value"].get<double>(); }
     return r; }
 // Makes the part. It gives the number of the feature that is not possible, or -1. "without" is a feature to leave out.
 static int makePart(Builder& b, const std::vector<Op>& ops, int without = -1) {
@@ -284,7 +289,7 @@ int main(int n, char** a) {
         std::mt19937 r((unsigned)seed); auto R = [&](int m) { return (int)(r() % (unsigned)m); };
         const int gear = getenv("GEARS") ? 1 + R(4) : 0; const bool round = getenv("ROUND"), bracket = getenv("BRACKET"), shapes = getenv("SHAPES"), box = R(3) == 0 && !round && !bracket && !shapes;
         auto pick = [&] { Sizes v; v["len"] = 42 + R(20); v["wid"] = 32 + R(14); v["hgt"] = 9 + R(10); v["bd"] = 5 + R(8) * 0.5; v["bh"] = 2 + R(10) * 0.5; v["kd"] = 2 + R(9) * 0.5; v["fr"] = 1 + R(5) * 0.25; v["wall"] = 1.6 + R(5) * 0.3; v["cnt"] = 2 + R(3); if (box) v["hgt"] += 12; if (gear) { v["teeth"] = 20 + R(16); v["teeth2"] = 20 + R(16); v["mod"] = 1.5 + R(4) * 0.25; v["ang"] = R(40); v["slant"] = R(50) - 25; v["hub"] = v["bd"] + 6; v["hgt"] = 4 + R(6); } if (bracket) { v["len"] = 36 + R(20); v["hgt"] = 36 + R(20); v["th"] = 4.5 + R(7) * 0.5; } if (round) { v["rad"] = 9 + R(13) * 0.5; v["hgt"] = 14 + R(12); } return v; };
-        const Sizes A = pick(); const bool middle = R(2); std::vector<Op> ops = gear ? gearOps(R) : round ? roundOps(R, (size_t)many) : bracket ? bracketOps(R, (size_t)many) : shapes ? shapeOps(R, (size_t)many) : box ? boxOps(R, (size_t)many) : randomOps(R, (size_t)many); if (!gear && !round && !bracket && !shapes && R(2)) addSolids(ops, R);
+        const Sizes A = pick(); const bool middle = R(2); std::vector<Op> ops = gear ? gearOps(R) : round ? roundOps(R, (size_t)many) : bracket ? bracketOps(R, (size_t)many) : shapes ? shapeOps(R, (size_t)many) : box ? boxOps(R, (size_t)many) : randomOps(R, (size_t)many); if (!gear && !round && !bracket && !shapes && R(2)) addSolids(ops, R); if (getenv("FASTEN") && std::none_of(ops.begin(), ops.end(), [](auto& o) { return o.kind == Fasten; })) ops.push_back({Fasten, R(6), R(15), -1, R(2) > 0});   // FASTEN=1: a screw connection in each part
         for (;;) {   // Remove the features that are not possible with the first sizes, and the features that use them.
             Session s; Builder b{s, A, middle, gear, round, bracket}; const int bad = makePart(b, ops); if (bad < 0) break; std::vector<Op> l; std::vector<int> now(ops.size(), -1);
             for (size_t i = 0; i < ops.size(); ++i) { Op o = ops[i]; if ((int)i == bad || (o.on >= 0 && now[(size_t)o.on] < 0)) continue; if (o.on >= 0) o.on = now[(size_t)o.on]; now[i] = (int)l.size(); l.push_back(o); } ops = l;
@@ -293,7 +298,8 @@ int main(int n, char** a) {
         Session s; Builder b{s, A, middle, gear, round, bracket}; makePart(b, ops); const State start = state(s);
         std::string list = "Features:"; for (size_t i = 0; i < ops.size(); ++i) list += " " + std::to_string(b.id[i]) + "/" + std::to_string(ops[i].kind);   // The number of the feature and its Kind
         auto compare = [&](const std::string& what, const State& got, const State& want) { ++changes; if (got.errors.empty() && std::fabs(got.volume - want.volume) < 1e-5 * want.volume && std::fabs(got.place - want.place) < 0.03 * want.volume) return true; ++faults; std::fflush(stdout); std::printf("FAULT seed %d, %s: volume %.4f, not %.4f, place %.4f, not %.4f. %s%s\n", seed, what.c_str(), got.volume, want.volume, got.place / want.volume, want.place / want.volume, got.errors.substr(0, 300).c_str(), list.c_str()); std::fflush(stdout); return false; };
-        auto alone = [&](int k) { return ops[(size_t)k].kind != VentRow && ops[(size_t)k].kind != Spokes && ops[(size_t)k].kind != Second && ops[(size_t)k].kind != BoltCircle && ops[(size_t)k].kind != PathCopies && ops[(size_t)k].kind != Copies && (ops[(size_t)k].kind < Copy || ops[(size_t)k].kind > Split) && std::none_of(ops.begin(), ops.end(), [&](auto& o) { return o.on == k; }); };
+        auto alone = [&](int k) { return !(ops[(size_t)k].kind == OpenTop && ops.back().kind >= Lid) && ops[(size_t)k].kind != VentRow && ops[(size_t)k].kind != Spokes && ops[(size_t)k].kind != Second && ops[(size_t)k].kind != BoltCircle && ops[(size_t)k].kind != PathCopies && ops[(size_t)k].kind != Copies && (ops[(size_t)k].kind < Copy || ops[(size_t)k].kind > Fasten) && std::none_of(ops.begin(), ops.end(), [&](auto& o) { return o.on == k; }); };
+        // A new lid on a closed solid cuts the solid, and a finished lid gives an error. Thus the opening of the box stays.
         {   // The file of the part gives the same part
             Session o; s.exec({{"cmd", "save"}, {"path", file}}); o.exec({{"cmd", "load"}, {"path", file}}); if (!compare("opened file", state(o), start)) continue;
         }
@@ -323,7 +329,7 @@ int main(int n, char** a) {
             std::vector<Op> l = ops; l.erase(l.begin() + k); for (auto& o : l) if (o.on > k) --o.on; l.push_back(ops[(size_t)k]); if (l.back().on > k) --l.back().on;
             Session f; Builder g{f, A, middle, gear, round, bracket}; if (makePart(g, l) >= 0) { ++skipped; continue; }
             int from = b.body; for (int i = 0; i <= k; ++i) from = std::max(from, b.last[(size_t)i]); const int to = std::max(from, b.last[(size_t)k + 1]);
-            s.exec({{"cmd", "group.begin"}}); for (int i = to, before = 0; i > from; before = i--) if (const json q = s.exec({{"cmd", "feature.move"}, {"feature", i}, {"before", before}}); q["ok"] != true) std::printf("MOVE %s\n", q.dump().substr(0, 200).c_str()); s.exec({{"cmd", "group.end"}});
+            s.exec({{"cmd", "group.begin"}}); for (int i = to, before = 0; i > from; before = i--) if (i == b.kept) continue; else if (const json q = s.exec({{"cmd", "feature.move"}, {"feature", i}, {"before", before}}); q["ok"] != true) std::printf("MOVE %s\n", q.dump().substr(0, 200).c_str()); s.exec({{"cmd", "group.end"}});
             const std::string name = "features " + std::to_string(from + 1) + " to " + std::to_string(to) + " at the end"; good = compare(name, state(s), state(f)); s.exec({{"cmd", "undo"}}); good = good && compare(name + ", undo", state(s), start);
         }
         for (int t = 0; t < 3 && good; ++t) {   // Two changes together, also in an opened file

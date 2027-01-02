@@ -61,6 +61,7 @@ circle: draw something round in the sketch
 rect: draw a box with four sides
 trim: cut off the extra piece of the line
 in_front: the model is behind me
+screws: attach the top plate to the bottom with screws
 screw_post: a holder for the circuit board screws
 move_faces: pull this side out a little
 measure_part: what is the distance from here to there; tell me the angle between two sides
@@ -70,6 +71,9 @@ snap_types: select which snaps are on
 apart: spread all the parts so i can see how they fit
 find_feature: search my steps for a hole
 section_type: cut out a corner so i see inside
+keep_measure: let this distance stay on the part
+measurements: show all distances that i stored
+named_views: store the angle that i look from
 surface_check: check if the surface has bumps
 complete_sketch: define the rest of the drawing for me
 size_arc_length: how long is this curve

@@ -65,7 +65,7 @@ Dictionary VrCad::exec(const Dictionary& cmd) {
     json r = session_->exec(c);
     if (!r["ok"].get<bool>()) emit_signal("command_failed", String::utf8(n.c_str()), String::utf8(r.value("error", "").c_str()));
     else {
-        if (n != "eval" && n != "mesh.get" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n.rfind("measure", 0) != 0 && n.rfind("fit.", 0) != 0 && n.rfind("thin.", 0) != 0 && n != "face_info" && n != "face_features" && n != "edge_info" && n != "feature.handle" && n != "face.handle" && n != "group.begin" && n != "group.end") dirty_ = stale_ = true;
+        if (n != "eval" && n != "mesh.get" && n != "sketch.snap" && n != "sketch.guide" && n != "save" && n.rfind("export", 0) != 0 && n != "measure" && n != "measure_between" && n.rfind("fit.", 0) != 0 && n.rfind("thin.", 0) != 0 && n != "face_info" && n != "face_features" && n != "edge_info" && n != "feature.handle" && n != "face.handle" && n != "group.begin" && n != "group.end") dirty_ = stale_ = true;
     }
     return toVariant(r);
 }

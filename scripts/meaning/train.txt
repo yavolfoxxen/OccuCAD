@@ -137,6 +137,7 @@ same_hole: another hole like the last; same hole again; repeat the hole over her
 save: save this; store the part; keep my changes; save the project; write it to the file; save it now; remember this part
 save_as: save a copy; save under another name; give the file a new name; save it as a new part; keep the old one and save a new one; save with a different name
 scale: make the part bigger; shrink the part; make it twice as big; change the size of the whole solid; half the size; make everything larger; enlarge this solid; the part is too small; reduce it by ten percent
+screws: hold the two plates together with screws; bolt the lid onto the box; screw the cover to the base; attach both solids with screws; holes through both parts for screws; join the parts with four screws; screws through all the plates; mount this plate on that one with bolts
 screw_post: standoffs for a circuit board; post with a screw hole; mounting post; pillar for a screw; boss for the cover; feet to screw the board on; mount for a raspberry pi; screw tower
 sculpture: work with clay; i want to sculpt; shape it with my hands; make a figure; make an organic form; model a face; start sculpting; freeform shape; soft shape; open the clay
 section: cut view; look inside the part; cut it open to see; show a cross section; i want to see the inside; x ray view; slice view; see the inner walls; open the model to look inside
@@ -221,6 +222,9 @@ size_arc_length: how long is the curve along its path; dimension the curved leng
 size_axis_diameter: size across the spin axis; give the full width of the turned part; double the distance to the centre line
 size_far: measure to the outside of the circle; distance to the far side of the hole; use the outer side of the round
 size_gap: measure the wall between two holes; space between the circle and the line; distance to the close side of the hole
+keep_measure: remember this distance; leave this dimension on the model; pin the measurement; store the distance in the part; let the measured line stay there; do not remove this measurement
+measurements: show me the distances that i stored; list everything i measured; open the table of distances; rename a stored distance; which distances did i pin
+named_views: remember how the model looks now; store this camera angle; go back to the view that i stored; give this angle a name; show my stored camera positions; bookmark this view
 [clay]
 clay_add: put more clay here; build it up; add some material; make more clay; grow it here; stick clay on; lay clay on top; draw with clay
 clay_coarser: make it faster; fewer details; it is too slow; lower the resolution; less detailed; bigger clay blocks; make the clay lighter for the computer; coarse clay

@@ -16,7 +16,6 @@ timeout 300 "$G" --headless --path app --import > "$O/import.log" 2>&1
 run() { local n=$1 c=0; shift; timeout "${LIMIT:-300}" "$@" > "$O/$n.log" 2>&1 || c=$?
   if [ $c != 0 ] || grep -q 'SCRIPT ERROR' "$O/$n.log"; then echo "FAILURE $n (exit code $c)"; grep -E 'FAIL|SCRIPT ERROR|faults' "$O/$n.log" | head -10; touch "$O/failed"
   else echo "OK $n: $(grep -E 'checks|faults' "$O/$n.log" | tail -1)"; fi; }
-LIMIT=900 run core_tests "$B/core_tests" &
 run cloud_tests "$R/build/cloud-host/cloud_tests" &
 run mesh_tests "$(find "$B" -name mesh_tests -type f | head -1)" 300 "$RANDOM" &
 run clay_tests "$R/build/clay-host/clay_tests" &
@@ -29,6 +28,11 @@ run "parts_$S" "$B/core_parts" "$S" 4 30 &
 run "mix_$S" "$B/core_mix" "$S" 8 &
 run "change_$S" "$B/core_change" "$S" 20 &
 wait
+# The groups of the core tests run at the same time. Each one has its own folder, because they write files.
+"$B/core_tests" --list > "$O/groups.txt"
+group() { D=$(mktemp -d); cd "$D"; timeout 600 "$1" "$2" > log 2>&1 || { echo "FAILURE core_tests, group $2 (exit code $?)"; grep FAIL log | head -5; touch "$3/failed"; }; cd /; rm -rf "$D"; }; export -f group
+tr '\n' '\0' < "$O/groups.txt" | xargs -0 -P "$(nproc)" -I{} bash -c 'group "$@"' _ "$B/core_tests" {} "$O"
+echo "Core tests: $(wc -l < "$O/groups.txt") groups"
 # The tests that simulate the hands, the controllers or the voice do not run (decision of the project owner, 2027-01-01).
 # The app tests run at the same time. Each one has its own folder for user://, because they write the same automatic file.
 rm -rf "$O/user"

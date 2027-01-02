@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The document: the version of the file, and how the core reads and writes it.
 #include "session_util.h"
+#include "measures.h"
 #include "datum.h"
 namespace vrcad {
 json areasJson(const std::vector<AreaRef>& v) { json o = json::array(); for (auto& a : v) o.push_back({{"edges", a.edges}, {"at", {a.at.x, a.at.y}}}); return o; }
@@ -109,7 +110,9 @@ static const std::set<std::string> kNew9 = {
 };
 // An old app cannot read a file with a higher version. docs/FILE_FORMAT.md, "Versions", has the list.
 static int fileVersion(const Document& d) {
-    for (auto& f : d.features) if ((f.sketch && std::any_of(f.sketch->cons.begin(), f.sketch->cons.end(), [](auto& k) { return k.type >= Con::Even || (k.type == Con::Perpendicular && k.a.pos != Edge); })) || (f.part && fileVersion(f.part->doc()) > 19)) return 20;
+    for (auto& f : d.features) if ((f.sketch && std::any_of(f.sketch->cons.begin(), f.sketch->cons.end(), [](auto& k) { return k.type >= Con::Even || (k.type == Con::Perpendicular && k.a.pos != Edge); })) || (f.part && fileVersion(f.part->doc()) > 20)) return 21;
+    if (!d.measures.empty() || !d.views.empty()) return 20;
+    for (auto& f : d.features) if (f.type == "screws" || (f.part && fileVersion(f.part->doc()) > 19)) return 20;
     for (auto& s : d.sculptures) if (s.format > 3) return 19;
     for (auto& f : d.features) if (f.part && fileVersion(f.part->doc()) > 18) return 19;
     auto needs18 = [&](const Sketch& s) {
@@ -178,6 +181,8 @@ json documentToJson(const Document& d) {
     if (!d.solids.empty()) out["solids"] = d.solids;
     if (!d.plate.empty()) out["plate"] = d.plate;
     if (!d.joints.empty()) out["joints"] = d.joints;
+    if (!d.measures.empty()) out["measures"] = d.measures;
+    if (!d.views.empty()) out["views"] = d.views;
     for (auto& s : d.sculptures) { json o = {{"id", s.id}, {"name", s.name}, {"data", *s.data}}; if (!s.color.empty()) o["color"] = s.color; if (s.hidden) o["hidden"] = true; if (s.format > 1) o["format"] = s.format; if (!s.how.empty()) o["how"] = s.how; if (!s.replaces.empty()) o["replaces"] = s.replaces; out["sculptures"].push_back(std::move(o)); }
     for (auto& p : d.pictures) { json o = {{"sketch", p.sketch}, {"data", *p.data}, {"at", {p.x, p.y, p.w, p.h, p.angle}}, {"strength", p.strength}}; if (p.hidden) o["hidden"] = true; if (p.eye > 0) o["camera"] = {p.eyeX, p.eyeY, p.eye}; if (!p.sizes.empty()) o["sizes"] = sizesOf(p); out["pictures"].push_back(std::move(o)); }
     return out;
@@ -252,7 +257,7 @@ void sculptureUse(const json& j, Sculpture& s) {
 Document documentFromJson(const json& j, int level) {
     if (level > Inserted::kMostLevels) bad("The part has too many parts in parts");
     if (j.value("format", "") != "vrcad") bad("This is not a VR CAD file");
-    if (j.at("version").get<int>() > 20) bad("The file is from a newer version of the app");
+    if (j.at("version").get<int>() > 21) bad("The file is from a newer version of the app");
     Document d; d.nextId = j.at("next");
     for (auto& v : j.at("vars")) d.vars.push_back({v.at(0), v.at(1)});
     for (auto& o : j.at("features")) {
@@ -288,6 +293,11 @@ Document documentFromJson(const json& j, int level) {
         if (!j["joints"].is_array() || j["joints"].size() > 1000) bad("The file is damaged"); std::set<int> seen;
         for (auto& x : j["joints"]) { json o = jointData(x); const int id = o["id"]; if (id < 1 || id >= d.nextId || d.find(id) || !seen.insert(id).second) bad("The file is damaged"); d.joints.push_back(std::move(o)); }
     }
+    if (j.contains("measures")) {
+        if (!j["measures"].is_array() || j["measures"].size() > 500) bad("The file is damaged"); std::set<int> seen;
+        for (auto& x : j["measures"]) { json o = measureData(x); const int id = o["id"]; if (id < 1 || id >= d.nextId || d.find(id) || !seen.insert(id).second || measureOf(d, o["name"])) bad("The file is damaged"); d.measures.push_back(std::move(o)); }
+    }
+    if (j.contains("views")) { if (!j["views"].is_array() || j["views"].size() > 100) bad("The file is damaged"); for (auto& x : j["views"]) d.views.push_back(viewData(x)); }
     if (j.contains("plate")) d.plate = platePlaces(j["plate"]);
     d.marker = j.value("marker", 0); d.show(d.visible());
     return d;

@@ -26,7 +26,7 @@ func run() -> void:
 	tool.add(near(-30, 20, 10))
 	value("distance", sqrt(60.0 * 60 + 40.0 * 40), "two corners")
 	check("X 60 mm, Y 40 mm" in part.prompt() and not "Z" in part.prompt().get_slice("For an", 0), "the parts along X and Y: " + part.prompt())
-	check(str(part.suggestions()) == str(["make_variable"]) and tool.result()["lines"].size() == 3, "the hand panel has Make variable")
+	check(str(part.suggestions()) == str(["keep_measure", "make_variable"]) and tool.result()["lines"].size() == 3, "the hand panel has Make variable")
 	# A third point gives an angle.
 	tool.add(near(30, 20, 10))
 	value("angle", rad_to_deg(atan(40.0 / 60.0)), "three points")
@@ -41,7 +41,7 @@ func run() -> void:
 	check(side.get("kind") == "face", "the side: %s" % side)
 	tool.add(side)
 	value("distance", 30.0, "a point and a face")
-	check("plane of the face" in part.prompt(), "the text tells it: " + part.prompt())
+	check("Shortest distance" in part.prompt(), "the text tells it: " + part.prompt())
 	# A point of the surface
 	tool.next("")
 	tool.turn()

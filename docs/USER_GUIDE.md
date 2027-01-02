@@ -137,7 +137,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 |---|---|
 | New sketch | Select a plane or a flat face |
 | Add | Pad, Revolve, Sweep, Helix, Loft. In "Pad": Pad, Thin wall, Rib. In "Sweep": Sweep, Pipe, Wrap |
-| Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern. In "Hole": Hole, Same hole |
+| Cut | Pocket, Hole, Revolve cut, Sweep cut. In "Pocket": Pocket, Fill with pattern. In "Hole": Hole, Same hole, Screw connection |
 | Solid | Box, Cylinder, Sphere, Cone, More. In "More": Ring, Insert part, Mesh, Sculpture, Gear, Bolt and nut |
 | Edges | Fillet, Thread, Chamfer, Faces, Draft. In "Faces": Shell, Lid, Move faces, Printed hinge, Remove faces, Screw post |
 | Combine | Join, Split solid, Subtract, Hide solid, Move, Solids, Keep common, Print. In "Move": Move solid, Scale, Put on solid, Joint. In "Print": Print side, Final part, Weight, Print plate, Support faces, Pins, Examine fit, Find thin walls |
@@ -285,7 +285,14 @@ To measure between points:
 4. For an angle, set a third point. The angle is at the second point.
 5. Push A to start again, or B to stop.
 
-The distance from a point to a flat face goes to the plane of the face, also outside of the face. After a change of the part, set the ends again.
+To keep a measurement:
+
+1. Set the two or three ends. Push "Keep" on the hand panel. You can also say "keep measurement".
+2. The line and the value stay in the model. They change when the part changes.
+3. Push "Measurements" on the hand panel for the table. Push a name to change it. Push the type to change the value, for example from the shortest to the longest distance.
+4. To use the measurement in a size, type its name, or push it on the number pad. A variable cannot use it.
+
+If a later feature changes a measurement that it also uses, this feature has no effect and shows an error. To see the model without the lines, push "Hide all" in the table.
 
 To measure faces and edges without a tool:
 
@@ -355,6 +362,17 @@ Print the two solids together in one file, and do not move them apart.
 4. In the table, "Holes" changes from a thread to a heat-set insert or a nut. "Foot" makes the posts wider at the bottom, so that they are stronger.
 
 One dimension in the sketch moves all posts.
+
+## Screw solids together
+
+"Screw connection" makes the holes in all solids in one step.
+
+1. Put the solids together. Then open the wheel. Select "Cut", "Hole", then "Screw connection". You can also say "screw together".
+2. Point to the face where the heads of the screws are. Move the thumbstick right for a screw at each corner. Pull the trigger.
+3. The table shows the screw and its length. Push "Head" or "End" for the next type. The end can be a thread, a heat-set insert or a nut.
+4. To see the screws, set "Show the screws" to "Yes". The files for the printer do not have them.
+
+If a solid changes, the holes and the length of the screw change too. The app uses the two nearest solids. To use a different one, push "First solid" or "Last solid".
 
 ## Make storage boxes on a grid
 
@@ -504,6 +522,15 @@ For more functions, open the wheel and select "Combine", then "Solids". Each row
 - "Delete" deletes the solid. The other solids do not change. Usually, its features also go away, but its first sketch stays. If a different solid needs these features, they stay, and the history gets the row "Delete solid". Delete this row to get the solid back.
 
 A hidden solid does not stop the pointer. Its features continue to operate. Before an export, the app asks if the file must contain it. The part file keeps the name, the color, the material and the hidden solids. The files 3MF, GLB and STEP also contain the colors.
+
+## Keep a view
+
+1. Turn the model. Hide solids, or start "Section view" or "Apart", if necessary.
+2. Open the wheel. Select "Data", "View", "Examine", then "Views". You can also say "views".
+3. Push "Keep this view" and type a name.
+4. To see the view again, open the table and push its name. The model turns in front of you, also if you lie down.
+
+The part file contains the views. If a view hides or shows solids, X shows them as they were.
 
 ## Look from the front, the top or a corner
 

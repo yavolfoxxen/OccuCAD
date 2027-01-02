@@ -9,6 +9,10 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
 - "Tangent circle", "Tangent arc" and "Tangent line" draw a curve that touches two or three curves (#600). They are in "Circle", "More circles", together with the circle through three points. No person tested this in a headset.
 - "Free pull" moves elements that have a size, and the size gets the new value (#601). The automatic sizes of "Complete sketch" always do this. No person tested this in a headset.
 - "All sizes" shows the sizes of a sketch in one table, and changes many of them in one step (#597). No person tested this in a headset.
+- New tool "Screw connection" (#615): screws two or more solids together. One step makes the holes in all solids and finds the length of the screw. The end is a thread, a heat-set insert or a nut. The table can show the screws. Say "screw together". No person tested this in a headset.
+- "Keep" in "Measure" keeps a measurement in the part. Its line and value change with the part. The table "Measurements" has the names, the types of value, "Hide" and "Delete". A size can use the name (#633). No person tested this in a headset.
+- "Measure" also shows the longest distance, measures to round faces, and sets points on sculptures (#633). No person tested this in a headset.
+- "Views" in "View", "Examine" keeps views with a name: the direction, the hidden solids, the cut and the solids of "Apart" (#635). No person tested this in a headset.
 
 ## 0.30.0 (2027-01-02)
 

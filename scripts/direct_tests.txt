@@ -41,6 +41,7 @@ tests/pull_release_test
 tests/lesson_test
 tests/hole_places_test
 tests/post_tool_test
+tests/screw_tool_test
 tests/same_hole_test
 tests/autosave_retry_test
 tests/recover_parts_test
@@ -50,6 +51,7 @@ tests/slow_save_test
 tests/upload_test
 tests/servers_test
 tests/measure_tool_test
+tests/kept_test
 tests/model_lines_test
 tests/datum_tool_test
 tests/strength_test

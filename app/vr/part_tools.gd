@@ -5,7 +5,7 @@ extends RefCounted
 
 ## Steps of each command. A step with "?" at the end takes many elements.
 const STEPS := {
-	"pad": ["sketch", "pull"], "pocket": ["sketch", "pull"], "hole": ["points", "diameter", "pull"], "same_hole": ["points"], "screw_post": ["points", "height"],
+	"pad": ["sketch", "pull"], "pocket": ["sketch", "pull"], "hole": ["points", "diameter", "pull"], "same_hole": ["points"], "screw_post": ["points", "height"], "screws": ["points"],
 	"revolve": ["sketch", "line", "angle"], "groove": ["sketch", "line", "angle"],
 	"sweep": ["sketch", "path"], "sweep_cut": ["sketch", "path"], "loft": ["sketches?"], "edit_sections": ["sketches?"], "edit_path": ["path"],
 	"box": ["at", "x", "y", "z"], "cylinder": ["at", "radius", "height"], "sphere": ["at", "radius"],
@@ -32,7 +32,7 @@ const STEPS := {
 ## The names of the tools that only a table starts
 const TITLES := {"edit_corner": "Select corner", "edit_plane": "Select plane", "edit_axis": "Select axis"}
 ## These tools can put one point, a point at each corner or points on a circle on a flat face.
-const HOLES := ["hole", "same_hole", "screw_post"]
+const HOLES := ["hole", "same_hole", "screw_post", "screws"]
 ## These tools can use only some of the areas between the lines of a sketch.
 const AREA_TOOLS := ["pad", "pocket", "revolve", "groove", "sweep", "sweep_cut", "helix", "fill_pattern", "wrap"]
 ## These tools can also use a plane on a round face, across a line, or in the middle of two faces.
