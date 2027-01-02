@@ -20,7 +20,7 @@ const STEPS := {
 	"mirror3d": ["plane"], "polar3d": ["axis", "count", "angle"], "linear3d": ["axis", "count", "step"], "path3d": ["path", "count"], "points3d": ["places", "base"],
 	"move_solid": ["from", "to"], "place": ["own", "other", "place?"], "split": ["body", "knife"], "lid": ["rim"], "pins": ["pin"], "scale": ["body", "factor"], "edit_corner": ["corner"], "copy_solid": ["from", "to"], "new_sketch": ["plane"],
 	"change_plane": ["sketch_any", "plane"], "copy_sketch": ["sketch_any", "plane"], "wall": ["sketch_any", "thin", "pull"], "rib": ["sketch_any", "thickness"],
-	"pipe": ["way", "diameter", "bend", "wall"], "edit_points": ["way"],
+	"pipe": ["way", "diameter", "bend", "wall"], "edit_points": ["way"], "leave_out": ["copies"],
 	"wrap": ["sketch", "wrapped", "height"],
 	"printed_hinge": ["hinge_edge"],
 	"fill_pattern": ["filled", "size", "wall", "border", "fill"],
@@ -50,6 +50,7 @@ const HOW := {
 	"fill": "Pull the trigger to accept. Push the thumbstick in to type a depth.",
 	"way": "Pull the trigger at each point. Pull a point to move it. Hold A for a straight direction.",
 	"points": "Point to a flat face, or select a sketch with points or circles. Each one becomes a hole.",
+	"copies": "Point to a copy and pull the trigger to leave it out. Do this again to bring it back. Push A to end.",
 	"places": "Select a sketch with points or circles. Each one gets a copy.",
 	"base": "Select the point of the first shape. For the pink point, push A.",
 	"pull": "Pull to the length. Pull the trigger to accept. Push the thumbstick in to type a value.",
@@ -75,6 +76,7 @@ const FACES := {"shell": "Select the faces to open. Then push A.", "draft": "Sel
 	"thread": "Select a cylinder or a round hole. Then push A.", "remove_faces": "Select one face of each hole, letter or thread, or all faces of a round edge. Then push A.",
 	"move_faces": "Select flat faces, or round faces for a new radius. Then push A."}
 const CHAMFERS := ["One size", "Two sizes", "Size and angle"]
+const FILLETS := ["One radius", "Two radii"]
 ## Coarse ISO threads: outer diameter and pitch in mm.
 const THREADS := [[2.0, 0.4], [2.5, 0.45], [3.0, 0.5], [4.0, 0.7], [5.0, 0.8], [6.0, 1.0], [8.0, 1.25], [10.0, 1.5], [12.0, 1.75], [14.0, 2.0], [16.0, 2.0],
 	[18.0, 2.5], [20.0, 2.5], [22.0, 2.5], [24.0, 3.0], [27.0, 3.0], [30.0, 3.5]]

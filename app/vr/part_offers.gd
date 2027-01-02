@@ -87,6 +87,10 @@ func can(t: String) -> bool:
 			return part.want() == "pull" and part.tool in ["pad", "pocket", "wall"] or part.tool == "select" and ui._feature(part.target()).get("type") in ["pad", "pocket"]
 		"edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points", "edit_refs":
 			return part.selected_feature() != 0 and part.EDITS.get(ui._feature(part.selected_feature()).get("type")) == t
+		"leave_out":
+			return part.target() != 0 and ui._feature(part.target()).get("type") in part.copies.TYPES
+		"second_row":
+			return part.target() != 0 and ui._feature(part.target()).get("type") == "linear"
 		"smooth_edges", "same_edges":
 			return part._edges_of_list().size() > 0
 		"edit_body":
@@ -170,7 +174,7 @@ func suggestions() -> Array[String]:
 	if ui._feature(part.selected_feature()).get("type") == "mesh":
 		out.push_front("edit_mesh")
 	if part.selected_feature() != 0:   # The user points to the item that is wrong, and changes the feature that made it.
-		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points", "edit_refs", "edit_sketch", "areas", "copy_feature", "hide_feature", "delete", "taper"])
+		out.append_array(["edit_feature", "edit_edges", "edit_faces", "edit_sections", "edit_path", "edit_points", "edit_refs", "leave_out", "second_row", "edit_sketch", "areas", "copy_feature", "hide_feature", "delete", "taper"])
 	elif part.sel.size() > 1:
 		out.append("copy_feature")
 	var solids: int = part.selected_solids().size()

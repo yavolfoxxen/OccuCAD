@@ -16,6 +16,9 @@ The newest version is first. Yavi tests the versions from 0.13.0 in a headset. V
   - "Pose" moves all clay without the mask. "Bend clay", "Twist all", "Taper clay" and "Stretch clay" change all of the clay (#653, #654).
   - "Divide clay" and "Shell from the mask" make a new sculpture (#655, #656).
   - More shapes for the tip, and a smaller or softer mask (#657, #658).
+- "Fillet" with two radii: the radius changes smoothly from one end of the edge to the other end (#617). Push the purple key "Type", or say "fillet two by five". No person tested this in a headset.
+- "Line pattern" with a second direction for rows and columns (#614). Say "rows and columns", or use the table of the pattern. The table also has copies on two sides, and the full length as the size.
+- "Leave out copies" removes single copies of a line, round or path pattern, or brings them back. Point to a copy and pull the trigger. No person tested this in a headset.
 
 ## 0.29.0 (2027-01-02)
 

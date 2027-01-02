@@ -157,7 +157,7 @@ func t_hole() -> void:
 
 
 func t_edges() -> void:
-	for k: Array in [["fillet", ["2"], {"radius": "2"}], ["chamfer", ["1", "2"], {"radius": "1", "radius2": "2"}], ["chamfer", ["1", ["angle", "30"]], {"radius": "1", "angle": "30"}]]:
+	for k: Array in [["fillet", ["2"], {"radius": "2"}], ["fillet", ["1", "2"], {"radius": "1", "radius2": "2"}], ["chamfer", ["1", "2"], {"radius": "1", "radius2": "2"}], ["chamfer", ["1", ["angle", "30"]], {"radius": "1", "angle": "30"}]]:
 		s.part.action(k[0])
 		s.part.picks.append({"kind": "edge", "body": base, "n": 1, "p": Vector3.ZERO})
 		s.part.next()

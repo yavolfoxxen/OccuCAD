@@ -15,6 +15,8 @@ join: combine these two solids; glue these parts together; make them one piece
 subtract: take this solid away from the other; use this one to cut the other one
 polar3d: copy it in a circle; place six of them around the center
 linear3d: repeat it in a row; five of these side by side
+leave_out: this one copy should not be there; skip that instance
+second_row: make a matrix with rows; repeat the pattern in the other direction too
 mirror3d: flip it to the other side; mirror it; make the same on the opposite side
 pad: pull the shape up; stretch this out ten millimeters; give the drawing some thickness
 pocket: push the shape into the part; sink this drawing into the block

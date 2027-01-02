@@ -18,7 +18,7 @@ const WORDS := {
 ## Different words for a tool
 const OTHER := {"pocket": {"pull": "depth"}, "hole": {"pull": "depth"}, "chamfer": {"radius": "size"}}
 ## Values that are not a step. The user can say them only with their name. Each item: field of the feature, word.
-const MORE := {"pad": [["taper", "angle"]], "pocket": [["taper", "angle"]], "chamfer": [["radius2", "size"], ["angle", "angle"]]}
+const MORE := {"pad": [["taper", "angle"]], "pocket": [["taper", "angle"]], "fillet": [["radius2", "radius"]], "chamfer": [["radius2", "size"], ["angle", "angle"]]}
 ## These values are not lengths.
 const PLAIN := ["angle", "tilt", "taper", "turns", "count", "teeth"]
 ## The words for the sizes of a finished feature, in the usual sequence. The other sizes are only in the table.

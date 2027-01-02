@@ -242,7 +242,7 @@ const std::vector<SizeRule>& sizeRules() {
         {{"circle"}, {{"diameter", ""}, {"radius", " * 2"}}, {}, {}},
         {{"hole"}, {{"diameter", ""}, {"radius", " * 2"}}, {"depth"}, {}},
         {{"pad", "pocket", "screw_post"}, {{"height", ""}, {"depth", ""}, {"length", ""}}, {}, {}},
-        {{"fillet"}, {{"radius", ""}, {"size", ""}}, {}, {}},
+        {{"fillet"}, {{"radius", ""}, {"size", ""}}, {"radius"}, {}},
         {{"shell", "rib"}, {{"thickness", ""}}, {}, {}},
         {{"thread"}, {{"pitch", ""}}, {}, {}},
         {{"helix"}, {{"pitch", ""}}, {"turns"}, {}},

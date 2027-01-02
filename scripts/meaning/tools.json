@@ -1648,6 +1648,14 @@
     "move joints"
    ]
   },
+  "leave_out": {
+   "about": "Removes single copies of a pattern, or brings them back.",
+   "phrases": [
+    "leave out copies",
+    "skip copies",
+    "remove copies"
+   ]
+  },
   "lessons": {
    "about": "Opens the list of the short lessons.",
    "phrases": [
@@ -2178,6 +2186,14 @@
     "sculpt",
     "new sculpture",
     "make a sculpture"
+   ]
+  },
+  "second_row": {
+   "about": "Adds a second direction to a line pattern, for rows and columns.",
+   "phrases": [
+    "second direction",
+    "rows and columns",
+    "grid pattern"
    ]
   },
   "section": {

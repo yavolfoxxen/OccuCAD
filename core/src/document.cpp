@@ -112,7 +112,8 @@ static int fileVersion(const Document& d) {
     auto needs18 = [&](const Sketch& s) {
         return std::any_of(s.geos.begin(), s.geos.end(), [&](auto& g) { return g.extBody && isDatum(d, g.extBody); }) || std::any_of(s.cons.begin(), s.cons.end(), [](auto& k) { return k.type >= Con::Gap; });
     };
-    for (auto& f : d.features) if ((f.sketch && needs18(*f.sketch)) || (f.part && fileVersion(f.part->doc()) > 17)) return 18;
+    auto rows = [](const Feature& f) { return f.p.contains("skip") || (f.type == "fillet" && f.p.contains("radius2")) || (f.type == "linear" && (f.p.contains("count2") || f.p.contains("full") || f.p.contains("both"))); };
+    for (auto& f : d.features) if ((f.sketch && needs18(*f.sketch)) || rows(f) || (f.part && fileVersion(f.part->doc()) > 17)) return 18;
     if (!frames(d).empty()) return 17;
     for (auto& f : d.features) if (f.type == "datum" || (f.part && fileVersion(f.part->doc()) > 16)) return 17;
     for (auto& f : d.features) if (f.type == "remove" || (f.part && fileVersion(f.part->doc()) > 15)) return 16;

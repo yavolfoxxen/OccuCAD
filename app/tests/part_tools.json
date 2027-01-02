@@ -260,6 +260,10 @@
 			"{body2: 2, body: 1, id: 8, name: Boolean 1, op: add, suppressed: false, type: boolean}"
 		]
 	},
+	"leave_out": {
+		"asked": [],
+		"features": []
+	},
 	"lid": {
 		"asked": [],
 		"features": [

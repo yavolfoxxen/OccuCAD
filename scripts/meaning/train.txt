@@ -74,6 +74,8 @@ lessons: show me how to do it; start the tutorial; i want to learn; training for
 lid: make a lid; top for the box; box needs a top; close the container; cap for this box; make a cover that fits; snap on lid; cut the top off as a lid; a cover for the case
 line: draw a line; straight line; connect two points with a line; draw lines; line from here to there; start a line; draw straight edges; draw a stroke
 linear3d: make a row of these; copy it ten times in a line; many copies next to each other; array in one direction; equal spacing in a line; repeat along this edge; pattern in a straight line; several in a row
+leave_out: take one of the copies away; do not make this copy; i do not want that hole in the pattern; delete a single instance; suppress this instance; hide one of the repeated holes; bring the missing copy back; drop this copy from the array
+second_row: make more rows of it; repeat it in two directions; a grid of holes; array with columns; fill a rectangle with copies; add another direction to the pattern; also repeat it to the back; rows across and down; matrix of copies
 lock: fix this point; do not let this point move; pin the point down; hold it in place; keep this point here; freeze the point; anchor the point
 lock_view: stop the model from moving; keep the model still; freeze the view; do not turn the model; hold the model here; fix the view
 loft: blend between two shapes; connect two sketches with a solid; go from a square to a circle; shape between the two drawings; smooth change from one profile to another; join the two profiles; transition shape

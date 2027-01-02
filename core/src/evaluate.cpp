@@ -2,6 +2,7 @@
 // Calculates the solids from the features of the document.
 #include "keep_data.h"
 #include "track.h"
+#include <BRepBndLib.hxx>
 #include "datum.h"
 #include <optional>
 #include "session_util.h"
@@ -65,9 +66,11 @@ static const char* const kUses[] = {
     "plane_body",
     "plane_body2",
     "axis_body",
+    "axis2_body",
     "follows",
     "datum",
     "axis_datum",
+    "axis2_datum",
     "to_datum",
     "to_datum2",
 };
@@ -285,6 +288,16 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
             ChamferSize z; z.first = r; z.flip = flag(p, "flip"); if (p.contains("angle")) { z.angle = value(p, "angle", vars); if (z.angle == 0) bad("The angle must be from 1 to 179 degrees"); } else z.second = value(p, "radius2", vars);
             std::vector<Vec3> sides; if (p.contains("now") && p["now"].contains("sides")) for (auto& q : p["now"]["sides"]) sides.push_back(movedDir({q.at(0), q.at(1), q.at(2)}, refMove(p, "sides", b, s.moves)));
             s.bodies[b] = chamfer(s.bodies.at(b), e, z, sides); json l = json::array(); for (auto& q : sides) l.push_back({q.x, q.y, q.z}); s.now["sides"] = l;
+        } else if (f.type == "fillet" && p.contains("radius2")) {   // "sides" has the direction from the first radius to the second one at each edge.
+            const double q = value(p, "radius2", vars); const TopoDS_Shape solid = s.bodies.at(b);
+            std::vector<Vec3> sides; if (p.contains("now") && p["now"].contains("sides")) for (auto& x : p["now"]["sides"]) sides.push_back(movedDir({x.at(0), x.at(1), x.at(2)}, refMove(p, "sides", b, s.moves)));
+            auto make = [&](double x) { return fillet(solid, e, x, q * x / r, flag(p, "flip"), sides); };
+            try { s.bodies[b] = make(r); }
+            catch (const KernelError& t) {
+                if (r <= 0 || q <= 0 || t.text.find(". Use a smaller") == std::string::npos) throw; const double most = largestSize(r, 1.5, make); if (most <= 0) throw;
+                char w[110]; std::snprintf(w, sizeof w, ". The largest radii that work are approximately %g mm and %g mm", most, q * most / r); bad(t.text.substr(0, t.text.find(". Use a smaller")) + w);
+            }
+            json l = json::array(); for (auto& x : sides) l.push_back({x.x, x.y, x.z}); s.now["sides"] = l;
         } else {
             const TopoDS_Shape solid = s.bodies.at(b); auto make = [&](double x) { return f.type == "fillet" ? fillet(solid, e, x) : chamfer(solid, e, x); };
             try { s.bodies[b] = make(r); }
@@ -435,7 +448,7 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
         }
         if (src.empty()) { int b = bodyOf("body"); tools.push_back({{s.bodies.at(b)}, '+', b}); }
         for (auto& k : tools) if (!s.bodies.count(k.body)) bad("The body does not exist");
-        std::vector<gp_Trsf> ts;
+        std::vector<RowPlace> ts; auto put = [&](const gp_Trsf& t) { ts.push_back({(int)ts.size() + 1, 0, t}); };
         if (f.type == "mirror") {
             gp_Ax2 a = (num(p, "plane_sketch") ? plane("plane_sketch") : basePlane(text(p, "plane", "YZ"))).Ax2();
             if (p.contains("plane_sig")) {   // The plane follows a flat face.
@@ -443,26 +456,27 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
                 const FaceInfo q = faceInfo(s.bodies.at(b), i); if (!q.planar) bad("Select a flat face"); a = gp_Ax2(gp_Pnt(q.origin.x, q.origin.y, q.origin.z), gp_Dir(q.normal.x, q.normal.y, q.normal.z));
                 if (p.contains("plane_sig2")) a.Translate(toMiddle(s.bodies, p, "plane_sig2", "plane_body2", s.now, s.moves, gp_Ax3(a)));
             }
-            gp_Trsf t; t.SetMirror(a); ts.push_back(t);
+            gp_Trsf t; t.SetMirror(a); put(t);
         } else if (f.type == "point_pattern") {   // One copy at each point. The first shape is at the point "base".
             const Sketch& k = sk("sketch"); const gp_Ax3& a = plane("sketch"); auto* from = k.geo(num(p, "base")); if (!from || !givesPoint(*from)) bad("The point of the first shape is lost");
             std::vector<V2> at{from->at(Center)};
             for (auto& g : k.geos) if (givesPoint(g)) {
                 const V2 q = g.at(Center); if (std::any_of(at.begin(), at.end(), [&](V2 o) { return std::hypot(o.x - q.x, o.y - q.y) < 1e-6; })) continue;   // For example a point at the center of a circle
-                at.push_back(q); gp_Trsf t; t.SetTranslation(gp_Vec(a.XDirection()) * (q.x - at[0].x) + gp_Vec(a.YDirection()) * (q.y - at[0].y)); ts.push_back(t);
+                at.push_back(q); gp_Trsf t; t.SetTranslation(gp_Vec(a.XDirection()) * (q.x - at[0].x) + gp_Vec(a.YDirection()) * (q.y - at[0].y)); put(t);
             }
             if (ts.empty()) bad("The sketch must have two points or more"); if (ts.size() >= 500) bad("The sketch must have 500 points or less");
         } else {
-            std::string ax = text(p, "axis", f.type == "polar" ? "Z" : "X");
-            gp_Ax1 line(gp_Pnt(0, 0, 0), ax == "Y" ? gp_Dir(0, 1, 0) : ax == "Z" ? gp_Dir(0, 0, 1) : gp_Dir(1, 0, 0));
-            if (p.contains("axis_sig")) {   // The axis follows an edge or a round face.
-                const int b = bodyOf("axis_body"); const bool face = flag(p, "axis_is_face");
-                const Vec3 old = movedSig(sig(refs(p, "axis_sig")), refMove(p, "axis_sig", b, s.moves)).dir;
-                int i = faceOf(s.bodies.at(b), p, "axis_sig", s.now, b, s.moves, face); if (!i && face) i = sameTube(s.bodies.at(b), p, "axis_sig", s.now, b, s.moves, false); if (!i) bad(face ? "The face of the axis is lost" : "The edge of the axis is lost");
+            auto lineOf = [&](const std::string& k) {   // k: "axis" or "axis2"
+                const std::string ax = text(p, k.c_str(), f.type == "polar" ? "Z" : "X"), at = k + "_sig", on = k + "_body";
+                gp_Ax1 line(gp_Pnt(0, 0, 0), ax == "Y" ? gp_Dir(0, 1, 0) : ax == "Z" ? gp_Dir(0, 0, 1) : gp_Dir(1, 0, 0)); if (const std::string q = k + "_datum"; num(p, q.c_str())) return datum(q.c_str(), 1).Axis(); if (!p.contains(at)) return line;
+                const int b = bodyOf(on.c_str()); const bool face = flag(p, (k + "_is_face").c_str());   // The axis follows an edge or a round face.
+                const Vec3 old = movedSig(sig(refs(p, at.c_str())), refMove(p, at.c_str(), b, s.moves)).dir;
+                int i = faceOf(s.bodies.at(b), p, at.c_str(), s.now, b, s.moves, face); if (!i && face) i = sameTube(s.bodies.at(b), p, at.c_str(), s.now, b, s.moves, false); if (!i) bad(face ? "The face of the axis is lost" : "The edge of the axis is lost");
                 if (!axisOf(s.bodies.at(b), face ? Item{i, 0} : Item{0, i}, line)) bad("Select a straight edge, a round edge or a round face");
                 if (gp_Vec(old.x, old.y, old.z).Dot(gp_Vec(line.Direction())) < 0) line.Reverse();   // The copies stay on the same side.
-            }
-            if (num(p, "axis_datum")) line = datum("axis_datum", 1).Axis();
+                return line;
+            };
+            const gp_Ax1 line = lineOf("axis");
             const gp_Dir dir = line.Direction();
             double cv = value(p, "count", vars);
             if (cv < 2 || cv > 500) bad("The count must be from 2 to 500");
@@ -471,16 +485,33 @@ void Evaluator::apply(const Document& d, const Feature& f, const std::map<std::s
                 TopoDS_Compound from; BRep_Builder k; k.MakeCompound(from); for (auto& m : tools) for (auto& q : m.shapes) k.Add(from, q);
                 double step = p.contains("step") ? value(p, "step", vars) : 0; if (p.contains("step") && !(step > 1e-6)) bad("The step must be more than zero");
                 const TopoDS_Shape* tube = pipeOf(); const bool edges = p.contains("path_sigs") || tube; const gp_Dir up = edges ? gp_Dir(0, 0, 1) : gp_Dir(plane("path").Direction());
-                ts = alongPath(tube ? *tube : edges ? pathOf(p, s) : sketchWire(sk("path"), plane("path")), edges ? nullptr : &up, from, n, step, !flag(p, "keep_direction"), flag(p, "reversed"));
+                for (auto& t : alongPath(tube ? *tube : edges ? pathOf(p, s) : sketchWire(sk("path"), plane("path")), edges ? nullptr : &up, from, n, step, !flag(p, "keep_direction"), flag(p, "reversed"))) put(t);
             }
-            double total = f.type == "polar" ? value(p, "angle", vars, "360") : 0, step = f.type == "linear" ? value(p, "step", vars) : 0;
-            double da = total / (std::fabs(std::fabs(total) - 360) < 1e-9 ? n : n - 1) * kPi / 180;
-            if (f.type != "path_pattern") for (int i = 1; i < n; ++i) { gp_Trsf t; if (f.type == "polar") t.SetRotation(line, da * i); else t.SetTranslation(gp_Vec(dir) * (step * i)); ts.push_back(t); }
+            if (f.type == "polar") {
+                const double total = value(p, "angle", vars, "360"), da = total / (std::fabs(std::fabs(total) - 360) < 1e-9 ? n : n - 1) * kPi / 180;
+                for (int i = 1; i < n; ++i) { gp_Trsf t; t.SetRotation(line, da * i); put(t); }
+            }
+            if (f.type == "linear") {
+                CopyRow a{dir, n, value(p, "step", vars), flag(p, "both"), flag(p, "full")}, b{dir};
+                if (p.contains("count2")) {
+                    const double c = value(p, "count2", vars); if (c < 2 || n * std::lround(c) > 500) bad("The count must be from 2 to 500 for the two directions together");
+                    b = {p.contains("axis2") || p.contains("axis2_sig") || p.contains("axis2_datum") ? lineOf("axis2").Direction() : rightAngle(dir), (int)std::lround(c), value(p, "step2", vars), flag(p, "both2"), flag(p, "full")};
+                    if (dir.IsParallel(b.dir, 1e-3)) bad("The two directions are parallel. Select a different second direction");
+                }
+                ts = rowPlaces(a, b);
+            }
+        }
+        {   // The user can leave out copies. Their numbers stay the same if the count changes.
+            std::set<std::pair<int, int>> out; if (p.contains("skip")) for (auto& q : p["skip"]) out.emplace(q.at(0).get<int>(), q.at(1).get<int>());
+            Bnd_Box all; for (auto& k : tools) { Bnd_Box one, on; for (auto& q : k.shapes) BRepBndLib::Add(q, one, false); BRepBndLib::Add(s.bodies.at(k.body), on, false); if (k.op == '-' && !one.IsOut(on)) { double u[6], v[6]; one.Get(u[0], u[1], u[2], u[3], u[4], u[5]); on.Get(v[0], v[1], v[2], v[3], v[4], v[5]); one.SetVoid(); one.Update(std::max(u[0], v[0]), std::max(u[1], v[1]), std::max(u[2], v[2]), std::min(u[3], v[3]), std::min(u[4], v[4]), std::min(u[5], v[5])); } all.Add(one); }   // A cut through all is much longer than the solid.
+            gp_Pnt mid; if (!all.IsVoid()) { const gp_Pnt a = all.CornerMin(), b = all.CornerMax(); mid = gp_Pnt((a.XYZ() + b.XYZ()) / 2); }
+            auto& places = s.copies[f.id]; for (auto& q : ts) places.push_back({q.i, q.j, mid.Transformed(q.t), out.count({q.i, q.j}) > 0, text(p, "op") == "new" ? f.id : tools[0].body});
+            std::erase_if(ts, [&](auto& q) { return out.count({q.i, q.j}) > 0; }); if (ts.empty()) bad("All copies are left out. Keep one copy or more");
         }
         std::vector<Tool> made; const bool separate = text(p, "op") == "new"; TopoDS_Shape one;
         for (auto& k : tools) {
             TopoDS_Compound c; BRep_Builder bb; bb.MakeCompound(c); Tool out{{}, k.op, k.body};
-            for (auto& t : ts) for (auto& q : k.shapes) { TopoDS_Shape m = BRepBuilderAPI_Transform(q, t, true).Shape(); bb.Add(c, m); out.shapes.push_back(m); }
+            for (auto& t : ts) for (auto& q : k.shapes) { TopoDS_Shape m = BRepBuilderAPI_Transform(q, t.t, true).Shape(); bb.Add(c, m); out.shapes.push_back(m); }
             if (separate) {
                 if (k.op == '+' && out.shapes.size() == 1 && one.IsNull()) one = out.shapes[0];
                 else if (k.op == '+') {   // Copies that touch become one solid. Other copies stay separate pieces of this body.
@@ -836,7 +867,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
                 Step before = cur; Stop stop(newer, limits); StopScope scope(stop); const auto t1 = std::chrono::steady_clock::now();
                 KeepData keep(before.bodies);
                 try { apply(d, f, vars, cur, planes, solved); }
-                catch (const KernelError& e) { auto cuts = std::move(cur.cuts); cur = before; cur.error = e.text; if (f.type == "lid") cur.cuts = std::move(cuts); }
+                catch (const KernelError& e) { auto cuts = std::move(cur.cuts); auto copies = std::move(cur.copies); cur = before; cur.error = e.text; cur.copies = std::move(copies); if (f.type == "lid") cur.cuts = std::move(cuts); }
                 catch (const std::exception&) { cur = before; cur.error = "The feature data is not correct"; }
                 catch (...) { cur = before; cur.error = "The feature did not work"; }
                 if (const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count(); ms > r.slowestMs) { r.slowestMs = ms; r.slowest = f.id; }
@@ -865,7 +896,7 @@ Result Evaluator::run(const Document& d, const std::atomic<uint64_t>* newest, ui
         }
         if (f.type == "scale" && cur.now.contains("stretch")) { auto& q = r.stretched[f.id]; for (size_t i = 0; i < 6; ++i) q[i] = cur.now["stretch"][i]; }
         if ((f.type == "split" || (f.type == "lid" && f.p.contains("distance"))) && cur.error.empty() && cur.bodies.count(f.id)) { const int b = num(f.p, "body"); r.partOf[f.id] = b ? b : num(cur.now, "body"); }
-        r.cuts = cur.cuts; r.steps.push_back({f.id, cur.bodies}); r.moves.push_back(cur.moves);
+        r.cuts = cur.cuts; r.copies = cur.copies; r.steps.push_back({f.id, cur.bodies}); r.moves.push_back(cur.moves);
         ++n;
     }
     // The steps after the marker stay correct if no step before them changed. The same is true if a newer document stopped this run.

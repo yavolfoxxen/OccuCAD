@@ -60,13 +60,14 @@ static func changed(ui: Variant, part: Variant, h: Dictionary) -> Dictionary:
 	var split: bool = f.get("type", "") == "split"
 	match str(h["kind"]):
 		"datum":
-			return {"axis_datum": h["id"]} if h["datum"] == "axis" else {"plane_sketch": h["id"]}.merged({"distance": "0"} if split else {})
+			return {"axis2_datum" if part.data.has("second") else "axis_datum": h["id"]} if h["datum"] == "axis" else {"plane_sketch": h["id"]}.merged({"distance": "0"} if split else {})
 		"axis":
-			return {"axis": h["axis"]}
+			return {"axis2" if part.data.has("second") else "axis": h["axis"]}
 		"plane":
 			return {"plane": h["plane"]}.merged({"distance": "0"} if split else {})
 		_ when part.want() == "axis":
-			return {"axis_body": h["body"], "axis_" + str(h["kind"]): h["n"]}
+			var k := "axis2_" if part.data.has("second") else "axis_"
+			return {k + "body": h["body"], k + str(h["kind"]): h["n"]}
 	return {"plane_body": h["body"], "plane_face": h["n"]}.merged({"distance": to_middle(ui, part, h) if h["body"] == int(f["body"]) else "0"} if split else {})
 
 ## A plane at the outer side does not divide the solid. This is the distance from the face h to the middle.

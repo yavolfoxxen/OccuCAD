@@ -36,6 +36,7 @@ Each file in `core/src/` has one function group. The session has these files:
 | `document.cpp` | The version of the file, and how the core reads and writes it |
 | `evaluate.cpp` | `Evaluator`: it calculates the solids from the features |
 | `own_copy.h`, `own_copy.cpp` | The copies of the solids for the main thread |
+| `line_pattern.h`, `line_pattern.cpp` | The positions of the copies in a line pattern with one or two directions |
 | `keep_data.h`, `keep_data.cpp` | The data of the solids before a feature, because OpenCASCADE changes it |
 | `inserted.cpp` | A saved part in the open part |
 | `screws.cpp` | The sizes of screws, nuts and bolts |
@@ -244,9 +245,13 @@ A reference dimension has no expression, and the solver ignores it. The core cal
 
 OpenCASCADE cannot make a chamfer at a cone if the circle of the edge goes in the opposite direction to the cone. Each round pad that becomes wider has such circles. If a chamfer fails, `turnedRims()` turns these circles, and the core tries it again. Thus no correct part changes.
 
+A fillet with two radii (`two_radii.cpp`) sets the radius at the two ends of each chain. OpenCASCADE then uses a smooth curve between them (3t² − 2t³). Its function for a straight change of the radius has no effect. `sides` keeps the direction from the first end to the second one, because the numbers of the edges can change.
+
 Known limit: at a sharp edge of a cone, OpenCASCADE makes a chamfer with two sizes incorrect, if one size is much smaller. Example: 1 mm and 0.6 mm at an edge of 50 degrees.
 
 ## Pattern along a path
+
+**Rows and copies that are left out.** `line_pattern.cpp` calculates the positions of a line pattern. The copies of the two directions are one list, and the evaluator joins them in one step. 400 holes need approximately 1 s, a little less than a pattern of a pattern. `skip` has the numbers of steps from the source, not the position in the list. Thus a copy stays out when `count` or `both` changes.
 
 A path is flat, because it is one sketch. Thus the direction of the path and the normal of the sketch give a full position for each copy, and the copies do not twist. Each copy keeps its position relative to the path, so the source does not have to be on the path. At a corner, the copy uses the direction after the corner.
 

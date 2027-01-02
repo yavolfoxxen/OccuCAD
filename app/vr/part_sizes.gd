@@ -65,20 +65,22 @@ func _ask_keep() -> void:
 			part._advance(), part.ASK["clearance"][2], part.cancel)
 		_ask_keep())
 
-## The purple key changes the type of the chamfer. For two types, the pad then asks for the second value.
+## The purple key changes the type of the fillet or the chamfer. For two types, the pad then asks for the second value.
 func _ask_chamfer(v: String) -> void:
-	ui.ask("Size of the chamfer" if part.chamfer_type == 0 else "First size of the chamfer", v, func(e: String) -> void:
+	var what := "Radius" if part.tool == "fillet" else "Size of the chamfer"
+	var types: Array = part.FILLETS if part.tool == "fillet" else part.CHAMFERS
+	ui.ask(what if part.chamfer_type == 0 else "First " + what.to_lower(), v, func(e: String) -> void:
 		part.data["radius"] = e
 		if part.chamfer_type == 0:
 			part._advance()
 			return
 		var turn: bool = part.chamfer_type == 2
-		ui.ask("Angle from the first face" if turn else "Second size of the chamfer", "30" if turn else e, func(q: String) -> void:
+		ui.ask("Angle from the first face" if turn else "Radius at the other end" if part.tool == "fillet" else "Second size of the chamfer", "30" if turn else e, func(q: String) -> void:
 			part.data["angle" if turn else "radius2"] = q
 			part.data.erase("radius2" if turn else "angle")   # The user can say the other one first.
 			part._advance(), "\u00b0" if turn else "mm", part.cancel), "mm", part.cancel)
-	ui.keypad.add_extra("Type: %s" % part.CHAMFERS[part.chamfer_type].to_lower(), func() -> void:
-		part.chamfer_type = (part.chamfer_type + 1) % part.CHAMFERS.size()
+	ui.keypad.add_extra("Type: %s" % types[part.chamfer_type].to_lower(), func() -> void:
+		part.chamfer_type = (part.chamfer_type + 1) % types.size()
 		_ask_chamfer(ui.keypad.text))
 
 ## The user selected a screw in the table. The core then sets the diameters. {}: type the diameter.
