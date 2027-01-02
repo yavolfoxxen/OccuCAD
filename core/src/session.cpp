@@ -6,6 +6,7 @@
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <numbers>
 #endif
 namespace vrcad {
 // ---------------------------------------------------------------- Session

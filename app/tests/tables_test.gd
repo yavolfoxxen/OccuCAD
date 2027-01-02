@@ -74,6 +74,7 @@ func run() -> void:
 	_functions(v)
 	_operators(v)
 	_repeat(v)
+	_older(v)
 	await _hidden_export(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
@@ -562,3 +563,40 @@ func _repeat(v: Node) -> void:
 	check(v._has_step("undo") and not v._has_step("redo"), "one more step back, and none forward")
 	v.action("undo")
 	check(v._has_step("redo"), "one step forward")
+
+
+## The app keeps the file from before this session, and a part that the user deletes.
+func _older(v: Node) -> void:
+	var names := func() -> Array: return v.part_files._files().map(func(f: Dictionary) -> String: return f["name"])
+	var text := func(n: String) -> String: return FileAccess.get_file_as_string(v.part_files._path(n + ".vrcad"))
+	var clean := func() -> void:
+		for n: String in ["keep_part", "keep_part_2"]:
+			DirAccess.remove_absolute(v.part_files._path(n + ".vrcad"))
+		for q: Dictionary in v.older.all("keep_part"):
+			DirAccess.remove_absolute(v.older._folder().path_join(q["file"]))
+		v.part_files._file = ""
+	clean.call()
+	v.exec({"cmd": "new"})
+	v.exec({"cmd": "var.set", "name": "size", "expr": "101"})
+	v.part_files._save_as("keep_part")
+	v.older._done.clear()   # A new session
+	for s: String in ["102", "103"]:
+		v.exec({"cmd": "var.set", "name": "size", "expr": s})
+		v.part_files._save()
+	check(v.older.all("keep_part").size() == 1, "one version for two saves: %s" % [v.older.all("keep_part")])
+	v.part_files._shown_file = "keep_part"
+	v._show_table("file", false)
+	v._on_table("get_back:" + v.older.all("keep_part")[0]["file"])
+	check(text.call("keep_part_2").contains("101") and text.call("keep_part").contains("103"), "the older version is a new file: %s" % [names.call()])
+	v.part_files._delete_file("keep_part")
+	check(not "keep_part" in names.call(), "the part is deleted")
+	v._show_table("older", false)
+	var l: Array = v.older.all("keep_part").filter(func(q: Dictionary) -> bool: return FileAccess.get_file_as_string(v.older._folder().path_join(q["file"])).contains("103"))
+	check(l.size() == 1, "the deleted part is in the list: %s" % [v.older.all("keep_part")])
+	if l.size() == 1:
+		check(v.older.get_back(l[0]["file"]) == "keep_part" and text.call("keep_part").contains("103"), "the deleted part has its name again")
+	for i in 5:   # More than three versions: three stay.
+		DirAccess.copy_absolute(v.part_files._path("keep_part.vrcad"), v.older._folder().path_join("keep_part~%d.vrcad" % (1000 + i)))
+	v.older._clean()
+	check(v.older.all("keep_part").size() == 3, "three versions: %d" % v.older.all("keep_part").size())
+	clean.call()

@@ -2,8 +2,9 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
-## Not released
+## 0.22.0 (2027-01-02)
 
+- Files panel: you can get an older version of a part back, and also a part that you deleted or replaced (#530).
 - "Add a worm" in the table of a gear makes a screw that turns the gear. "Turn together" also operates for bevel gears, worms and racks. "Turn them" in the table of a second gear makes the joints for you. No person tested this in a headset or printed it.
 - Hold X or Y to do many Undo or Redo steps (#527). No person tested this in a headset.
 - Number pad: if the first key is `+`, `*` or `/`, the calculation starts with the present size (#526). No person tested this in a headset.

@@ -1,6 +1,6 @@
 # User guide
 
-This guide tells you how to make a part with OccuCAD 0.21.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
+This guide tells you how to make a part with OccuCAD 0.22.0 on the Quest 2. To install the app, read [BUILD.md](BUILD.md#install-on-the-quest-2).
 
 No person has done a test of these steps in a headset. The text comes from the code and from the tests on a PC.
 
@@ -739,7 +739,7 @@ The list shows a picture and the date of each part. The newest part is first. Se
 
 | Button | Function |
 |---|---|
-| More | Renames, copies or deletes the file. It also shows the variables of the part. A scan has no copy function. The app asks before it deletes a file. |
+| More | Renames, copies or deletes the file. It also shows the variables of the part. A scan has no copy function. The app asks before it deletes a file. The older versions of the part are also here. |
 | Save | Saves the part as a `.vrcad` file. If the part has a name, the app asks nothing. You can also say "save". |
 | Save as | Saves the part with a new name. The pad starts with the next free name, for example "box_2" after "box". You can also say "save as". |
 | Import | Shows the files of other programs. Select a file to add it to the part. |
@@ -748,7 +748,9 @@ The list shows a picture and the date of each part. The newest part is first. Se
 
 If the part has changes and you open a different part or start a new one, the app asks: "Save", "Do not save" or "Cancel".
 
-If the name is in use by a different part, the app asks before it replaces the file. Undo cannot bring a replaced file back.
+If the name is in use by a different part, the app asks before it replaces the file.
+
+The app keeps older files: a part that you delete or replace, and the part from before the first save of each session. Push "Older and deleted files" at the end of the list. Then push "Get back". The app makes a new file and replaces nothing. It keeps the 3 newest versions of each part, and a maximum of 300 MB.
 
 ### Make a variant of a part
 

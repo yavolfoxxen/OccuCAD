@@ -2,6 +2,7 @@
 // The position of a gear. A gear with "mate" takes its module, its pressure angle and the slant of its teeth from a first gear. It is on a circle around it, and its teeth fit.
 #include "session_util.h"
 #include <cmath>
+#include <numbers>
 namespace vrcad {
 GearPlace gearPlace(const Document& d, const Feature& f, const std::map<std::string, double>& v, const Moves& moves) {
     const json& p = f.p; GearPlace o; GearShape& g = o.shape; const int mate = num(p, "mate");
