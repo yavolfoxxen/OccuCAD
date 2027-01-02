@@ -290,6 +290,9 @@ int main(int n, char** a) {
         std::string list = "Features:"; for (size_t i = 0; i < ops.size(); ++i) list += " " + std::to_string(b.id[i]) + "/" + std::to_string(ops[i].kind);   // The number of the feature and its Kind
         auto compare = [&](const std::string& what, const State& got, const State& want) { ++changes; if (got.errors.empty() && std::fabs(got.volume - want.volume) < 1e-5 * want.volume && std::fabs(got.place - want.place) < 0.03 * want.volume) return true; ++faults; std::fflush(stdout); std::printf("FAULT seed %d, %s: volume %.4f, not %.4f, place %.4f, not %.4f. %s%s\n", seed, what.c_str(), got.volume, want.volume, got.place / want.volume, want.place / want.volume, got.errors.substr(0, 300).c_str(), list.c_str()); std::fflush(stdout); return false; };
         auto alone = [&](int k) { return ops[(size_t)k].kind != VentRow && ops[(size_t)k].kind != Spokes && ops[(size_t)k].kind != Second && ops[(size_t)k].kind != BoltCircle && ops[(size_t)k].kind != PathCopies && ops[(size_t)k].kind != Copies && (ops[(size_t)k].kind < Copy || ops[(size_t)k].kind > Split) && std::none_of(ops.begin(), ops.end(), [&](auto& o) { return o.on == k; }); };
+        {   // The file of the part gives the same part
+            Session o; s.exec({{"cmd", "save"}, {"path", file}}); o.exec({{"cmd", "load"}, {"path", file}}); if (!compare("opened file", state(o), start)) continue;
+        }
         bool good = true;   // After a fault, the part is different. Then the next comparisons show nothing new.
         for (int t = 0; t < 4 && good; ++t) {   // Other sizes, and the first sizes again
             const Sizes P = pick(); Sizes B = t == 3 ? P : A; std::string what = "sizes"; if (t < 3) for (int i = R(2); i >= 0; --i) { auto k = P.begin(); std::advance(k, R((int)P.size())); B[k->first] = k->second; what += " " + k->first + "=" + text(k->second); }

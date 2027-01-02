@@ -138,6 +138,15 @@ struct Track::Map { Net a, b; std::vector<int> to, from; Map(const TopoDS_Shape&
             for (size_t q = 1; q < n; ++q) if (!to[q] && !a.links[q].empty() && a.back[q] == b.back[(size_t)j] && alike(a.face[q], b.face[(size_t)j], 0.9) && agree(q, j) == (int)a.links[q].size()) { k = q; ++c; }
             if (c == 1) { to[k] = j; from[(size_t)j] = (int)k; }
         }
+        // The end of the solid moved, and a step now has its old height. Then the end goes to the new end, and the old step goes to the step.
+        auto last = [](const Net& s, size_t i) { const EdgeSig& p = s.face[i]; return p.kind == kPlane && std::none_of(s.face.begin() + 1, s.face.end(), [&](auto& q) { return q.kind == kPlane && dot(p.dir, q.dir) > 1 - 1e-8 && dot(sub(q.at, p.at), p.dir) > 1e-4; }); };
+        for (size_t i = 1; i < n; ++i) if (to[i] && last(a, i) && !last(b, (size_t)to[i])) {
+            const int j = to[i]; const EdgeSig &p = a.face[i], &now = b.face[(size_t)j]; int h = 0, k = 0, c = 0, d = 0;
+            for (size_t q = 1; q < m; ++q) if (!from[q] && a.back[i] == b.back[q] && alike(p, b.face[q], 1 - 1e-8) && last(b, q)) { h = (int)q; ++c; }
+            for (size_t q = 1; q < n; ++q) if (!to[q] && a.back[q] == b.back[(size_t)j] && alike(a.face[q], now, 1 - 1e-8) && !last(a, q) && ratio(a.face[q].length, now.length) > 0.5) { k = (int)q; ++d; }
+            if (c != 1 || d != 1 || ratio(p.length, b.face[(size_t)h].length) < 2 * ratio(p.length, now.length) || !agree(i, h)) continue;
+            to[i] = h; from[(size_t)h] = (int)i; to[(size_t)k] = j; from[(size_t)j] = k;
+        }
         // A face that moved only along X, Y or Z, for example the top of a pad after a change of the height. It must be the only possible one.
         auto moved = [&](size_t i, size_t j) {
             const EdgeSig &p = a.face[i], &q = b.face[j]; if (a.back[i] != b.back[j] || !alike(p, q, 0.9) || ratio(p.length, q.length) < 0.3) return false;
@@ -152,6 +161,10 @@ struct Track::Map { Net a, b; std::vector<int> to, from; Map(const TopoDS_Shape&
             for (size_t i = 1; i < n; ++i) if (!to[i]) {
                 std::map<int, int> votes; for (auto& u : a.links[i]) if (const int f = to[(size_t)u.face]) { std::set<int> seen; for (auto& v : b.links[(size_t)f]) if (v.kind == u.kind && possible(i, v.face, u.face) && seen.insert(v.face).second) ++votes[v.face]; }
                 int best = 0, most = 0, second = 0; for (auto& [j, c] : votes) if (c > most) { second = most; most = c; best = j; } else second = std::max(second, c);
+                if (most && most == second) {   // Then all neighbors count, also those that already had a face on the same plane
+                    int high = -1; bool two = false; for (auto& [j, c] : votes) if (c == most) { const int k = agree(i, j); if (k > high) { high = k; best = j; two = false; } else if (k == high) two = true; }
+                    if (!two) second = 0;
+                }
                 if (most > second && 2 * most >= (int)std::min(a.links[i].size(), b.links[(size_t)best].size())) { to[i] = best; more = true; }
             }
         }
@@ -185,11 +198,20 @@ Track::Track(std::vector<Past> past) : past_(std::move(past)), outer_(now_) { no
 Track::~Track() { now_ = outer_; }
 thread_local Track* Track::now_ = nullptr;
 // True if the two solids have the same faces with the same numbers, for example after a feature is hidden and shown again
-static bool twins(const TopoDS_Shape& a, const TopoDS_Shape& b) {
-    TopTools_IndexedMapOfShape f, g, k, l; TopExp::MapShapes(a, TopAbs_FACE, f); TopExp::MapShapes(b, TopAbs_FACE, g); TopExp::MapShapes(a, TopAbs_EDGE, k); TopExp::MapShapes(b, TopAbs_EDGE, l); if (f.Extent() != g.Extent() || k.Extent() != l.Extent()) return false;
+// If the two solids are the same: the number of the item on the second one. The numbers can be different, for example after a shell. If not: 0
+static int twin(const TopoDS_Shape& a, const TopoDS_Shape& b, int item, bool face) {
+    TopTools_IndexedMapOfShape f, g, k, l; TopExp::MapShapes(a, TopAbs_FACE, f); TopExp::MapShapes(b, TopAbs_FACE, g); TopExp::MapShapes(a, TopAbs_EDGE, k); TopExp::MapShapes(b, TopAbs_EDGE, l); if (f.Extent() != g.Extent() || k.Extent() != l.Extent()) return 0;
     measureFaces(a); measureFaces(b); std::vector<int> all; for (int i = 1; i <= f.Extent(); ++i) all.push_back(i);
-    const auto x = itemSigs(a, all, true), y = itemSigs(b, all, true); for (size_t i = 0; i < x.size(); ++i) if (!identical(x[i], y[i])) return false;
-    return true;
+    const auto x = itemSigs(a, all, true), y = itemSigs(b, all, true); const size_t n = x.size(); std::vector<char> used(n, 0); bool order = true; int now = 0;
+    for (size_t i = 0; i < n; ++i) {
+        size_t q = i; if (used[i] || !identical(x[i], y[i])) for (q = 0; q < n && (used[q] || !identical(x[i], y[q])); ++q);
+        if (q == n) return 0;
+        used[q] = 1; order &= q == i; if ((int)i + 1 == item) now = (int)q + 1;
+    }
+    if (face || order) return face ? now : item;
+    const EdgeSig e = itemSigs(a, {item}, false)[0];
+    for (int i = 1; i <= l.Extent(); ++i) { if (BRep_Tool::Degenerated(TopoDS::Edge(l(i)))) continue; const EdgeSig q = itemSigs(b, {i}, false)[0]; if (q.kind == e.kind && len(sub(q.mid, e.mid)) < 1e-4 && len(sub(q.at, e.at)) < 1e-4 && std::fabs(q.length - e.length) < 1e-3 * (1 + e.length)) return i; }
+    return 0;
 }
 // The item of an old solid on the new solid. If the new solid is the same as an older one, the item that the feature used there is the correct one:
 // one face can become two faces again, and then a comparison with the newest old solid cannot know the correct one.
@@ -198,7 +220,7 @@ int Track::find(size_t at, int body, int item, const TopoDS_Shape& s, bool face)
     for (size_t k = at;;) {
         const auto& l = past_[k].links; const auto i = std::find_if(l.begin(), l.end(), [&](auto& x) { return x.body == body && x.face == face && x.item == old; }); if (i == l.end()) break;
         k += (size_t)i->back; old = i->from; if (k >= past_.size()) break; const auto b = past_[k].bodies.find(body); if (b == past_[k].bodies.end() || b->second.IsNull()) break;
-        if (twins(b->second, s)) return old;
+        if (const int i = twin(b->second, s, old, face)) return i;
     }
     const TopoDS_Shape& a = past_[at].bodies.at(body); auto& m = maps_[{a.TShape().get(), s.TShape().get()}]; if (!m) m = std::make_shared<Map>(a, s);
     return face ? m->to[(size_t)item] : m->edgeOf(item);
