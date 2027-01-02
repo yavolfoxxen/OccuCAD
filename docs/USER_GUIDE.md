@@ -589,7 +589,7 @@ A snap also makes the correct constraint. Thus the shape stays correct when a si
 |---|---|
 | Blue line | The line can move. |
 | Green line | The line cannot move. |
-| Red constraint | The constraint is in conflict, or it is not necessary. Select it and delete it. |
+| Red constraint | The constraint is in conflict, or it is not necessary. Select it and delete it. After an error, the red constraints are those that do not agree with the last change. They stay red until the sketch changes. |
 
 - To move a point or a line, pull it with the trigger. To stop the pull and put it back, push B. To change the radius of a circle or an arc, pull its edge.
 - To move many elements together, select them. Then pull one of them. The constraints stay correct, so other elements can move too.
@@ -630,7 +630,7 @@ You can also make a variable while the number pad is open:
 - Type a name that does not exist, for example `wall * 2`. Push "Make "wall"" and type its value. Then the first pad opens again.
 - Type a number. Push "Name this value" and type a name. The size then uses the variable.
 
-When you change a variable, all sizes that use it change.
+When you change a variable, all sizes that use it change. If you delete a variable that is in use, the app can put its value in these sizes. The part then does not change.
 
 ## Voice
 

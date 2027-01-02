@@ -271,6 +271,7 @@ func t_number_pad() -> void:
 		await process_frame
 		if cad.calculating() == 0:
 			break
+	await process_frame   # The node reads the result in this frame.
 	var face := 0
 	for i in range(1, 7):
 		if cad.exec({"cmd": "face_info", "body": b, "face": i}).get("kind") == "plane":

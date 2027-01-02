@@ -181,6 +181,7 @@ private:
     int active_ = 0;                       // The open sketch.
     int view_ = 0;                         // The result shows the solids before this feature. 0: the full model.
     std::vector<Undo> undo_, redo_;
+    std::vector<int> against_;    // The constraints of the sketch that do not agree with the last command
     std::string liveKey_;
     // Results for one version of a sketch. A sketch does not change after it is made, so its pointer tells the version.
     struct Solved { std::shared_ptr<const Sketch> sketch; SolveResult r; };

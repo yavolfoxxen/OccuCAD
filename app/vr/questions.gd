@@ -63,7 +63,17 @@ func press(k: String, a: String) -> void:
 				if v["name"] == a:
 					ask_live("Value of %s" % a, str(v["expr"]), func(e: String) -> Dictionary: return {"cmd": "var.set", "name": a, "expr": e}, Keypad.VARIABLE)
 		"drop":
-			ui.exec({"cmd": "var.delete", "name": a})
+			var r: Dictionary = ui.exec({"cmd": "var.delete", "name": a}, true)
+			if r.get("ok", false):
+				return
+			if not str(r.get("error", "")).ends_with("uses this variable"):
+				ui.toast(str(r.get("error", "")), true)
+				return
+			var back := func() -> void: ui._show_table("variables", false)
+			message("Delete %s" % a, "%s. You can put its value in all sizes that use it. The part does not change." % str(r["error"]).replace("this variable", a),
+				[["Use the value", func() -> void:
+					ui.exec({"cmd": "var.delete", "name": a, "keep_value": true})
+					back.call(), Color("20734a")], ["Cancel", back]])
 		"answer":
 			ui.table.visible = false
 			(_message["buttons"][int(a)][1] as Callable).call()

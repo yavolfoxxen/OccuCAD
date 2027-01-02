@@ -2,6 +2,11 @@
 
 The newest version is first. Yavi tests the versions from 0.13.0 in a headset. Versions to 0.12.0 showed no controllers.
 
+## Not released
+
+- If a new constraint does not agree with the sketch, the constraints that are the cause become red (#502). No person tested this in a headset.
+- "Delete" of a variable that is in use can put its value in all sizes that use it (#500). No person tested this in a headset.
+
 ## 0.20.0 (2027-01-01)
 
 - The table of a mirror, a round pattern or a line pattern changes its plane, axis or direction (#498). No person tested this in a headset.

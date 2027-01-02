@@ -4031,6 +4031,23 @@ static void moveSolid() {   // Issue 52
     for (auto* l : {"12", "14"}) { ok(c, {{"cmd", "feature.edit"}, {"feature", one}, {"x", l}}); noErrors(c); c.state(); corners(); }
     ok(c, {{"cmd", "feature.edit"}, {"feature", mv}, {"rz", "180"}}); noErrors(c); CHECK(!edgeAt(c, two, {40, -5, 5})); CHECK(edgeAt(c, two, {60, 5, 5})); NEAR(vol(c, two), part, 1e-6);
 }
+static void deleteVariable() {   // Each size gets the value of a deleted variable.
+    Session s; setVar(s, "w", "10 + 5"); setVar(s, "h", "w * 2"); const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; const int l = ok(s, {{"cmd", "sketch.add"}, {"kind", "circle"}, {"points", {{0, 0}, {7, 0}}}})["ids"][0];
+    ok(s, {{"cmd", "sketch.constrain"}, {"type", "radius"}, {"a", item(l)}, {"expr", "w / 3"}}); ok(s, {{"cmd", "sketch.close"}}); const int p = ok(s, {{"cmd", "feature.add"}, {"type", "pad"}, {"sketch", k}, {"op", "new"}, {"length", "w"}})["feature"]; noErrors(s);
+    const double was = vol(s, p); NEAR(was, PI * 25 * 15, 1e-6); CHECK(!err(s, {{"cmd", "var.delete"}, {"name", "w"}}).empty());
+    ok(s, {{"cmd", "var.delete"}, {"name", "w"}, {"keep_value", true}}); noErrors(s); NEAR(vol(s, p), was, 1e-9); CHECK(s.state()["variables"].size() == 1); CHECK(s.state()["variables"][0]["expr"] == "(10 + 5) * 2"); NEAR(s.state()["variables"][0]["value"], 30, 1e-12);
+    for (auto& f : s.state()["features"]) if (f["id"] == p) CHECK(f["length"] == "10 + 5");
+    ok(s, {{"cmd", "undo"}}); CHECK(s.state()["variables"].size() == 2); setVar(s, "w", "30"); noErrors(s); NEAR(vol(s, p), PI * 100 * 30, 1e-6);
+}
+static void againstConstraints() {   // The error of a constraint tells which old constraints do not agree.
+    Session s; const int k = ok(s, {{"cmd", "sketch.begin"}, {"plane", "XY"}})["sketch"]; auto line = [&](double x, double y, double u, double v) { return ok(s, {{"cmd", "sketch.add"}, {"kind", "line"}, {"points", {{x, y}, {u, v}}}})["ids"][0].get<int>(); };
+    auto con = [&](json c) { c["cmd"] = "sketch.constrain"; return s.exec(c); }; const int a = line(0, 0, 20, 2), b = line(0, 30, 20, 31), o = line(50, 50, 60, 70);
+    const int h = con({{"type", "horizontal"}, {"a", item(a)}})["constraint"], p = con({{"type", "parallel"}, {"a", item(a)}, {"b", item(b)}})["constraint"], l = con({{"type", "distance"}, {"a", item(a)}, {"expr", "20"}})["constraint"], far = con({{"type", "vertical"}, {"a", item(o)}})["constraint"];
+    const json before = sk(s, k); json r = con({{"type", "angle"}, {"a", item(b)}, {"expr", "30"}}); CHECK(r["ok"] == false); CHECK(r.contains("with"));
+    const auto w = r.value("with", std::vector<int>{}); auto has = [&](int i) { return std::count(w.begin(), w.end(), i) == 1; }; CHECK(has(h)); CHECK(has(p)); CHECK(!has(l)); CHECK(!has(far)); CHECK(sk(s, k) == before);
+    CHECK(!s.exec({{"cmd", "sketch.unconstrain"}, {"constraint", 999}}).contains("with"));   // Only for its own command
+    r = con({{"type", "distance"}, {"a", item(a)}, {"expr", "25"}, {"or_reference", true}}); CHECK(r["ok"] == true && r["reference"] == true); CHECK(r["with"] == json::array({l}));
+}
 static void patternSources() {   // Issue 192: one pattern copies a boss and its hole.
     Session s; auto box = [&](const char* x, const char* z, json at, const char* op) { return (int)ok(s, {{"cmd", "feature.add"}, {"type", "box"}, {"x", x}, {"y", x}, {"z", z}, {"at", at}, {"op", op}})["feature"]; };
     const int plate = box("60", "5", {0, 0, 0}, "new"), boss = box("10", "10", {-20, 0, 0}, "add"), hole = box("4", "20", {-20, 0, -5}, "cut"); noErrors(s);
@@ -4760,6 +4777,8 @@ int main(int n, char** args) {   // With a name, only that test runs.
         {"import on the origin", importOnOrigin},
         {"largest sizes", largestSizes},
         {"face lines", faceLines},
+        {"delete a variable", deleteVariable},
+        {"constraints that do not agree", againstConstraints},
         {"point pattern", pointPattern},
         {"many tools", manyTools},
         {"gears", gears},
