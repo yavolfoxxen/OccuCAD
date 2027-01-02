@@ -659,6 +659,12 @@ When you change a variable, all sizes that use it change. If you delete a variab
 
 The headset asks for permission to use the microphone the first time. If voice does not work, the app shows the reason. Short words can sound the same. Longer words are better, for example "sweep along path", "make a sphere" and "delete selection". The help panel shows more examples.
 
+If the app does not know your words, it looks for the tools with the nearest meaning. The panel "Did you mean...?" shows three tools or less. For example, "round off the edge" gives "Fillet".
+
+- To accept, push the tool. You can also say "okay" for the first one.
+- To try again, pull the voice trigger and speak. The guess goes away immediately.
+- A guess never starts a tool without your answer. If you accept the same words two times, the app learns them.
+
 If the app frequently does not understand you, use the voice training. It also shows you the tools and what they do.
 
 1. Say "voice training", or push "Help", then "Voice", then "Voice training".

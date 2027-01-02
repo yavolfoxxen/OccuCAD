@@ -40,6 +40,7 @@ var file := FILE
 var words := {}            # What the model hears -> the phrase of the app
 var difficult := {}        # Phrase of the app -> number of times that the app did not understand it
 var _refused_at := -LATE   # Time of the last refused sound, in milliseconds
+var _confirmed := {}       # Words -> phrase: the user accepted this guess one time.
 var _list: Array = []      # The words of this training
 var _ids := {}             # The phrases of this training: phrase -> command
 var _step := -1            # -1: no training is in progress.
@@ -101,6 +102,19 @@ func used(id: String) -> void:
 		_refused_at = -LATE
 		difficult[p] = int(difficult.get(p, 0)) + 1
 		_save()
+
+## The user accepted a guess for these words. After two times, the app learns them.
+func confirmed(heard: String, id: String) -> void:
+	_refused_at = -LATE
+	var p := _phrase(id, _of_mode())
+	if p == "" or refusal(heard, p) != "":
+		return
+	if _confirmed.get(heard) != p:
+		_confirmed[heard] = p
+	elif words.values().count(p) < MOST:
+		words[heard] = p
+		_save()
+		_lists()
 
 ## The phrases of the open mode
 func _of_mode() -> Dictionary:

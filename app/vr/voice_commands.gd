@@ -13,6 +13,7 @@ const ScanEditor := preload("res://cloud/scan_editor.gd")
 const ViewCube := preload("view_cube.gd")
 const VoiceFields := preload("voice_fields.gd")
 const VoiceTraining := preload("voice_training.gd")
+const VoiceGuess := preload("voice_guess.gd")
 
 const ELSEWHERE := "elsewhere"   # A command that does not operate in this mode
 const SCULPTURE := {"delete sculpture": "clay_kill", "delete the sculpture": "clay_kill", "delete clay": "clay_kill", "edit sculpture": "clay_edit", "change sculpture": "clay_edit", "open sculpture": "clay_edit", "edit clay": "clay_edit"}
@@ -24,7 +25,9 @@ var ui: Node3D:
 	set(v):
 		ui = v
 		training.ui = v
+		guess.ui = v
 var training := VoiceTraining.new()
+var guess := VoiceGuess.new()
 var _refused := 0
 var _listening := false    # The microphone is on.
 var _talk := false         # The user holds the voice trigger.
@@ -34,8 +37,10 @@ var _level := 0.0
 func _voice(dt: float) -> void:
 	if ui.voice == null:
 		return
+	guess.update(dt)
 	if ui.off.trigger_down:   # If voice is not available, the module gives the reason with the signal "failed".
 		_talk = true
+		guess.close()   # One pull removes the guess and listens again.
 		_field = VoiceFields.find(ui)   # The pointer can move while the user speaks.
 		ui.voice.start_listening("command" if training.on() else VoiceFields.mode(ui.keypad, _field, VoiceFields.sizes(ui)))
 	elif _talk and not ui.off.trigger_held:
@@ -65,6 +70,8 @@ func _on_failed(reason: String) -> void:
 	if ui.voice.heard != "":
 		_refused += 1
 		training.refused()
+		if not ui.keypad.blocks() and guess.offer(ui.voice.heard, _guesses()):
+			return
 	if _refused >= REFUSED:
 		_refused = 0
 		reason += " If this occurs frequently, say \"voice training\", or push \"Help\", then \"Voice\"."
@@ -76,6 +83,11 @@ func _on_voice(mode: String, text: String, value: Variant) -> void:
 		training.hear(ui.voice.heard, str(value["id"]) if value is Dictionary else "")
 		return
 	text = training.shown(text)
+	var last: String = "" if guess.ids.is_empty() else guess.ids[0]
+	guess.ids = []
+	if last != "" and mode in ["command", "size", "shape"] and value is Dictionary and value["id"] == "ok":
+		guess.accept(last)
+		return
 	if mode in ["value", "pad_sizes"] and value["id"] != "sizes":   # The number pad is open.
 		if ui.keypad.blocks() and not ui.keypad.name_mode:
 			match str(value["id"]):
@@ -205,6 +217,14 @@ func _sculpture(id: String) -> void:
 		ui.links._on_clay_row(id, int(all[0]["id"]))
 	elif ui.exec({"cmd": "sculpture.delete", "sculpture": all[0]["id"]}).get("ok", false):
 		ui.toast("The sculpture is deleted. Push X to undo.")
+
+## The commands that can be a guess: all that operate now
+func _guesses() -> Dictionary:
+	var out := _phrases()
+	for k: String in out.keys():
+		if out[k] in [ELSEWHERE, "ok", "cancel"] or training.words.has(k):
+			out.erase(k)
+	return out
 
 func _phrases() -> Dictionary:
 	var out := Actions.phrases(ui.active != 0)

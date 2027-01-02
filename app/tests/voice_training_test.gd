@@ -56,6 +56,7 @@ func run() -> void:
 	_sets()
 	_rules(t)
 	_panel(v, t, voice)
+	_guess(v, t, voice)
 	t.clear()
 	print("voice_training_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
@@ -126,7 +127,7 @@ func _panel(v: Node, t: Training, voice: Voice) -> void:
 	t.difficult = {}
 	v.action("fit_view")
 	check(t.difficult.is_empty(), "without a refused sound, no word has a problem")
-	voice.refuse("fill it")
+	voice.refuse("xylophone")
 	v.action("fillet")
 	v.action("chamfer")
 	check(t.difficult == {"fillet": 1}, "the first tool after a refused sound has a problem: %s" % [t.difficult])
@@ -142,3 +143,38 @@ func _panel(v: Node, t: Training, voice: Voice) -> void:
 	for i in 3:
 		voice.refuse("banana")
 	check(v._toast.contains("voice training"), "after three refused sounds, the app tells about the training")
+
+
+## "Did you mean...?" for words that the app refused
+func _guess(v: Node, t: Training, voice: Voice) -> void:
+	var g: Object = v.spoken.guess
+	t.clear()
+	v.part.cancel()
+	var list: Dictionary = v.spoken._guesses()
+	for c: Array in [["round off the edge", "fillet"], ["combine these two solids", "join"], ["spin the sketch around an axis", "revolve"], ["ex trude", "pad"], ["i need a screw", "bolt"]]:
+		check(c[1] in g.find(c[0], list), "\"%s\" gives %s: %s" % [c[0], c[1], g.find(c[0], list)])
+	check(g.find("banana", list).is_empty(), "no guess for a word without a meaning")
+	var tool: String = v.part.tool
+	voice.refuse("round off the edge")
+	check(v.table.visible and v.table.title == g.TITLE and g.ids[0] == "fillet", "the panel with the guesses: %s" % [g.ids])
+	check(v.part.tool == tool, "a guess does not start a tool")
+	g.close()   # The pull of the voice trigger does this.
+	check(not v.table.visible, "the guess goes away")
+	voice.accept("sphere")
+	check(g.ids.is_empty() and v.part.tool == "sphere", "a new phrase replaces the guess")
+	v.part.cancel()
+	# "okay" after the pull of the trigger accepts the first guess.
+	for i in 2:
+		voice.refuse("round off the edge")
+		g.close()
+		voice.accept("okay")
+		check(v.part.tool == "fillet" and g.ids.is_empty(), "\"okay\" accepts the guess: " + v.part.tool)
+		v.part.cancel()
+	check(t.words == {"round off the edge": "fillet"}, "after two times, the app knows these words: %s" % [t.words])
+	voice.refuse("combine these two solids")
+	g.update(g.TIME + 1.0)
+	check(not v.table.visible and g.ids.is_empty(), "the panel closes after its time")
+	v._show_table("history")
+	voice.refuse("combine these two solids")
+	check(v._table_kind == "history" and v._toast.contains("Did you mean \"Join\""), "an open table stays: " + v._toast)
+	v.table.visible = false
