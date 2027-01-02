@@ -21,6 +21,7 @@
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
+#include <OSD_Parallel.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
@@ -28,7 +29,31 @@
 #include <cmath>
 #include <map>
 #include <memory>
+#include <optional>
+#include <unordered_map>
 namespace vrcad {
+// A change keeps most faces of a solid. Thus each thread keeps the area and the middle of its faces: they need much time for a curved face.
+namespace {
+using Measured = std::pair<double, Vec3>;
+Measured measure(const TopoDS_Face& f) { GProp_GProps g; BRepGProp::SurfaceProperties(f, g); const gp_Pnt p = g.CentreOfMass(); return {g.Mass(), {p.X(), p.Y(), p.Z()}}; }
+struct Measures {
+    std::unordered_map<TopoDS_Shape, Measured> now, before;   // The older half goes away when the newer half is full.
+    const Measured* find(const TopoDS_Face& f) {
+        if (auto i = now.find(f); i != now.end()) return &i->second;
+        if (auto i = before.find(f); i != before.end()) { const Measured m = i->second; return &put(f, m); }
+        return nullptr;
+    }
+    const Measured& put(const TopoDS_Face& f, const Measured& m) { if (now.size() >= 2000) { before = std::move(now); now.clear(); } return now.emplace(f, m).first->second; }
+};
+thread_local Measures measures;
+}
+std::pair<double, Vec3> areaAndMiddle(const TopoDS_Face& f) { const Measured* m = measures.find(f); return m ? *m : measures.put(f, measure(f)); }
+void measureFaces(const TopoDS_Shape& s) {
+    TopTools_IndexedMapOfShape all; TopExp::MapShapes(s, TopAbs_FACE, all); std::vector<TopoDS_Face> l; for (int i = 1; i <= all.Extent(); ++i) if (const TopoDS_Face f = TopoDS::Face(all(i)); !measures.find(f)) l.push_back(f);
+    if (l.size() < 8) return;
+    std::vector<std::optional<Measured>> r(l.size()); OSD_Parallel::For(0, (int)l.size(), [&](int i) { try { r[(size_t)i] = measure(l[(size_t)i]); } catch (const Standard_Failure&) {} });
+    for (size_t i = 0; i < l.size(); ++i) if (r[i]) measures.put(l[i], *r[i]);
+}
 namespace {
 constexpr double kNear = 1e-4;
 enum Kind { Old = 0, Line, Circle, Curve, Plane = 11, Cylinder, Sphere, Surface };
@@ -49,8 +74,8 @@ struct Body {
     EdgeSig read(int i) const {
         EdgeSig r; r.index = i; r.count = count(); r.other = face ? edges.Extent() : faces.Extent();
         if (face) {
-            TopoDS_Face f = TopoDS::Face(faces(i)); BRepAdaptor_Surface a(f); GProp_GProps g; BRepGProp::SurfaceProperties(f, g);
-            r.length = g.Mass(); r.at = r.mid = v3(g.CentreOfMass().XYZ()); r.kind = Surface;
+            TopoDS_Face f = TopoDS::Face(faces(i)); BRepAdaptor_Surface a(f); const auto [size, mid] = areaAndMiddle(f);
+            r.length = size; r.at = r.mid = mid; r.kind = Surface;
             if (a.GetType() == GeomAbs_Plane) {
                 gp_Ax3 p = a.Plane().Position(); gp_Dir n = p.Direct() ? p.Direction() : p.Direction().Reversed(); if (f.Orientation() == TopAbs_REVERSED) n.Reverse();
                 r.kind = Plane; r.dir = v3(n.XYZ()); Bnd_Box b; BRepBndLib::Add(f, b, false); r.radius = std::sqrt(b.SquareExtent()) / 2;

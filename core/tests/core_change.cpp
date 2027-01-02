@@ -4,6 +4,7 @@
 // Usage: core_change <first seed> <number of seeds> [features]    TRACE=1 shows the commands. GEARS=1 makes gears.
 #include "session.h"
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
@@ -45,7 +46,7 @@ struct Builder {
     }
     int edge(gp_Pnt p) { return nearest(TopAbs_EDGE, p, 1e-3, [](auto&, auto& e, int) { return !BRep_Tool::Degenerated(TopoDS::Edge(e)); }); }
     int face(gp_Pnt p, gp_Dir n) {
-        return nearest(TopAbs_FACE, p, 1e300, [&](auto& solid, auto&, int i) { FaceInfo f; try { f = faceInfo(solid, i); } catch (const KernelError&) { return false; }
+        return nearest(TopAbs_FACE, p, 1e300, [&](auto& solid, auto& k, int i) { if (BRepAdaptor_Surface(TopoDS::Face(k), false).GetType() != GeomAbs_Plane) return false; FaceInfo f; try { f = faceInfo(solid, i); } catch (const KernelError&) { return false; }
             return f.planar && gp_Vec(f.normal.x, f.normal.y, f.normal.z).Dot(gp_Vec(n)) > 0.999999 && std::fabs(gp_Vec(gp_Pnt(f.origin.x, f.origin.y, f.origin.z), p).Dot(gp_Vec(n))) < 1e-5; });
     }
     void open(gp_Pnt p, gp_Dir n) {

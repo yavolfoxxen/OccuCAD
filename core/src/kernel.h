@@ -6,6 +6,7 @@
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Trsf.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax3.hxx>
@@ -160,6 +161,8 @@ std::vector<std::pair<int, Geometry>> projectEdges(const TopoDS_Shape& s, const 
 int findEdge(const TopoDS_Shape& s, const EdgeSig& e);     // Gives 0 if the edge does not exist.
 // These two do the same work for many items, and are faster. findItems replaces the data with the new data. It gives false if an item is gone.
 bool findItems(const TopoDS_Shape& s, std::vector<EdgeSig>& items, bool faces);
+std::pair<double, Vec3> areaAndMiddle(const TopoDS_Face& f);
+void measureFaces(const TopoDS_Shape& s);   // Measures all faces at the same time, for areaAndMiddle()
 std::vector<EdgeSig> itemSigs(const TopoDS_Shape& s, const std::vector<int>& items, bool faces);
 EdgeSig faceSig(const TopoDS_Shape& s, int face);
 // True if "old" contains this item, or a larger or smaller part of the same item.
