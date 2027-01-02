@@ -270,7 +270,8 @@ def examine(files):
     # A recording can have the same lines as the Android log. Use each line one time.
     seen = {l["raw"] for l in lines}
     lines += [l for l in logcat(files.get("recording.txt", "")) if l["raw"] not in seen]
-    lines.sort(key=lambda l: l["time"])
+    months = {l["time"][:2] for l in lines}   # The Android log has no year. With January and December, January is later.
+    lines.sort(key=lambda l: ({"01", "12"} <= months and l["time"][:2] == "01", l["time"]))
     device = dict(re.findall(r"^(ro\.\S+?)=(.*)$", files.get("device.txt", ""), re.M))
     version = re.search(r"versionName=(\S+)", files.get("app-version.txt", ""))
     sessions = app_log(files.get("app-log.txt", ""))
