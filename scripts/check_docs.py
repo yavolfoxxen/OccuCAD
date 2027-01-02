@@ -129,6 +129,7 @@ for name, file, wheel in (("scan", "app/cloud/scan_editor.gd", "WHEEL_SCAN"), ("
 need(re.findall(r'\bcmd == "([\w.]+)"', read("cloud/gdext/cloud_node.cpp")), "docs/POINT_CLOUDS.md", "command")
 need(re.findall(r'\bcmd == "([\w.]+)"', read("sculpt/gdext/clay_node.cpp")), "docs/SCULPTING.md", "command")
 need(re.findall(r'\bcmd == "([\w.]+)"', read("photo/gdext/photo_node.cpp")), "docs/PHOTOS.md", "command")
+need(re.findall(r'\bcmd == "([\w.]+)"', read("net/gdext/net_node.cpp")), "docs/NETWORK.md", "command")
 need(re.findall(r'\bcmd == "([\w.]+)"', read("mesh/gdext/mesh_node.cpp")), "docs/MESH_EDITING.md", "command")
 
 # The advice for the errors of the core

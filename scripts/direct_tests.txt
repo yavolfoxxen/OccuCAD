@@ -42,3 +42,4 @@ tests/controller_labels_test
 tests/steady_pull_test
 tests/slow_save_test
 tests/upload_test
+tests/servers_test

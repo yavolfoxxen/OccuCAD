@@ -176,12 +176,14 @@ var _tables := {
 	"imports": exchange.import_rows.bind("imports"),
 	"parts": exchange.import_rows.bind("parts"),
 	"network": network.rows,
+	"server": network.servers.server_rows,
+	"folder": network.servers.folder_rows,
 	"feature": feature_table.feature_rows,
 	"fits": fits.fit_rows,
 	"thin": thin.thin_rows,
 }
 # The objects with buttons in the tables: BUTTONS has the first part of the id, and press() has the function.
-var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, questions, links, solid_table, history_table, fits, thin]
+var _owners: Array = [feature_table, sketch_dims, next_hole, real_size, quarter_turn, part_files, older, exchange, network, network.servers, questions, links, solid_table, history_table, fits, thin]
 var pictures := SketchPicture.new()   # On the planes of the sketches
 var photo := PhotoTools.new()         # Measures in these pictures, and has the table "Picture"
 var transfer := Transfer.new()   # Files from and to the folder Download
@@ -256,6 +258,7 @@ func _build() -> void:
 	quarter_turn.ui = self
 	exchange.ui = self
 	network.ui = self
+	network.setup()
 	questions.ui = self
 	links.ui = self
 	solid_table.ui = self
