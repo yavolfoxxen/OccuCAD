@@ -125,6 +125,24 @@ bool axisOf(const TopoDS_Shape& s, const Item& i, gp_Ax1& axis) {
         return true;
     } catch (const Standard_Failure&) { return false; }
 }
+// The distance from the axis of a round item to the axis, the straight edge or the flat face of the other item
+static void centers(Between& r, const TopoDS_Shape& a, const Item& ia, const ItemInfo& i, const TopoDS_Shape& b, const Item& ib, const ItemInfo& j) {
+    gp_Ax1 x, y; const bool lineA = axisOf(a, ia, x), lineB = axisOf(b, ib, y), roundA = lineA && i.kind != "line", roundB = lineB && j.kind != "line"; if (!roundA && !roundB) return;
+    const gp_Pnt nearA(r.a.x, r.a.y, r.a.z), nearB(r.b.x, r.b.y, r.b.z); auto on = [](const gp_Ax1& l, const gp_Pnt& p) { return l.Location().Translated(gp_Vec(l.Direction()) * gp_Vec(l.Location(), p).Dot(gp_Vec(l.Direction()))); };
+    gp_Pnt p, q;
+    if (lineA && lineB) {
+        const gp_Vec u(x.Direction()), v(y.Direction()), n = u.Crossed(v);
+        if (n.Magnitude() < 1e-9) { p = on(x, nearA); q = on(y, p); }
+        else {   // The common perpendicular of the two lines
+            const gp_Vec w(x.Location(), y.Location()); p = x.Location().Translated(u * (w.Crossed(v).Dot(n) / n.SquareMagnitude())); q = on(y, p);
+        }
+    } else {
+        const ItemInfo& f = lineA ? j : i; const gp_Ax1& l = lineA ? x : y; const gp_Vec n(f.dir.x, f.dir.y, f.dir.z); if (!f.flat || std::fabs(n.Dot(gp_Vec(l.Direction()))) > 1e-9) return;   // The face must be parallel to the axis.
+        const gp_Pnt c = on(l, lineA ? nearA : nearB), e = c.Translated(n * gp_Vec(c, lineA ? nearB : nearA).Dot(n)); p = lineA ? c : e; q = lineA ? e : c;
+    }
+    if ((r.centers = p.Distance(q)) < 1e-6) { r.centers = 0; return; }
+    r.c = {p.X(), p.Y(), p.Z()}; r.d = {q.X(), q.Y(), q.Z()};
+}
 Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, const Item& ib) {
     TopoDS_Shape x = sub(a, ia), y = sub(b, ib); Between r;
     try {
@@ -136,6 +154,7 @@ Between between(const TopoDS_Shape& a, const Item& ia, const TopoDS_Shape& b, co
         double t = std::acos(std::clamp(std::fabs(i.dir.x * j.dir.x + i.dir.y * j.dir.y + i.dir.z * j.dir.z), 0.0, 1.0)) * 180 / 3.14159265358979323846;
         r.angle = i.flat != j.flat ? 90 - t : t; r.hasAngle = true;
     }
+    centers(r, a, ia, i, b, ib, j);
     return r;
 }
 }

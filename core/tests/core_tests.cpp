@@ -321,6 +321,16 @@ static void output() {   // Measurements and 3MF export
     int side = faceAt(s, a, {1, 0, 0}, 10), top = faceAt(s, a, {0, 0, 1}, 20), bot = faceAt(s, a, {0, 0, -1}, 0), round = 0, ring = 0;
     for (int i = 1; i <= 3; ++i) { auto f = ok(s, {{"cmd", "face_info"}, {"body", b}, {"face", i}}); if (f["kind"] == "cylinder") { round = i; NEAR(f["radius"], 4, 1e-9); } auto e = ok(s, {{"cmd", "edge_info"}, {"body", b}, {"edge", i}}); if (e["kind"] == "circle") { ring = i; NEAR(e["radius"], 4, 1e-9); } } CHECK(round && ring);
     auto m = ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", side}}}, {"b", {{"body", b}, {"face", round}}}}); NEAR(m["distance"], 26, 1e-6); NEAR(m["angle"], 0, 1e-6); NEAR(m["points"][0][0], 10, 1e-6); NEAR(m["points"][1][0], 36, 1e-6);
+    NEAR(m["centers"], 30, 1e-9); NEAR(m["center_points"][1][0], 40, 1e-9);   // From the face to the axis
+    {   // Two holes, a hole and an edge, and two holes in different directions
+        auto d = [&](const char* k, int i, const char* l, int j) { return ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {k, i}}}, {"b", {{"body", b}, {l, j}}}}); }; int up = 0, along = 0;
+        for (int i = 1; i <= 12; ++i) { auto e = ok(s, {{"cmd", "edge_info"}, {"body", a}, {"edge", i}}); const json p = e["middle"]; if (p[0] == 10.0 && p[1] == 0.0 && p[2] == 20.0) along = i; if (p[0] == 10.0 && p[1] == 10.0) up = i; } CHECK(up && along);
+        NEAR(d("edge", along, "edge", ring)["centers"], 30, 1e-9); NEAR(d("edge", up, "face", round)["centers"], std::hypot(30, 10), 1e-9); CHECK(!d("face", top, "face", round).contains("centers")); CHECK(!d("face", top, "edge", ring).contains("centers"));
+        Session z; const int p = ok(z, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "4"}, {"height", "30"}})["feature"], q = ok(z, {{"cmd", "feature.add"}, {"type", "cylinder"}, {"radius", "3"}, {"height", "10"}, {"at", {12, 5, 7}}, {"op", "new"}})["feature"]; z.wait();
+        auto of = [&](int k) { for (int i = 1; i <= 3; ++i) if (!faceInfo(z.wait()->bodies.at(k).shape, i).planar) return i; return 0; };
+        const json e = ok(z, {{"cmd", "measure_between"}, {"a", {{"body", p}, {"face", of(p)}}}, {"b", {{"body", q}, {"face", of(q)}}}}); NEAR(e["centers"], 13, 1e-9); NEAR(e["distance"], 6, 1e-6); NEAR(e["center_points"][0][2], e["center_points"][1][2], 1e-9);
+        ok(z, {{"cmd", "feature.add"}, {"type", "transform"}, {"body", q}, {"rx", "90"}}); noErrors(z); const json c = ok(z, {{"cmd", "measure_between"}, {"a", {{"body", p}, {"face", of(p)}}}, {"b", {{"body", q}, {"face", of(q)}}}}); NEAR(c["centers"], 12, 1e-6);
+    }
     m = ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", top}}}, {"b", {{"body", a}, {"face", bot}}}}); NEAR(m["distance"], 20, 1e-9); NEAR(m["angle"], 0, 1e-9);
     m = ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", top}}}, {"b", {{"body", a}, {"face", side}}}}); NEAR(m["distance"], 0, 1e-9); NEAR(m["angle"], 90, 1e-9);
     m = ok(s, {{"cmd", "measure_between"}, {"a", {{"body", a}, {"face", top}}}, {"b", {{"body", b}, {"edge", ring}}}}); NEAR(m["angle"], 0, 1e-6);

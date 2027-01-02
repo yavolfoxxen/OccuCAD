@@ -67,6 +67,7 @@ func run() -> void:
 	_rows_and_columns(v)
 	_delete_variable(v)
 	_against(v)
+	await _centers(v)
 	print("tables_test: %d checks, %d failures" % [count, fails])
 	quit(1 if fails > 0 else 0)
 
@@ -381,3 +382,21 @@ func _against(v: Node) -> void:
 	v.exec({"cmd": "sketch.unconstrain", "constraint": id})
 	check(v.sketch.view.against.is_empty(), "the next change removes the color")
 	v.exec({"cmd": "sketch.close"})
+
+
+## The measurement between two round faces uses the distance between their centres.
+func _centers(v: Node) -> void:
+	v.exec({"cmd": "new"})
+	var at := []
+	for x: int in [0, 30]:
+		at.append(int(v.exec({"cmd": "feature.add", "type": "cylinder", "op": "new", "radius": "5", "height": "8", "at": [x, 0, 0]})["feature"]))
+	await _ready_(v)
+	v.part.sel.clear()
+	for id: int in at:
+		for n in range(1, 4):
+			if v.cad.exec({"cmd": "face_info", "body": id, "face": n})["kind"] == "cylinder":
+				v.part.sel.append({"kind": "face", "body": id, "n": n, "p": Vector3.ZERO})
+	v.part.tool = "select"
+	check(v.part.facts().begins_with("From the centre 30") and v.part.facts().contains("shortest distance 20"), "the text: %s" % v.part.facts())
+	check(v.part.measured()[0] == "distance" and is_equal_approx(v.part.measured()[1], 30.0), "the variable: %s" % [v.part.measured()])
+	v.part.sel.clear()

@@ -189,7 +189,7 @@ std::vector<int> smoothChain(const TopoDS_Shape& s, const std::vector<int>& edge
 std::vector<Vec3> roundCenters(const TopoDS_Shape& s, int face);   // The centres of the round edges of a flat face
 EdgeSig edgeSig(const TopoDS_Shape& s, int edge);
 struct ItemInfo { std::string kind; double radius = 0; Vec3 dir; bool flat = false, hasDir = false; };   // flat: "dir" is the normal of a plane. If not, "dir" is along the item.
-struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, b; };                    // a and b: the nearest points
+struct Between { double distance = 0, angle = 0; bool hasAngle = false; Vec3 a, b; double centers = 0; Vec3 c, d; };   // a and b: the nearest points. centers, c and d: the same from the axis of a round item, or 0
 ItemInfo itemInfo(const TopoDS_Shape& s, const Item& i);
 // A hinge that a printer makes together with the two solids (hinge.cpp). "edge" of "a" must be beside an edge of "b".
 struct HingeSpec { double diameter = 6, gap = 0.3, border = 0; int parts = 0; bool space = true; };   // parts: 0 is automatic. space: removes the layer of "b" that touches "a".

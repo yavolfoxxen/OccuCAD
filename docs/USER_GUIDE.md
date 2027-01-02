@@ -253,7 +253,7 @@ To copy or turn elements, select them first. The hand panel then also shows "Cop
 
 1. Stop the tool with B.
 2. Select a face or an edge. The hand panel shows its length or area, and its diameter if it is round. For a face, it also shows the volume of the solid. If the solid has a material, it shows the weight.
-3. Select a second face or edge. The hand panel shows the shortest distance and the angle. A line in the view shows the distance.
+3. Select a second face or edge. The hand panel shows the shortest distance and the angle. A line in the view shows the distance. If one of them is round, for example a hole, the first size is from its centre. Between two holes, this is the distance between the centres. "Make variable" uses it.
 4. To use the value again, push "Make variable". The app gives a name. Change it if necessary, and push OK. If the two elements touch, the variable contains the angle.
 
 The variable is a number. It does not change when the part changes. The two elements can be on different solids. The tools on the hand panel use the last element.
